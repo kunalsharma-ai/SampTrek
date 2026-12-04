@@ -9,7 +9,7 @@ in the UI on both sides, never in `.env`.
 1. **Settings → Developers**: create an API key with only `projects:read`, `sessions:read` and `quotas:read`.
 2. **Vendors**: add a vendor for Supply360 and note its code. Add it to the markets of each project that should
    get Supply360 sample, and make the link ACTIVE.
-3. Open the vendor's page. Under **Redirects and callback**, an admin presses **Show secret** next to
+3. Open the vendor's page. Under **Details, redirects and callback**, an admin presses **Show secret** next to
    **Callback signing secret** and copies it. This secret signs every server-to-server callback to the vendor
    (`X-Projexa-Timestamp`, `X-Projexa-Signature` = hex HMAC-SHA256 of `{timestamp}.{full URL}.{body}`).
 4. **Settings → Developers → Webhooks** (optional, makes HOLD/CLOSED reach Supply360 at once): add Supply360's
