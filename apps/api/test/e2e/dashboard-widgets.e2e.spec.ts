@@ -90,7 +90,14 @@ describe('Dashboard widgets (e2e)', () => {
   });
 
   it('board: Gantt timeline, Kanban by stage, health radar, activity and coverage from real data', async () => {
-    const b = (await viewer.get('/dashboard/board').expect(200)).body;
+    // The health radar counts the last 30 days from now, so the sessions must be recent for this call only;
+    // the other widgets read the fixed Monday 2026-10-26 set above.
+    await prisma.respondentSession.updateMany({ where: { organizationId: orgId }, data: { startedAt: new Date(Date.now() - 60 * 60 * 1000) } });
+    const b = await viewer
+      .get('/dashboard/board')
+      .expect(200)
+      .then((r) => r.body)
+      .finally(() => prisma.respondentSession.updateMany({ where: { organizationId: orgId }, data: { startedAt: new Date('2026-10-26T13:30:00Z') } }));
     expect(b.timeline).toEqual([expect.objectContaining({ name: 'Widget study', status: 'LIVE', completes: 3, target: 100, percent: 3 })]);
     expect(b.kanban.map((c: { id: string }) => c.id)).toEqual(['setup', 'testing', 'fieldwork', 'done']);
     expect(b.kanban.find((c: { id: string }) => c.id === 'fieldwork')).toMatchObject({ count: 1, projects: [expect.objectContaining({ name: 'Widget study' })] });
