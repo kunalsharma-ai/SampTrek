@@ -203,6 +203,12 @@ export default function VendorScorecard() {
                       <td className="td text-sm font-medium">Callback (server to server)</td>
                       <td className="td break-all font-mono text-xs">{detail.callbackUrlTemplate ? <span className="flex items-start gap-1"><span className="min-w-0 flex-1">{detail.callbackUrlTemplate}</span><CopyIcon text={detail.callbackUrlTemplate} label="callback URL" /></span> : <span className="text-muted">Not set</span>}</td>
                     </tr>
+                    {me?.user.role === 'ADMIN' && (
+                      <tr>
+                        <td className="td text-sm font-medium">Callback signing secret</td>
+                        <td className="td"><CallbackSecret vendorId={id} /></td>
+                      </tr>
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -304,6 +310,43 @@ export default function VendorScorecard() {
  * Security that differs for this vendor in every project, e.g. duplicate detection off or a tighter
  * gate (feedback 2026-11-16). A project can still set its own value for the vendor on Vendors & links.
  */
+/**
+ * The secret SampTrek signs this vendor's server-to-server callbacks with (X-Projexa-Signature) and checks
+ * signed entry links against. A vendor such as Supply360 pastes it on its side to verify the callbacks.
+ * Admins only; it is fetched when asked for, never with the page.
+ */
+function CallbackSecret({ vendorId }: { vendorId: string }) {
+  const [secret, setSecret] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  async function show() {
+    setBusy(true);
+    setFailed(false);
+    try {
+      setSecret((await get<{ callbackSecret: string }>(`/vendors/${vendorId}/callback-secret`)).callbackSecret);
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (secret) {
+    return (
+      <div className="space-y-1">
+        <span className="flex items-start gap-1 break-all font-mono text-xs"><span className="min-w-0 flex-1">{secret}</span><CopyIcon text={secret} label="callback signing secret" /></span>
+        <p className="text-xs text-muted">Give it only to this vendor. It signs every callback sent to them, so they can check it came from SampTrek.</p>
+        <button type="button" className="btn-ghost px-2 py-1 text-xs" onClick={() => setSecret(null)}>Hide</button>
+      </div>
+    );
+  }
+  return (
+    <span className="flex flex-wrap items-center gap-2 text-xs">
+      <button type="button" className="btn-ghost px-2 py-1 text-xs" disabled={busy} onClick={show}>{busy ? 'Loading…' : 'Show secret'}</button>
+      {failed && <span className="text-bad">Could not load the secret.</span>}
+    </span>
+  );
+}
+
 function VendorSecurity({ detail, editable, onSave }: { detail: VendorDetail; editable: boolean; onSave: (body: Record<string, unknown>) => Promise<void> }) {
   const [value, setValue] = useState<Record<string, boolean>>((detail.securityOverrides ?? {}) as Record<string, boolean>);
   const [busy, setBusy] = useState(false);
