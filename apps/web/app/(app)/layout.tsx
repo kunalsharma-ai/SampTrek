@@ -7,6 +7,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { CopilotChat } from '@/components/copilot/chat';
 import { ChatProvider, clearChatCache, useChat } from '@/components/chat/chat-provider';
+import { ConnectDock } from '@/components/sampconnect/connect-dock';
 import { canEdit, MeContext } from '@/components/me';
 import { CommandPalette } from '@/components/shell/command-palette';
 import { InsightsPanel, type Insights } from '@/components/shell/insights-panel';
@@ -123,6 +124,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   }, [insights]);
 
   const toggleInsights = useCallback(() => update({ insightsOpen: !prefs.insightsOpen }), [update, prefs.insightsOpen]);
+
+  // SampConnect opens where the copilot and, on smaller screens, the insights panel are.
+  const onConnect = useCallback(() => {
+    setCopilot(false);
+    if (prefs.insightsOpen && !window.matchMedia('(min-width: 1536px)').matches) update({ insightsOpen: false });
+  }, [update, prefs.insightsOpen]);
 
   // Keyboard: Ctrl/Cmd+K search, [ sidebar, ] insights (not while typing).
   useEffect(() => {
@@ -307,6 +314,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       </div>
+      {/* SampConnect (docs/SAMPCONNECT.md): the chat shared with the other Samp apps. */}
+      {!me.features?.block && !me.mfa?.setupRequired && <ConnectDock onOpen={onConnect} />}
       <CommandPalette open={palette} onClose={() => setPalette(false)} onToggleInsights={toggleInsights} onStartTour={startTour} />
       {tour && (
         <ProductTour

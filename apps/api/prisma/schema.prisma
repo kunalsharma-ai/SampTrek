@@ -128,6 +128,8 @@ model Organization {
   customDomainVerifiedAt DateTime?
   /// Integrations set up in Settings → Integrations (docs/INTEGRATIONS.md).
   integrations           IntegrationSetting[]
+  connectOrg             ConnectOrg?
+  connectPeople          ConnectPerson[]
   /// The organisation that runs this SampTrek server. Its admins set the server-wide sign-in and accounting apps. Null on every org = the oldest one.
   platformOwner          Boolean              @default(false)
   /// Super Admin (docs/SUPER_ADMIN.md): PENDING = registered, waiting for approval; SUSPENDED = nobody can use the app.
@@ -354,6 +356,41 @@ model AutomationRun {
 
   @@unique([ruleId, organizationId, dedupeKey])
   @@index([createdAt])
+}
+
+/// An organisation's place in SampConnect (docs/SAMPCONNECT.md).
+model ConnectOrg {
+  id              String       @id @default(cuid()) @map("_id")
+  organizationId  String       @unique
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  /// Hash of the SampConnect address and key this was made with.
+  link            String?
+  connectTenantId String?
+  /// The organisation's own SampConnect key, encrypted.
+  keySealed       String?
+  /// Hashes of what was sent last, so only changes are sent.
+  orgHash         String?
+  planHash        String?
+  error           String?
+  attempts        Int          @default(0)
+  nextTryAt       DateTime?
+  checkedAt       DateTime?
+  busyUntil       DateTime     @default("1970-01-01T00:00:00.000Z")
+}
+
+/// A staff member's SampConnect account: what was sent last.
+model ConnectPerson {
+  id             String       @id @default(cuid()) @map("_id")
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String
+  email          String
+  name           String
+  hash           String
+  error          String?
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([organizationId, userId])
 }
 
 /// One integration's settings for an organisation (docs/INTEGRATIONS.md). Secrets are AES-256-GCM encrypted JSON.

@@ -65,7 +65,7 @@ function Chat() {
   const shown = chat.channels.filter((c) => !q || c.name.toLowerCase().includes(q));
 
   return (
-    <div className="card flex h-[calc(100dvh-7.5rem)] min-h-[480px] overflow-hidden">
+    <div className="card dock-aware-height flex h-[calc(100dvh-7.5rem)] min-h-[480px] overflow-hidden">
       {/* Conversation list */}
       <aside className={clsx('flex w-full shrink-0 flex-col border-r border-line lg:w-80', channel && 'hidden lg:flex')} aria-label="Conversations">
         <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">

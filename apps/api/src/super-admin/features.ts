@@ -102,6 +102,8 @@ const ROUTES: [RegExp, string | null, string?][] = [
   [/^auth(\/|$)/, null],
   // The phone registers itself for push; what it is told about follows the person's role (push/push.ts).
   [/^push(\/|$)/, null],
+  // The shared chat of the Samp apps (docs/SAMPCONNECT.md): for all staff once the server owner has connected it.
+  [/^sampconnect(\/|$)/, null],
   [/^super-admin(\/|$)/, 'super-admin'],
   // The organisation's own plan and payments: admins, also after the subscription ended (auth.guard.ts).
   [/^billing(\/|$)/, 'billing'],

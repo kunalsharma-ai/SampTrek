@@ -20,6 +20,7 @@ import { QuotasModule } from './quotas/quotas.controller';
 import { PortalModule } from './portal/portal.controller';
 import { ReportsModule } from './reports/reports.controller';
 import { WonBidsModule } from './won-bids/won-bids.controller';
+import { SampConnectModule } from './sampconnect/sampconnect';
 import { SampleonModule } from './sampleon/sampleon.controller';
 import { PublicApiModule } from './public-api/public-api.controller';
 import { WebhooksModule } from './webhooks/webhooks.service';
@@ -95,6 +96,7 @@ import { VendorsModule } from './vendors/vendors.controller';
     ReportsModule,
     WonBidsModule,
     SampleonModule,
+    SampConnectModule,
     WebhooksModule,
     PublicApiModule,
     MailModule,

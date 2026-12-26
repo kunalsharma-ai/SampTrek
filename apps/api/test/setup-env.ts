@@ -14,3 +14,4 @@ process.env.LIMIT_ALERTS_ENABLED = 'false';
 process.env.PUSH_SCHEDULER_ENABLED = 'false';
 process.env.BACKUP_SCHEDULER_ENABLED = 'false';
 process.env.STATUS_CHECKS_ENABLED = 'false';
+process.env.SAMPCONNECT_SYNC_ENABLED = 'false';

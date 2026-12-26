@@ -238,7 +238,7 @@ export function SecurityTab({ project, editable, reload }: { project: ProjectDet
         </Section>
 
         {editable && (dirty || saved || !!error) && (
-          <div className="sticky bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-lg border border-line bg-panel p-3 shadow-lg">
+          <div className="dock-aware sticky bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-lg border border-line bg-panel p-3 shadow-lg">
             <button className="btn-primary" disabled={!dirty || saving || problems > 0 || !!devicesProblem(devices) || !!rulesProblem} onClick={save}>{saving ? 'Saving…' : 'Save security and questions'}</button>
             {problems > 0 && <span className="text-sm text-bad">Fix {problems} question {problems === 1 ? 'problem' : 'problems'} first.</span>}
             {!problems && dirty && <span className="text-sm text-muted">Unsaved changes</span>}
