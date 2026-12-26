@@ -15,6 +15,7 @@ import { AiModule } from './ai/ai.controller';
 import { TasksModule } from './tasks/tasks.service';
 import { CollaborationModule } from './collaboration/collaboration';
 import { ChatModule } from './chat/chat';
+import { SampConnectModule } from './sampconnect/sampconnect.module';
 import { MonitorModule } from './monitor/monitor.controller';
 import { QuotasModule } from './quotas/quotas.controller';
 import { PortalModule } from './portal/portal.controller';
@@ -80,6 +81,7 @@ import { VendorsModule } from './vendors/vendors.controller';
     TasksModule,
     CollaborationModule,
     ChatModule,
+    SampConnectModule,
     AiModule,
     MonitorModule,
     QuotasModule,

@@ -1,5 +1,6 @@
 'use client';
 import clsx from 'clsx';
+import { useSampConnect } from '@/components/sampconnect/sampconnect';
 import { ArrowLeft, BellOff, Bell, Check, Clock, Crown, FolderKanban, Hash, Lock, Megaphone, MoreHorizontal, Pencil, Plus, Search, Send, Trash2, UserPlus, Users, WifiOff, X, Archive, LogOut, RotateCw } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -39,6 +40,7 @@ export default function ChatPage() {
 function Chat() {
   const chat = useChat();
   const me = useMe();
+  const sampconnect = useSampConnect();
   const router = useRouter();
   const params = useSearchParams();
   const [filter, setFilter] = useState('');
@@ -64,7 +66,15 @@ function Chat() {
   const q = filter.trim().toLowerCase();
   const shown = chat.channels.filter((c) => !q || c.name.toLowerCase().includes(q));
 
+  const moved = sampconnect?.status?.teamChatOpen === false;
   return (
+    <>
+    {moved && (
+      <div className="mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-brand/30 bg-brand/5 px-4 py-2.5 text-sm" role="status" data-team-chat-moved>
+        <span className="min-w-0 flex-1">Team chat has moved to <b>SampConnect</b>. Old messages stay here to read; new conversations and messages go in SampConnect.</span>
+        <button type="button" className="btn-primary px-3 py-1 text-xs" onClick={() => sampconnect?.setOpen(true)}>Open SampConnect</button>
+      </div>
+    )}
     <div className="card flex h-[calc(100dvh-7.5rem)] min-h-[480px] overflow-hidden">
       {/* Conversation list */}
       <aside className={clsx('flex w-full shrink-0 flex-col border-r border-line lg:w-80', channel && 'hidden lg:flex')} aria-label="Conversations">
@@ -73,9 +83,11 @@ function Chat() {
             <h1 className="text-base font-semibold">Team chat</h1>
             <ConnectionPill connection={chat.connection} waiting={chat.waiting} />
           </div>
-          <button className="btn-primary h-8 px-2.5 text-xs" onClick={() => setStarting(true)} disabled={chat.connection === 'offline'} title={chat.connection === 'offline' ? 'Needs a connection' : undefined}>
-            <Plus className="h-4 w-4" /> New
-          </button>
+          {!moved && (
+            <button className="btn-primary h-8 px-2.5 text-xs" onClick={() => setStarting(true)} disabled={chat.connection === 'offline'} title={chat.connection === 'offline' ? 'Needs a connection' : undefined}>
+              <Plus className="h-4 w-4" /> New
+            </button>
+          )}
         </div>
         <label className="relative mx-3 mt-3 block">
           <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted" />
@@ -111,6 +123,7 @@ function Chat() {
       </section>
       {starting && <StartDialog onClose={() => setStarting(false)} onOpen={(c) => { chat.upsertChannel(c); setStarting(false); open(c.id); }} />}
     </div>
+    </>
   );
 }
 
@@ -332,11 +345,13 @@ function Composer({ channel }: { channel: ChatChannel }) {
   const [update, setUpdate] = useState(false);
   const [tone, setTone] = useState<Tone>('on_track');
   const ref = useRef<HTMLTextAreaElement>(null);
+  const moved = useSampConnect()?.status?.teamChatOpen === false;
   const draftKey = `samptrek.chat.draft.${channel.id}`;
   useEffect(() => { try { setText(localStorage.getItem(draftKey) ?? ''); } catch { /* ignore */ } }, [draftKey]);
   useEffect(() => { try { if (text) localStorage.setItem(draftKey, text); else localStorage.removeItem(draftKey); } catch { /* ignore */ } }, [text, draftKey]);
   useEffect(() => { const el = ref.current; if (el) { el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 160)}px`; } }, [text]);
 
+  if (moved) return <p className="flex items-center gap-2 border-t border-line px-4 py-3 text-xs text-muted"><Lock className="h-3.5 w-3.5" />Team chat has moved to SampConnect. This conversation is kept here to read.</p>;
   if (!channel.canPost) return <p className="flex items-center gap-2 border-t border-line px-4 py-3 text-xs text-muted"><Lock className="h-3.5 w-3.5" />{channel.postBlock}</p>;
   const submit = () => {
     const body = text.trim();

@@ -167,13 +167,13 @@ describe('Team chat (e2e)', () => {
     const tPm = api(app, await login(app, t.users.PROJECT_MANAGER.email));
     const tViewer = api(app, await login(app, t.users.VIEWER.email));
     // Before the Admin decides, only admins have chat, with every option.
-    expect((await tAdmin.get('/chat/me').expect(200)).body).toEqual({ enabled: true, options: ['general', 'project_rooms', 'groups', 'direct'] });
+    expect((await tAdmin.get('/chat/me').expect(200)).body).toEqual({ enabled: true, options: ['general', 'project_rooms', 'groups', 'direct'], moved: false });
     expect((await tPm.get('/chat/me').expect(403)).body.code).toBe('FEATURE_DISABLED');
     await tPm.get('/chat/channels').expect(403);
 
     // The Admin gives chat to the viewer only, without any options: they read Announcements and General.
     await tAdmin.put('/feature-access/chat', { mode: 'people', people: [t.users.VIEWER.id] }).expect(200);
-    expect((await tViewer.get('/chat/me').expect(200)).body).toEqual({ enabled: true, options: [] });
+    expect((await tViewer.get('/chat/me').expect(200)).body).toEqual({ enabled: true, options: [], moved: false });
     await tPm.get('/chat/channels').expect(403);
     const list = (await tViewer.get('/chat/channels').expect(200)).body;
     expect(list.map((c: { kind: string }) => c.kind)).toEqual(['ANNOUNCEMENTS', 'GENERAL']);

@@ -11,7 +11,8 @@
  *   the organisation and its admins; an admin then turns them on for their users in Settings → Features & access.
  * Client and vendor portal users never see the chat.
  */
-import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, Injectable, Module, NotFoundException, Param, Patch, Post, Query, Sse, MessageEvent } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, HttpCode, Injectable, Module, NotFoundException, Param, Patch, Post, Query, Sse, MessageEvent } from '@nestjs/common';
+import { teamChatMoved } from '../sampconnect/sampconnect.service';
 import { ChatChannelKind, Prisma } from '@prisma/client';
 import { Observable, Subject } from 'rxjs';
 import { z } from 'zod';
@@ -130,9 +131,16 @@ export class ChatService {
     return a;
   }
 
+  /** The organisation moved to SampConnect (docs/SAMPCONNECT_CHAT.md): old messages stay readable, nothing new is started. */
+  private async notMoved(u: AuthUser) {
+    if (await teamChatMoved(this.prisma, u.organizationId)) {
+      throw new ConflictException({ statusCode: 409, code: 'TEAM_CHAT_MOVED', message: 'Team chat has moved to SampConnect. Old messages stay here to read; start new conversations in SampConnect.' });
+    }
+  }
+
   async me(u: AuthUser) {
     const a = await this.access(u);
-    return { enabled: !!a, options: a ? [...a] : [] };
+    return { enabled: !!a, options: a ? [...a] : [], moved: await teamChatMoved(this.prisma, u.organizationId) };
   }
 
   /** General and Announcements always exist; made on first use, once per organisation. */
@@ -263,6 +271,7 @@ export class ChatService {
     const p = await this.prisma.project.findFirst({ where: { id: projectId, organizationId: u.organizationId }, select: { id: true, projectCode: true } });
     if (!p) throw new NotFoundException('Project not found');
     const existing = await this.prisma.chatChannel.findUnique({ where: { projectId } });
+    if (!existing) await this.notMoved(u);
     const ch = existing ?? (await this.prisma.chatChannel.upsert({ where: { projectId }, create: { organizationId: u.organizationId, kind: 'PROJECT', projectId, createdById: u.id }, update: {} }));
     if (!existing) await this.audit.record({ organizationId: u.organizationId, actorId: u.id, action: 'chat.room.create', entityType: 'Project', entityId: p.id, detail: { projectId: p.id, projectCode: p.projectCode } });
     return this.channel(u, ch.id);
@@ -273,6 +282,7 @@ export class ChatService {
     if (userId === u.id) throw new BadRequestException('Pick someone else');
     await this.staffIds(u, [userId], 'direct');
     const key = [u.id, userId].sort().join(':');
+    if (!(await this.prisma.chatChannel.findUnique({ where: { organizationId_key: { organizationId: u.organizationId, key } }, select: { id: true } }))) await this.notMoved(u);
     const ch = await this.prisma.chatChannel.upsert({
       where: { organizationId_key: { organizationId: u.organizationId, key } },
       create: { organizationId: u.organizationId, kind: 'DIRECT', key, createdById: u.id, members: { create: [{ userId: u.id }, { userId }] } },
@@ -283,6 +293,7 @@ export class ChatService {
 
   async createGroup(u: AuthUser, b: z.infer<typeof groupSchema>) {
     await this.need(u, 'groups', 'Your admin has not turned on making groups for you.');
+    await this.notMoved(u);
     const ids = await this.staffIds(u, [u.id, ...b.userIds]);
     const ch = await this.prisma.chatChannel.create({ data: { organizationId: u.organizationId, kind: 'GROUP', name: b.name, createdById: u.id, members: { create: ids.map((userId) => ({ userId })) } } });
     await this.audit.record({ organizationId: u.organizationId, actorId: u.id, action: 'chat.group.create', entityType: 'ChatChannel', entityId: ch.id, detail: { name: b.name, members: ids.length } });
@@ -293,6 +304,7 @@ export class ChatService {
   async addMembers(u: AuthUser, channelId: string, userIds: string[]) {
     const ch = await this.channelFor(u, channelId);
     if (ch.kind !== 'GROUP') throw new BadRequestException('People can be added to groups only');
+    await this.notMoved(u);
     if (!isAdmin(u) && ch.createdById !== u.id) throw new ForbiddenException('Only the person who made the group, or an admin, adds people');
     const ids = await this.staffIds(u, userIds);
     for (const userId of ids) {
@@ -359,6 +371,7 @@ export class ChatService {
         return shapeMessage(dup);
       }
     }
+    await this.notMoved(u);
     const block = this.postBlock(u, ch, await this.need(u));
     if (block) throw new ForbiddenException(block);
     if (b.type === 'UPDATE' && ch.kind !== 'PROJECT') throw new BadRequestException('Project updates go in a project room');

@@ -225,6 +225,12 @@ export const HELP: Record<string, HelpEntry> = {
     how: 'Pick Everyone, Admins only, Chosen people (then tick them) or No one. Locked features are not in your plan: ask your SampTrek provider or upgrade under Subscription.',
     where: 'Applies at once on the web and in the Android/iOS app, and the server refuses what someone was not given. New features such as Team chat start with admins only.',
   },
+  'page:/settings/sampconnect': {
+    title: 'SampConnect',
+    what: 'SampConnect is your team chat, calls and meetings. Everyone on your team gets an account by themselves, with no passwords or emails.',
+    how: 'Switch SampConnect off or on for a person. Off ends their SampConnect sessions at once and hides the launcher; their messages stay. Chat opens your direct chat with someone.',
+    where: 'Applies at once. Client and vendor portal users do not get SampConnect. Your SampTrek provider sets SampConnect up once for everyone.',
+  },
   'page:/settings/integrations': {
     title: 'Integrations',
     what: 'Every connection to another service, set up here and not on the server: email, sign-in, accounting, AI, push and more.',
@@ -280,6 +286,12 @@ export const HELP: Record<string, HelpEntry> = {
   'page:/super-admin/billing': { title: 'Billing', what: 'Payments organisations make for their plans.', how: 'Confirm offline payments and check online ones.', where: 'Super Admin only.' },
   'page:/super-admin/activity': { title: 'Activity', what: 'Everything admins and users did, in every organisation.', how: 'Filter by organisation, person or action.', where: 'Super Admin only.' },
   'page:/super-admin/automation': { title: 'Automation', what: 'Rules that run by themselves: When something happens, Only if a condition holds, Then do something.', how: 'Add a ready-made recipe or write your own rule, and check the run log.', where: 'Time rules are checked every hour.' },
+  'page:/super-admin/sampconnect': {
+    title: 'SampConnect',
+    what: 'How SampConnect chat is doing for every organisation: organisations and accounts ready, waiting or failed, and the last errors. Never messages.',
+    how: 'Set the address and key in Settings → Integrations → SampConnect chat. Here, take SampConnect away from an organisation or give it back, press Retry after a failure, or Chat to talk to its admins as a guest.',
+    where: 'The whole server. SampTrek makes organisations and accounts by itself every minute. Super Admin only.',
+  },
   'page:/super-admin/backups': {
     title: 'Backups',
     what: 'Full copies of the SampTrek database, made with the MongoDB tool mongodump: one click, a daily or weekly schedule, and a guarded restore.',

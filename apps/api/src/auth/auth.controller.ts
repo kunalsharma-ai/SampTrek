@@ -17,6 +17,8 @@ import { Preferences, preferencesSchema, readPreferences } from './preferences';
 import { TOUR_VERSION, TourUpdate, tourState, tourUpdateSchema } from './tour';
 
 import { EntitlementsService } from '../super-admin/entitlements';
+import { JwtService } from '@nestjs/jwt';
+import { SampConnectService } from '../sampconnect/sampconnect.service';
 
 const loginSchema = z.object({
   email: z.string().email().transform((s) => s.toLowerCase()),
@@ -42,6 +44,8 @@ export class AuthController {
     private readonly branding: BrandingService,
     private readonly integrations: IntegrationsService,
     private readonly entitlements: EntitlementsService,
+    private readonly jwt: JwtService,
+    private readonly sampconnect: SampConnectService,
   ) {}
 
   @Public()
@@ -80,7 +84,17 @@ export class AuthController {
   @Public()
   @Post('logout')
   @HttpCode(200)
-  logout(@Res({ passthrough: true }) res: Response) {
+  async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    // SampConnect (docs/SAMPCONNECT_CHAT.md): end the sessions SampTrek opened for this person. Not for "login as".
+    const header = req.headers.authorization;
+    const token = header?.startsWith('Bearer ') ? header.slice(7) : (req as Request & { cookies?: Record<string, string> }).cookies?.[config.cookieName];
+    if (token) {
+      const p = await this.jwt.verifyAsync<{ sub: string; purpose?: string; as?: string }>(token, { secret: config.jwtSecret }).catch(() => null);
+      if (p?.sub && !p.purpose && !p.as) {
+        const u = await this.prisma.user.findUnique({ where: { id: p.sub }, select: { organizationId: true } });
+        if (u) void this.sampconnect.signOut(p.sub, u.organizationId);
+      }
+    }
     res.clearCookie(config.cookieName, { path: '/' });
     return { ok: true };
   }
