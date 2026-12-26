@@ -119,6 +119,19 @@ describe('SampConnect chat (e2e)', () => {
     fake.failures = [];
   });
 
+  it('a company waiting for "Same company?" in SampConnect is asked again every 2 minutes', async () => {
+    const waiting = await makeOrg(prisma, 'sc-same-company');
+    fake.failures.push({ re: new RegExp(`/v1/partner/orgs/${waiting.org.id}$`), status: 409, body: { error: { code: 'CONFLICT', message: 'Waiting', details: { reason: 'company_confirmation' } } } });
+    const before = Date.now();
+    await svc.runOnce();
+    const s = await prisma.sampConnectState.findUniqueOrThrow({ where: { organizationId: waiting.org.id } });
+    expect(s.provisionStatus).toBe('FAILED');
+    expect(s.provisionError).toContain('Same company?');
+    expect(s.provisionNextAt!.getTime() - before).toBeGreaterThanOrEqual(120_000);
+    expect(s.provisionNextAt!.getTime() - before).toBeLessThan(180_000);
+    fake.failures = [];
+  });
+
   it('people: only changes are sent, leavers removed, switched-off and inactive deactivated, failures kept with the reason', async () => {
     const people = fake.orgs.get(tenant.org.id)!.people;
     fake.calls = [];

@@ -114,6 +114,12 @@ SampConnect organisation it got, so the Console Admin can match companies.
    so a SampForce colleague's message is silent inside SampTrek (still chattable in the panel). For a
    shared company organisation the circle should be everyone that any partner linked there.
 
+Sampledge-Connect PR 420 (open, not merged on 2026-12-26) does these three: `samptrek` partner, one
+organisation per company after a Console Admin answers *Partner links → Same company?*, and a
+partner-circle covering all the company's apps. While that question is open SampConnect answers
+`409` with `details.reason: "company_confirmation"`; SampTrek shows "Waiting for the SampConnect
+Console" on Super Admin → SampConnect and asks again every 2 minutes.
+
 Different companies can only meet through SampConnect Network, which the file keeps out of the panel
 (rule 6); "Open full SampConnect" still reaches it.
 

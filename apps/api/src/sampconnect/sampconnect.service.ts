@@ -153,16 +153,23 @@ export class SampConnectService {
     } catch (e) {
       const err = e as SampConnectError;
       const closed = err.status === 409 && (err.reason === 'archived' || err.reason === 'closed_by_sampconnect');
-      const msg = closed ? `SampConnect Console closed this organisation (${err.reason}). Only SampConnect can reopen it.` : err.message;
-      s = await this.fail(s, msg, now, !closed);
+      // The same company may already use SampConnect through SampForce, SampBidx or SampCrew: nothing is made until a
+      // Console Admin answers "Same company?" there (SampConnect docs/company-chat.md). Ask again every 2 minutes.
+      const confirm = err.status === 409 && err.reason === 'company_confirmation';
+      const msg = closed
+        ? `SampConnect Console closed this organisation (${err.reason}). Only SampConnect can reopen it.`
+        : confirm
+          ? 'Waiting for the SampConnect Console: Partner links → Same company? (this company may already use SampConnect through another Samp app).'
+          : err.message;
+      s = await this.fail(s, msg, now, !closed, confirm ? 2 : undefined);
       await this.writeLog(organizationId, 'CONNECTION', 'organization', 'FAILED', msg);
     }
     return s;
   }
 
-  private async fail(s: SampConnectState, message: string, now: Date, retry: boolean) {
+  private async fail(s: SampConnectState, message: string, now: Date, retry: boolean, everyMinutes?: number) {
     const attempts = s.provisionAttempts + 1;
-    const minutes = Math.min(60, 2 ** (attempts - 1));
+    const minutes = everyMinutes ?? Math.min(60, 2 ** (attempts - 1));
     return this.prisma.sampConnectState.update({
       where: { id: s.id },
       data: {
