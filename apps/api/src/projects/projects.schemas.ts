@@ -153,6 +153,8 @@ export const updateProjectSchema = z.object({
   /** What vendors see instead of the name (empty = "Survey <work order> · <code>"). */
   vendorTitle: z.preprocess((v) => (typeof v === 'string' && !v.trim() ? null : v), z.string().trim().max(200).nullable().optional()),
   category: z.string().min(1).max(100).optional(),
+  /** The bid number in SampBidx; only admins may correct it. */
+  bidReference: z.preprocess((v) => (typeof v === 'string' && !v.trim() ? null : v), z.string().trim().max(100).nullable().optional()),
   /** Fixes a project created under the wrong client. The contact is cleared unless one of the new client's is given. */
   clientId: z.string().min(1).optional(),
   description: z.string().max(20000).nullable().optional(),

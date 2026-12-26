@@ -12,6 +12,7 @@ import { PrismaService } from '../prisma/prisma.service';
 export const API_SCOPES = {
   'projects:read': 'Projects, markets, vendor links and progress.',
   'projects:write': 'Change project, market and vendor link status and targets.',
+  'projects:create': 'Create draft projects from won bids (SampBidx connection).',
   'sessions:read': 'Respondent sessions and their outcomes.',
   'quotas:read': 'Quota cells and their fill.',
   'finance:read': 'Client invoices and vendor bills.',

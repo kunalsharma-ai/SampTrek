@@ -54,6 +54,17 @@ export interface ProjectDetail {
   projectCode: string;
   workOrderNo: string | null;
   bidReference: string | null;
+  /** SampBidx connection (docs/SAMPBIDX_INTEGRATION.md). contractValue is null for people who may not see invoices. */
+  sampbidxBidId?: string | null;
+  sampbidxUrl?: string | null;
+  contractValue?: number | null;
+  contractCurrency?: string | null;
+  cancelledAt?: string | null;
+  cancelReason?: string | null;
+  closureRemarks?: string | null;
+  completedAt?: string | null;
+  closedAt?: string | null;
+  wonBid?: { id: string; status: string; bidNumber: string; sampbidxUrl: string | null; needsAttention: string[] } | null;
   name: string;
   /** What vendors see instead of the name; null = "Survey <code>". */
   vendorTitle?: string | null;
