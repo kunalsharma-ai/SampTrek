@@ -3047,5 +3047,9 @@
  "· next": "· siguiente",
  "· overall, conversion, client, vendor and clicks reports, PDF and CSV": "· informes general, de conversión, de cliente, de proveedor y de clics, en PDF y CSV",
  "· reviewed": "· revisadas",
- "· version": "· versión"
+ "· version": "· versión",
+ "Callback signing secret": "Secreto de firma de callbacks",
+ "Show secret": "Mostrar secreto",
+ "Could not load the secret.": "No se pudo cargar el secreto.",
+ "Give it only to this vendor. It signs every callback sent to them, so they can check it came from SampTrek.": "Compártelo solo con este proveedor. Firma cada callback que se le envía, para que pueda comprobar que viene de SampTrek."
 }

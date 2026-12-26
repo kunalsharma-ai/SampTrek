@@ -3077,5 +3077,9 @@
  "· next": "· अगला",
  "· overall, conversion, client, vendor and clicks reports, PDF and CSV": "· कुल, कन्वर्ज़न, क्लाइंट, वेंडर और क्लिक रिपोर्ट, PDF और CSV",
  "· reviewed": "· समीक्षित",
- "· version": "· वर्ज़न"
+ "· version": "· वर्ज़न",
+ "Callback signing secret": "कॉलबैक साइनिंग सीक्रेट",
+ "Show secret": "सीक्रेट दिखाएँ",
+ "Could not load the secret.": "सीक्रेट लोड नहीं हो सका।",
+ "Give it only to this vendor. It signs every callback sent to them, so they can check it came from SampTrek.": "इसे सिर्फ़ इसी वेंडर को दें। यह उन्हें भेजे गए हर कॉलबैक पर हस्ताक्षर करता है, ताकि वे जाँच सकें कि कॉलबैक SampTrek से आया है।"
 }
