@@ -82,10 +82,10 @@ function rowsFromBid(b: WonBid): CountryRow[] {
       ...r,
       language: c.language ?? r.language,
       currency: b.currency,
-      loiMinutes: Math.max(1, Math.ceil(c.loiMinutes)),
-      irPercent: Math.min(100, Math.max(1, Math.round(c.incidencePct))),
+      loiMinutes: c.loiMinutes ? Math.max(1, Math.ceil(c.loiMinutes)) : '',
+      irPercent: c.incidencePct ? Math.min(100, Math.max(1, Math.round(c.incidencePct))) : '',
       cpi: c.cpi ?? '',
-      targetCompletes: c.sampleSize,
+      targetCompletes: c.sampleSize ?? '',
     };
   });
 }

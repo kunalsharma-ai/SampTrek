@@ -2,7 +2,7 @@ import { notifyVendors } from '../portal/vendor-notices';
 import { vendorReport, vendorReportQuery } from './vendor-report';
 import { cleanOverrides, effectiveSecurity, type SecurityOverrides } from '../survey/vendor-security';
 import { EntitlementsService } from '../super-admin/entitlements';
-import { BadRequestException, Injectable, NotFoundException, ConflictException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException, ConflictException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { WebhooksService } from '../webhooks/webhooks.service';
@@ -40,6 +40,19 @@ import {
 
 const REQUIRED_COUNTRY_FIELDS = ['language', 'loiMinutes', 'irPercent', 'cpi', 'targetCompletes'] as const;
 
+/** Project fields SampBidx shows; changing one moves syncChangedAt (docs/SAMPBIDX_INTEGRATION.md). */
+const SYNC_FIELDS = ['name', 'status', 'fieldStartAt', 'fieldEndAt', 'projectManagerId', 'clientId', 'bidReference'] as const;
+
+/**
+ * Completion and closing dates follow the status: CLOSED = fieldwork done (completedAt), INVOICED =
+ * closed (closedAt). Any earlier status means the project was opened again and clears both.
+ */
+export function closureDates(to: string, p: { completedAt?: Date | null }, now = new Date()) {
+  if (to === 'CLOSED') return { completedAt: now, closedAt: null };
+  if (to === 'INVOICED') return { completedAt: p.completedAt ?? now, closedAt: now };
+  return { completedAt: null, closedAt: null };
+}
+
 /** Merge the master project's shared settings with one country's overrides. */
 export function mergeCountrySettings(defaults: CountrySettings, override: CountrySettings): CountrySettings {
   const out: CountrySettings = { ...defaults };
@@ -58,7 +71,11 @@ export class ProjectsService {
     private readonly sampleon: SampleonOutbox,
   ) {}
 
-  async create(u: AuthUser, input: CreateProjectInput) {
+  /**
+   * `link` is used by the SampBidx API (src/sampbidx): it stores the bid fields on the project in the
+   * same transaction, allows a draft without markets, and can leave the won bid as NEEDS_COMPLETION.
+   */
+  async create(u: AuthUser, input: CreateProjectInput, link?: { project: Partial<Prisma.ProjectUncheckedCreateInput>; wonBidStatus: 'PROJECT_CREATED' | 'NEEDS_COMPLETION' }) {
     await this.entitlements.assertProjectRoom(u.organizationId);
     const client = await this.prisma.client.findFirst({ where: { id: input.clientId, organizationId: u.organizationId } });
     if (!client) throw new BadRequestException('Client not found');
@@ -142,6 +159,8 @@ export class ProjectsService {
           ...(input.fraudRules ? { fraudRules: input.fraudRules } : {}),
           fieldStartAt: input.fieldStartAt ? new Date(`${input.fieldStartAt}T00:00:00Z`) : undefined,
           fieldEndAt: input.fieldEndAt ? new Date(`${input.fieldEndAt}T00:00:00Z`) : undefined,
+          syncChangedAt: new Date(),
+          ...(link?.project ?? {}),
           ...(input.gateQuestions?.length ? { gateQuestions: input.gateQuestions as Prisma.InputJsonValue } : {}),
           ...(extras
             ? {
@@ -214,7 +233,7 @@ export class ProjectsService {
         // A won bid becomes a project once: only a bid still waiting for setup can be claimed.
         const claimed = await tx.wonBid.updateMany({
           where: { id: input.wonBidId, organizationId: u.organizationId, status: 'NEW' },
-          data: { status: 'PROJECT_CREATED', projectId: p.id },
+          data: { status: link?.wonBidStatus ?? 'PROJECT_CREATED', projectId: p.id, claimedAt: null },
         });
         if (!claimed.count) throw new ConflictException('This won bid already has a project or was dismissed');
         await this.audit.record(
@@ -368,6 +387,7 @@ export class ProjectsService {
         projectManager: { select: { id: true, name: true } },
         salesPerson: { select: { id: true, name: true } },
         activeRedirectVersion: { select: { id: true, version: true, mode: true, activatedAt: true } },
+        wonBid: { select: { id: true, status: true, bidNumber: true, sampbidxUrl: true, needsAttention: true } },
         countries: {
           orderBy: [{ countryCode: 'asc' }, { createdAt: 'asc' }],
           include: {
@@ -405,8 +425,12 @@ export class ProjectsService {
       const n = (st: string) => rows.find((r) => r.status === st)?._count._all ?? 0;
       return { total: n('UNUSED') + n('ASSIGNED'), unused: n('UNUSED') };
     };
+    // The awarded contract value from SampBidx is for people who may see invoices.
+    const seesValue = p.contractValue != null && (u.superAdmin || (await this.entitlements.forUser(u.id).then((f) => !!f.web.invoices).catch(() => false)));
     return {
       ...p,
+      contractValue: seesValue ? p.contractValue : null,
+      contractCurrency: seesValue ? p.contractCurrency : null,
       security: normalizeSecurity(p.security as Record<string, boolean>),
       client: withLogoUrl('client', p.client),
       stats,
@@ -465,6 +489,15 @@ export class ProjectsService {
     if (body.fieldEndAt !== undefined) data.fieldEndAt = body.fieldEndAt ? new Date(`${body.fieldEndAt}T23:59:59.999Z`) : null;
     // Switching the auto-pause checkpoint on again starts it afresh for every market and link.
     if (body.autopilot?.autoPause?.enabled && !autopilotOf(p.autopilot).autoPause.enabled) data.autopilotState = null;
+    if (body.bidReference !== undefined && body.bidReference !== p.bidReference && u.role !== 'ADMIN' && !u.superAdmin) throw new ForbiddenException('Only admins can change the bid reference');
+    if (body.bidReference !== undefined) data.bidReference = body.bidReference?.trim() || null;
+    // A draft from a SampBidx won bid can only be tested or launched once its markets are complete.
+    if ((body.status === 'TEST' || body.status === 'LIVE') && body.status !== p.status) {
+      const bid = await this.prisma.wonBid.findFirst({ where: { projectId: id, status: 'NEEDS_COMPLETION' }, select: { needsAttention: true } });
+      if (bid) throw new BadRequestException({ message: 'Complete the project from the won bid first (Won bids → Complete project)', code: 'NEEDS_COMPLETION', issues: bid.needsAttention });
+    }
+    if (body.status && body.status !== p.status) Object.assign(data, closureDates(body.status, p));
+    if (SYNC_FIELDS.some((k) => body[k] !== undefined && body[k] !== (p as Record<string, unknown>)[k])) data.syncChangedAt = new Date();
     const launch = body.status === 'LIVE' ? await this.launchPlan(p.id) : null;
     const before = await this.history.snapshot(id);
     await this.prisma.$transaction(async (tx) => {
@@ -594,6 +627,7 @@ export class ProjectsService {
     });
     await this.audit.record({ organizationId: u.organizationId, actorId: u.id, action: 'country.add', entityType: 'Project', entityId: projectId, detail: { countryCode: c.countryCode, targetGroup: c.targetGroup } });
     await this.history.record(u, projectId, before);
+    await this.touchSync(projectId);
     return c;
   }
 
@@ -636,6 +670,7 @@ export class ProjectsService {
     });
     await this.audit.record({ organizationId: u.organizationId, actorId: u.id, action: 'country.clone', entityType: 'Project', entityId: projectId, detail: { from: src.countryCode, to: created.countryCode } });
     await this.history.record(u, projectId, before);
+    await this.touchSync(projectId);
     return created;
   }
 
@@ -664,6 +699,7 @@ export class ProjectsService {
     });
     await this.audit.record({ organizationId: u.organizationId, actorId: u.id, action: 'country.update', entityType: 'ProjectCountry', entityId: countryId, detail: body });
     await this.history.record(u, projectId, before);
+    if (body.status !== undefined || body.targetCompletes !== undefined) await this.touchSync(projectId);
     // Vendors see the new market quota in their portal, with the time (feedback 2026-11-23).
     if (body.targetCompletes !== undefined && body.targetCompletes !== current.targetCompletes) {
       await notifyVendors(this.prisma, {
@@ -963,6 +999,11 @@ export class ProjectsService {
       orderBy: { createdAt: 'desc' },
       take: 100,
     });
+  }
+
+  /** Tells SampBidx (by its next read or event) that the project changed. */
+  async touchSync(projectId: string) {
+    await this.prisma.project.updateMany({ where: { id: projectId }, data: { syncChangedAt: new Date() } });
   }
 
   async mustOwn(u: AuthUser, id: string) {

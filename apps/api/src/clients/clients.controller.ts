@@ -190,6 +190,8 @@ export class ClientsController {
         where: { id },
         data: { ...rest, ...(redirectTemplate !== undefined ? { redirectTemplate: redirectTemplate ?? null } : {}) },
       });
+      // SampBidx shows the client name of each project: a new name is a change it should read.
+      if (rest.name !== undefined && rest.name !== found.name) await tx.project.updateMany({ where: { clientId: id }, data: { syncChangedAt: new Date() } });
       if (contacts) {
         for (const c of contacts) if (c.id && !found.contacts.some((x) => x.id === c.id)) throw new BadRequestException('A contact does not belong to this client');
         // Forms may send contacts without ids: match them to existing ones by email, then by name, so

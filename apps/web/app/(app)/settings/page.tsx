@@ -11,6 +11,7 @@ import { InvoiceDesignSettings } from '@/components/settings/invoice-design';
 import { SignInSecurity } from '@/components/settings/sign-in-security';
 import { SingleSignOn } from '@/components/settings/single-sign-on';
 import { NumberingSettings } from '@/components/settings/numbering';
+import { SampBidxApiConnection } from '@/components/settings/sampbidx-api';
 import { ErrorBox, Field, Loading, PageHeader, Section } from '@/components/ui';
 import { api, get, patch, post } from '@/lib/api';
 
@@ -108,7 +109,9 @@ function SampBidxConnection({ isAdmin }: { isAdmin: boolean }) {
 
   return (
     <Section id="sampbidx" title="SampBidx connection" className="mb-6">
-      <p className="mb-4 text-sm text-muted">When a bid is marked won in SampBidx, it is sent here and appears in <Link href="/won-bids" className="text-brand underline-offset-2 hover:underline">Won bids</Link> for a PM to set up. SampBidx signs each delivery with the secret below.</p>
+      <SampBidxApiConnection isAdmin={isAdmin} />
+      <h3 className="mb-2 mt-6 border-t border-line pt-4 text-sm font-medium">Older connection: signed bid.won messages</h3>
+      <p className="mb-4 text-sm text-muted">When a bid is marked won in SampBidx, it is sent here and appears in <Link href="/won-bids" className="text-brand underline-offset-2 hover:underline">Won bids</Link> for a PM to set up. SampBidx signs each delivery with the secret below. Keep it on until SampBidx uses the API connection above.</p>
       <ErrorBox error={error} />
       {b && (
         <dl className="grid grid-cols-1 gap-3 text-sm md:grid-cols-[160px_1fr]">

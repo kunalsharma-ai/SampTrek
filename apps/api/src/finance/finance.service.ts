@@ -1,3 +1,4 @@
+import { SampbidxOutbox } from '../sampbidx/sampbidx-outbox';
 /**
  * Reconciliation and client invoicing.
  *
@@ -95,6 +96,7 @@ export class FinanceService {
     private readonly audit: AuditService,
     private readonly webhooks: WebhooksService,
     private readonly history: ProjectHistoryService,
+    private readonly sampbidx: SampbidxOutbox,
   ) {}
 
   private async project(u: AuthUser, id: string) {
@@ -440,6 +442,7 @@ export class FinanceService {
       throw new BadRequestException(`A ${inv.status.toLowerCase()} invoice cannot be marked ${body.status.toLowerCase()}`);
     }
     const now = new Date();
+    let invoiced = false;
     await this.prisma.$transaction(async (tx) => {
       // Guard against a concurrent status change: only move from the status we read.
       const r = await tx.invoice.updateMany({
@@ -457,8 +460,16 @@ export class FinanceService {
       });
       if (r.count !== 1) throw new ConflictException('This invoice was just changed by someone else. Reload and try again.');
       if (body.status === 'VOID') await tx.respondentSession.updateMany({ where: { invoiceId: id }, data: { invoiceId: null } });
-      if (body.status === 'SENT') await tx.project.updateMany({ where: { id: inv.projectId, status: 'CLOSED' }, data: { status: 'INVOICED' } });
+      // Sending the invoice of a closed project closes it (INVOICED): recorded and announced like any status change.
+      if (body.status === 'SENT') invoiced = (await tx.project.updateMany({ where: { id: inv.projectId, status: 'CLOSED' }, data: { status: 'INVOICED', closedAt: now, syncChangedAt: now } })).count > 0;
     });
+    if (invoiced) {
+      const p = await this.prisma.project.findUniqueOrThrow({ where: { id: inv.projectId }, select: { projectCode: true, name: true } });
+      await this.audit.record({ organizationId: u.organizationId, actorId: u.id, action: 'project.update', entityType: 'Project', entityId: inv.projectId, detail: { status: 'INVOICED', invoice: inv.number } });
+      await this.webhooks.emit(u.organizationId, 'project.status_changed', { project: { id: inv.projectId, projectCode: p.projectCode, name: p.name }, from: 'CLOSED', to: 'INVOICED', changedBy: { name: u.name, email: u.email } });
+    }
+    // SampBidx hears about the payment status (when its events are switched on).
+    if (body.status) await this.sampbidx.paymentChanged(u.organizationId, inv.projectId);
     if (body.status === 'SENT') await this.history.record(u, inv.projectId, null, `Invoice ${inv.number} sent`);
     if (body.status) {
       await this.audit.record({ organizationId: u.organizationId, actorId: u.id, action: `invoice.${body.status.toLowerCase()}`, entityType: 'Invoice', entityId: id, detail: { number: inv.number, total: Number(inv.total), currency: inv.currency } });

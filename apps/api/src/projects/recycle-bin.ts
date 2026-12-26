@@ -52,7 +52,7 @@ export class RecycleBinService {
     const p = await this.live(u, id);
     if (p.status === 'LIVE') throw new BadRequestException({ message: `${p.projectCode} is live. Close it or put it on hold before deleting it.`, code: 'PROJECT_LIVE' });
     const now = new Date();
-    await this.prisma.project.update({ where: { id }, data: { deletedAt: now, deletedById: u.id } });
+    await this.prisma.project.update({ where: { id }, data: { deletedAt: now, deletedById: u.id, syncChangedAt: now } });
     await this.audit.record({ organizationId: u.organizationId, actorId: u.id, action: 'project.delete', entityType: 'Project', entityId: id, detail: { projectCode: p.projectCode, reason, purgeAt: new Date(now.getTime() + BIN_DAYS * DAY), requested: !!p.deleteRequestedAt } });
     return { id, deletedAt: now, purgeAt: new Date(now.getTime() + BIN_DAYS * DAY) };
   }
@@ -77,7 +77,7 @@ export class RecycleBinService {
   async restore(u: AuthUser, id: string) {
     if (!(await this.canDelete(u))) throw new ForbiddenException('Only people who may delete projects can restore them');
     const p = await this.binned(u, id);
-    await this.prisma.project.update({ where: { id }, data: { deletedAt: null, deletedById: null, deleteRequestedAt: null, deleteRequestedById: null, deleteRequestReason: null } });
+    await this.prisma.project.update({ where: { id }, data: { deletedAt: null, deletedById: null, deleteRequestedAt: null, deleteRequestedById: null, deleteRequestReason: null, syncChangedAt: new Date() } });
     await this.audit.record({ organizationId: u.organizationId, actorId: u.id, action: 'project.restore', entityType: 'Project', entityId: id, detail: { projectCode: p.projectCode } });
     return { restored: true };
   }

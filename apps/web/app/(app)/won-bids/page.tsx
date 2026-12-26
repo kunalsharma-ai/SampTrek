@@ -3,7 +3,9 @@ import { Copyable } from '@/components/copy';
 import clsx from 'clsx';
 import { ChevronDown, ExternalLink, PlusCircle, RotateCcw, Trophy, XCircle } from 'lucide-react';
 import Link from 'next/link';
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { Fragment, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { CompleteBid } from '@/components/won-bids/complete-bid';
 import { canEdit, useMe } from '@/components/me';
 import { Empty, ErrorBox, Loading, PageHeader, Section, StatusChip } from '@/components/ui';
 import { get, post } from '@/lib/api';
@@ -12,6 +14,7 @@ import type { WonBid } from '@/lib/types';
 
 const TABS = [
   { id: 'NEW', label: 'Waiting for setup' },
+  { id: 'NEEDS_COMPLETION', label: 'Drafts to complete' },
   { id: 'PROJECT_CREATED', label: 'Project created' },
   { id: 'DISMISSED', label: 'Dismissed' },
 ] as const;
@@ -20,9 +23,17 @@ const money = (v: string | number | null, cur: string) =>
   v == null ? '–' : `${cur} ${Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 export default function WonBidsPage() {
+  return <Suspense fallback={<Loading />}><WonBids /></Suspense>;
+}
+
+const n0 = (v: number | undefined, unit = '') => (v == null ? '–' : `${v.toLocaleString()}${unit}`);
+
+function WonBids() {
   const me = useMe();
   const editable = canEdit(me);
-  const [tab, setTab] = useState<(typeof TABS)[number]['id']>('NEW');
+  const params = useSearchParams();
+  const [tab, setTab] = useState<(typeof TABS)[number]['id']>(TABS.find((t) => t.id === params.get('tab'))?.id ?? 'NEW');
+  const [completing, setCompleting] = useState<string | null>(null);
   const [data, setData] = useState<{ counts: Record<string, number>; items: WonBid[] } | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -67,6 +78,12 @@ export default function WonBidsPage() {
           <button onClick={() => act(b.id, 'dismiss')} disabled={busy === b.id} className="btn-ghost px-2 py-1.5 text-xs" aria-label={`Dismiss ${b.bidNumber}`} title="Dismiss"><XCircle className="h-3.5 w-3.5" /></button>
         </div>
       )}
+      {b.status === 'NEEDS_COMPLETION' && b.project && (
+        <div className="flex flex-wrap justify-end gap-1.5">
+          {editable && <button onClick={() => setCompleting(completing === b.id ? null : b.id)} className="btn-primary px-3 py-1.5 text-xs"><PlusCircle className="h-3.5 w-3.5" /> Complete project</button>}
+          <Link href={`/projects/${b.project.id}`} className="btn-ghost px-3 py-1.5 text-xs">{b.project.projectCode} <ExternalLink className="h-3.5 w-3.5" /></Link>
+        </div>
+      )}
       {b.status === 'PROJECT_CREATED' && b.project && (
         <Link href={`/projects/${b.project.id}`} className="inline-flex items-center gap-2 text-sm text-brand hover:underline">
           {b.project.projectCode} <StatusChip status={b.project.status} /> <ExternalLink className="h-3.5 w-3.5" />
@@ -82,7 +99,7 @@ export default function WonBidsPage() {
     <>
       <PageHeader
         title="Won bids"
-        subtitle="Bids won in SampBidx arrive here automatically. Set up each one as a project; markets, sample sizes, LOI, IR and CPI are filled in for you."
+        subtitle="Bids won in SampBidx arrive here automatically. With the SampBidx API connection each bid is a draft project at once: complete the values SampBidx did not send, often the CPI. Bids from the older connection are set up as a project here."
       />
       <div className="mb-4"><ErrorBox error={error} /></div>
       <div className="mb-5 flex gap-1 overflow-x-auto border-b border-line" role="tablist">
@@ -115,12 +132,14 @@ export default function WonBidsPage() {
                   <span className="shrink-0 text-sm tabular-nums">{money(b.totalAmount, b.currency)}</span>
                 </div>
                 <div className="text-xs text-muted">
-                  {b.countries.map((c) => `${flag(c.countryCode)} ${c.sampleSize.toLocaleString()} n · ${c.loiMinutes}m · ${c.incidencePct}%`).join('   ')}
+                  {b.countries.map((c) => `${flag(c.countryCode)} ${n0(c.sampleSize, ' n')} · ${n0(c.loiMinutes, 'm')} · ${n0(c.incidencePct, '%')}`).join('   ')}
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs text-muted">Won {new Date(b.wonAt).toLocaleDateString()}</span>
                   <div>{actions(b)}</div>
                 </div>
+                {b.status === 'NEEDS_COMPLETION' && !!b.needsAttention?.length && <div className="text-xs text-warn">Still needed: {b.needsAttention.join(' · ')}</div>}
+                {completing === b.id && <CompleteBid bid={b} onClose={() => setCompleting(null)} onDone={() => { setCompleting(null); load(); }} />}
               </li>
             ))}
           </ul>
@@ -135,7 +154,7 @@ export default function WonBidsPage() {
               </thead>
               <tbody className="divide-y divide-line">
                 {data.items.map((b) => {
-                  const sample = b.countries.reduce((a, c) => a + c.sampleSize, 0);
+                  const sample = b.countries.reduce((a, c) => a + (c.sampleSize ?? 0), 0);
                   const expanded = open === b.id;
                   return (
                     <Fragment key={b.id}>
@@ -165,21 +184,28 @@ export default function WonBidsPage() {
                           {actions(b)}
                         </td>
                       </tr>
+                      {b.status === 'NEEDS_COMPLETION' && !!b.needsAttention?.length && completing !== b.id && (
+                        <tr><td /><td colSpan={8} className="px-3 pb-3 text-xs text-warn">Still needed: {b.needsAttention.join(' · ')}</td></tr>
+                      )}
+                      {completing === b.id && (
+                        <tr className="bg-sunken/40"><td /><td colSpan={8} className="px-3 pb-4"><CompleteBid bid={b} onClose={() => setCompleting(null)} onDone={() => { setCompleting(null); load(); }} /></td></tr>
+                      )}
                       {expanded && (
                         <tr className="bg-sunken/40">
                           <td />
                           <td colSpan={8} className="px-3 pb-4">
                             {b.description && <p className="mb-3 max-w-3xl whitespace-pre-line text-sm text-muted">{b.description}</p>}
+                            {b.sampbidxUrl && <a href={b.sampbidxUrl} target="_blank" rel="noreferrer" className="mb-3 inline-flex items-center gap-1 text-sm text-brand hover:underline">Open the bid in SampBidx <ExternalLink className="h-3.5 w-3.5" /></a>}
                             {b.dismissReason && <p className="mb-3 text-sm"><span className="text-muted">Dismissed:</span> {b.dismissReason}</p>}
                             <table className="w-full max-w-3xl overflow-hidden rounded-lg border border-line bg-panel">
                               <thead className="bg-sunken/60"><tr><th className="th">Market</th><th className="th text-right">Sample</th><th className="th text-right">LOI</th><th className="th text-right">IR</th><th className="th text-right">CPI</th></tr></thead>
                               <tbody className="divide-y divide-line">
                                 {b.countries.map((c) => (
-                                  <tr key={c.countryCode}>
-                                    <td className="td">{flag(c.countryCode)} {countryName(c.countryCode)}</td>
-                                    <td className="td text-right tabular-nums">{c.sampleSize.toLocaleString()}</td>
-                                    <td className="td text-right tabular-nums">{c.loiMinutes} min</td>
-                                    <td className="td text-right tabular-nums">{c.incidencePct}%</td>
+                                  <tr key={`${c.countryCode}${c.language ?? ''}`}>
+                                    <td className="td">{flag(c.countryCode)} {countryName(c.countryCode)}{c.language ? <span className="text-xs text-muted"> · {c.language}</span> : c.languageName ? <span className="text-xs text-muted"> · {c.languageName}</span> : null}{c.created && <span className="chip ml-2 bg-ok/15 text-ok">on the project</span>}</td>
+                                    <td className="td text-right tabular-nums">{n0(c.sampleSize)}</td>
+                                    <td className="td text-right tabular-nums">{n0(c.loiMinutes, ' min')}</td>
+                                    <td className="td text-right tabular-nums">{n0(c.incidencePct, '%')}</td>
                                     <td className="td text-right tabular-nums">{c.cpi == null ? '–' : money(c.cpi, b.currency)}</td>
                                   </tr>
                                 ))}

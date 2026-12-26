@@ -20,6 +20,8 @@ import { QuotasModule } from './quotas/quotas.controller';
 import { PortalModule } from './portal/portal.controller';
 import { ReportsModule } from './reports/reports.controller';
 import { WonBidsModule } from './won-bids/won-bids.controller';
+import { SampbidxModule } from './sampbidx/sampbidx.controller';
+import { SampbidxOutboxModule } from './sampbidx/sampbidx-outbox';
 import { SampleonModule } from './sampleon/sampleon.controller';
 import { PublicApiModule } from './public-api/public-api.controller';
 import { WebhooksModule } from './webhooks/webhooks.service';
@@ -94,6 +96,8 @@ import { VendorsModule } from './vendors/vendors.controller';
     UniqueLinksModule,
     ReportsModule,
     WonBidsModule,
+    SampbidxOutboxModule,
+    SampbidxModule,
     SampleonModule,
     WebhooksModule,
     PublicApiModule,

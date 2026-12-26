@@ -1,5 +1,6 @@
 'use client';
 import { RenameProject } from '@/components/project/rename-project';
+import { CancelProject, SampbidxPanel } from '@/components/project/sampbidx-panel';
 import { Copyable } from '@/components/copy';
 import clsx from 'clsx';
 import { useParams } from 'next/navigation';
@@ -13,7 +14,7 @@ import { ForecastPanel } from '@/components/project/forecast-panel';
 import { HistoryTab } from '@/components/project/history-tab';
 import { TeamTab } from '@/components/project/team-tab';
 import { SaveTemplate } from '@/components/project/save-template';
-import { AlertTriangle, BadgeCheck, Database, CircleSlash, Clock, CopyPlus, Gauge, Trash2, Hourglass, LayoutTemplate, MonitorPlay, Pencil, Percent, Rabbit, Route, ShieldAlert, X } from 'lucide-react';
+import { AlertTriangle, Ban, BadgeCheck, Database, CircleSlash, Clock, CopyPlus, Gauge, Trash2, Hourglass, LayoutTemplate, MonitorPlay, Pencil, Percent, Rabbit, Route, ShieldAlert, X } from 'lucide-react';
 import { RedirectsPopup } from '@/components/project/redirects-popup';
 import { RespondentReport } from '@/components/project/vendor-report';
 import { DashboardLinksPopup } from '@/components/project/dashboard-links';
@@ -53,6 +54,7 @@ export default function ProjectPage() {
   const [savingTemplate, setSavingTemplate] = useState(false);
   const [cloning, setCloning] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const [redirectsOpen, setRedirectsOpen] = useState(false);
   const [sharing, setSharing] = useState(false);
   /** Status card (or View data) whose respondents are open in the report popup; '' = all. */
@@ -164,6 +166,7 @@ export default function ProjectPage() {
             {editable && hasFeature(me, 'client_dashboards') && <button className="btn-ghost" onClick={() => setSharing(true)} title="A live, read-only page for your client"><MonitorPlay className="h-4 w-4" /> Client dashboard</button>}
             <button className="btn-ghost" onClick={() => setRedirectsOpen(true)}><Route className="h-4 w-4" /> Redirects</button>
             <button className="btn-ghost" onClick={() => setDataFor({ status: '', title: 'All respondents' })} title="Every respondent of this project, with search, field chooser and download"><Database className="h-4 w-4" /> View &amp; download data</button>
+            {editable && !p.cancelledAt && <button className="btn-ghost" onClick={() => { setCancelling(!cancelling); setDeleting(false); }} title="Stop the project without deleting it; SampBidx shows it as Cancelled"><Ban className="h-4 w-4" /> Cancel project</button>}
             {editable && <button className="btn-ghost text-bad" onClick={() => { setDeleting(!deleting); setCloning(false); setSavingTemplate(false); }} title={me?.canDeleteProjects ? 'Move to the recycle bin (30 days to restore)' : 'Ask an admin to delete this project'}><Trash2 className="h-4 w-4" /> {me?.canDeleteProjects ? 'Delete' : p.deleteRequestedAt ? 'Delete requested' : 'Ask to delete'}</button>}
             <span className="inline-flex items-center gap-1">
               <StatusMenu status={p.status} editable={editable} onChange={setStatus} />
@@ -173,6 +176,8 @@ export default function ProjectPage() {
         }
       />
       <div className="mb-4"><ErrorBox error={error} /></div>
+      {cancelling && <CancelProject project={p} onClose={() => setCancelling(false)} onDone={() => { setCancelling(false); reload(); }} />}
+      <SampbidxPanel project={p} editable={editable} isAdmin={me?.user.role === 'ADMIN'} reload={reload} />
       {skipped.length > 0 && (
         <div className="mb-4 rounded-lg border border-warn/40 bg-warn/10 p-3 text-sm" role="status">
           <div className="font-medium">Created from the template, with these left out:</div>
