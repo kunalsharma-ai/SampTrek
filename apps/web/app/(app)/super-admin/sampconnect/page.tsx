@@ -8,7 +8,7 @@ import { api, get, post } from '@/lib/api';
 
 type OrgState = 'READY' | 'PENDING' | 'FAILED' | 'TAKEN_AWAY' | 'WAITING_APPROVAL';
 interface Org {
-  id: string; name: string; status: string; platformOwner: boolean; given: boolean; state: OrgState; error: string | null; nextTryAt: string | null; staff: number;
+  id: string; name: string; status: string; platformOwner: boolean; given: boolean; state: OrgState; error: string | null; nextTryAt: string | null; staff: number; connectOrgId: string | null;
   accounts: { ready: number; failed: number; turnedOff: number };
 }
 interface Overview {
@@ -83,6 +83,7 @@ export default function SampConnectConsole() {
                     <span className={clsx('chip', STATE[org.state][1])}>{STATE[org.state][0]}</span>
                     {org.error && <div className="mt-1 max-w-sm text-xs text-bad">{org.error}</div>}
                     {org.state === 'FAILED' && org.nextTryAt && <div className="text-xs text-muted">Tries again {when(org.nextTryAt)}</div>}
+                    <div className="mt-1 text-xs text-muted" title="Give these to the SampConnect Console Admin to put this company's SampTrek, SampForce and SampBidx people in one SampConnect organisation">SampTrek id <span className="font-mono">{org.id}</span>{org.connectOrgId && <> · SampConnect org <span className="font-mono">{org.connectOrgId}</span></>}</div>
                   </td>
                   <td className="td text-xs tabular-nums">{org.accounts.ready} of {org.staff} ready{org.accounts.failed ? <span className="text-bad"> · {org.accounts.failed} failed</span> : null}{org.accounts.turnedOff ? ` · ${org.accounts.turnedOff} turned off` : ''}</td>
                   <td className="td"><Toggle checked={org.given} label={`SampConnect for ${org.name}`} onChange={(v) => act(org.id, () => api<Overview>(`/super-admin/sampconnect/organizations/${org.id}`, { method: 'PUT', json: { given: v } }))} /></td>

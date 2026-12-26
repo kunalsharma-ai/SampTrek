@@ -88,6 +88,35 @@ Organisations waiting for Super Admin approval get SampConnect once approved. "L
 | `POST /super-admin/sampconnect/organizations/:id/retry` | Super Admin |
 | `POST /super-admin/sampconnect/organizations/:id/chat` | Super Admin: opens SampConnect in a new tab as a guest (audited `sampconnect.console_chat_opened`) |
 
+## Chatting with SampForce and SampBidx people (Kunal, 2026-12-26)
+
+Kunal asked that SampTrek people can also chat with the same company's SampForce and SampBidx people.
+The master prompt has no such rule: it only says notifications inside the product come from the
+person's own product colleagues, while others "can still be chatted with in the panel".
+
+**What SampTrek already does:** the panel opens the person's whole SampConnect organisation (directory,
+groups, calls), so anyone who is in the *same* SampConnect organisation can be found and messaged from
+SampTrek. Syncing only ever touches SampTrek's own links, so SampForce or SampBidx people in that
+organisation are never deactivated or removed by SampTrek. If a SampTrek person's email already has an
+account there, SampConnect links it (outcome `linked`) instead of making a second one, and SampTrek
+counts that as ready. Super Admin → SampConnect shows each organisation's SampTrek id and the
+SampConnect organisation it got, so the Console Admin can match companies.
+
+**What SampConnect must add (checked in Sampledge-Connect at b3daac5, read only):**
+
+1. `samptrek` in `PARTNER_PRODUCTS` (as before).
+2. One organisation shared by several partners. Today `partner_orgs` holds one partner per SampConnect
+   organisation (unique `tenantId`) and another partner's organisation answers 404, so a company in
+   SampForce and SampTrek gets two separate SampConnect organisations whose people cannot see each
+   other. Needed: a Console step (like *Link existing organisation*) that lets SampTrek's
+   `externalOrgId` point at the organisation SampForce or SampBidx already made, people matched by email.
+3. Notifications: with the file's rule, `partner-circle` for SampTrek counts only SampTrek-linked people,
+   so a SampForce colleague's message is silent inside SampTrek (still chattable in the panel). For a
+   shared company organisation the circle should be everyone that any partner linked there.
+
+Different companies can only meet through SampConnect Network, which the file keeps out of the panel
+(rule 6); "Open full SampConnect" still reaches it.
+
 ## Not in this version
 
 - The phone app keeps no chat tab yet (the spec's tab launch from the Android/iOS app).

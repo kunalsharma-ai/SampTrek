@@ -548,7 +548,7 @@ export class SampConnectService {
       const state = o.status === 'PENDING' ? 'WAITING_APPROVAL' : !(s?.given ?? true) ? 'TAKEN_AWAY' : s?.provisionStatus === 'READY' ? 'READY' : s?.provisionStatus === 'FAILED' ? 'FAILED' : 'PENDING';
       return {
         id: o.id, name: o.name, status: o.status, platformOwner: o.platformOwner, given: s?.given ?? true, state, error: s?.provisionStatus === 'FAILED' ? s.provisionError : null,
-        nextTryAt: s?.provisionNextAt ?? null, provisionedAt: s?.provisionedAt ?? null, staff: o._count.users,
+        nextTryAt: s?.provisionNextAt ?? null, provisionedAt: s?.provisionedAt ?? null, staff: o._count.users, connectOrgId: s?.connectTenantId ?? null,
         accounts: { ready: count(o.id, (l) => l.status === 'LINKED' && !l.deactivated), failed: count(o.id, (l) => l.status === 'ERROR'), turnedOff: off.get(o.id) ?? 0 },
       };
     });
