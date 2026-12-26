@@ -26,6 +26,7 @@ import { dumpToolVersion } from '../backups/backup-core';
 import { BackupStorage, s3From, storageFrom } from '../backups/storage';
 import { parseCidrList } from '../survey/fraud';
 import { sampledgeHeaders, sampleonFrom, setSampleonSource } from '../sampleon/sampleon-config';
+import { testPartnerKey } from '../sampconnect/client';
 import { BOOTSTRAP_ENV, CATALOG, FieldDef, IntegrationKind, isExtraAiKind, isKind, isPaymentKind, isServerOnlyKind, isShareableKind, KIND, KindDef } from './catalog';
 
 /** app = saved by this organisation (or the server owner, for platform settings); shared = the server owner's default. */
@@ -648,6 +649,8 @@ export class IntegrationsService implements OnApplicationBootstrap {
         if (!tool.ok) return { ok: false, message: `Storage works (${b.storage.where}), but ${tool.v}` };
         return { ok: true, message: `Wrote, read and deleted a test file in ${b.storage.where}. ${tool.v} is ready.${b.passphrase ? ' Backups will be encrypted.' : ' Backups will NOT be encrypted: add a passphrase.'}` };
       }
+      case 'sampconnect':
+        return testPartnerKey((await this.resolve(null, 'sampconnect')).env);
       case 'ip_reputation': {
         const env = (await this.resolve(u.organizationId, 'ip_reputation')).env;
         const parts: string[] = [];
@@ -774,6 +777,7 @@ export function configuredIn(kind: IntegrationKind, env: EnvMap): boolean {
       return t === 'local' || (t === 's3' && !!s3From(env));
     }
     case 'ip_reputation': return (env.IP_LISTS ?? '').trim() === 'on' || !!env.PROXYCHECK_API_KEY?.trim();
+    case 'sampconnect': return !!env.SAMPCONNECT_PARTNER_URL?.trim() && !!env.SAMPCONNECT_PARTNER_KEY?.trim();
   }
 }
 

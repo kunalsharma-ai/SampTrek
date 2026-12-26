@@ -4,12 +4,12 @@
  * builders (common/config.ts) stay the same and old .env values can be copied in once on start.
  */
 
-export const INTEGRATION_KINDS = ['sampleon', 'smtp', 'sso_google', 'sso_microsoft', 'sso_zoho', 'gemini', 'anthropic', 'openai', 'groq', 'openrouter', 'mistral', 'deepseek', 'openai_compatible', 'zoho_books', 'xero', 'quickbooks', 'tally', 'bidzo', 'razorpay', 'stripe', 'push', 'backup_storage', 'ip_reputation'] as const;
+export const INTEGRATION_KINDS = ['sampleon', 'smtp', 'sso_google', 'sso_microsoft', 'sso_zoho', 'gemini', 'anthropic', 'openai', 'groq', 'openrouter', 'mistral', 'deepseek', 'openai_compatible', 'zoho_books', 'xero', 'quickbooks', 'tally', 'bidzo', 'razorpay', 'stripe', 'push', 'backup_storage', 'ip_reputation', 'sampconnect'] as const;
 /** Payment gateways the server owner uses to collect subscription payments (docs/SUBSCRIPTION_PAYMENTS.md). Never shown to other organisations. */
 export const PAYMENT_KINDS = ['razorpay', 'stripe'] as const;
 export const isPaymentKind = (k: string) => (PAYMENT_KINDS as readonly string[]).includes(k);
 /** Set up once for the whole server by the organisation that runs it, never offered to other organisations. */
-export const SERVER_ONLY_KINDS = [...PAYMENT_KINDS, 'backup_storage'] as const;
+export const SERVER_ONLY_KINDS = [...PAYMENT_KINDS, 'backup_storage', 'sampconnect'] as const;
 export const isServerOnlyKind = (k: string) => (SERVER_ONLY_KINDS as readonly string[]).includes(k);
 export type IntegrationKind = (typeof INTEGRATION_KINDS)[number];
 /** Organisation settings the server owner may share as the default for organisations without their own (as .env once did). */
@@ -35,7 +35,7 @@ export interface FieldDef {
 }
 export interface KindDef {
   kind: IntegrationKind;
-  group: 'SampAudience' | 'Email' | 'Sign-in' | 'AI' | 'Accounting' | 'SampBidx' | 'Payments' | 'Mobile' | 'Backups' | 'Fraud';
+  group: 'SampAudience' | 'Email' | 'Sign-in' | 'AI' | 'Accounting' | 'SampBidx' | 'Payments' | 'Mobile' | 'Backups' | 'Fraud' | 'Chat';
   label: string;
   summary: string;
   /** platform = one per SampTrek server, set by the organisation that runs it (sign-in and accounting apps). */
@@ -534,6 +534,32 @@ export const CATALOG: KindDef[] = [
       { label: 'FireHOL Level 1', href: 'https://iplists.firehol.org/?ipset=firehol_level1' },
     ],
     testable: true,
+  },
+  {
+    kind: 'sampconnect',
+    group: 'Chat',
+    label: 'SampConnect chat',
+    summary: 'SampConnect (Sampledge Connect) is the team chat, calls and meetings inside SampTrek. Set it up once for the whole server: every organisation and person gets an account by themselves.',
+    scope: 'platform',
+    ownerOnly: true,
+    fields: [
+      { key: 'SAMPCONNECT_PARTNER_URL', label: 'SampConnect address', type: 'url', required: true, placeholder: 'https://connect.sampledge.com/api', hint: 'Include /api if SampConnect serves its API under it.' },
+      { key: 'SAMPCONNECT_PARTNER_KEY', label: 'SampTrek partner key', type: 'secret', required: true, placeholder: 'pk_samptrek_…', hint: 'Made once in SampConnect Console → Partner links → SampTrek link. It is shown there once.' },
+      {
+        key: 'SAMPCONNECT_ENABLED', label: 'SampConnect for everyone', type: 'select', default: 'on',
+        options: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off (hide the chat everywhere)' }],
+        hint: 'You can also take SampConnect away from one organisation in Super Admin → SampConnect.',
+      },
+    ],
+    steps: [
+      'In SampConnect Console open Partner links → SampTrek link and press Make the SampTrek key. Copy it: it is shown once.',
+      'Under SampTrek addresses list {webOrigin}, and every custom domain your organisations use. Only listed addresses can show SampConnect inside their pages.',
+      'Paste the SampConnect address and the key here, save and press Test. Test asks SampConnect who this key belongs to.',
+      'That is all. Every organisation and person gets a SampConnect account within about a minute, with no passwords or emails. Follow it in Super Admin → SampConnect.',
+    ],
+    links: [],
+    testable: true,
+    next: { label: 'Open Super Admin → SampConnect', href: '/super-admin/sampconnect' },
   },
 ];
 
