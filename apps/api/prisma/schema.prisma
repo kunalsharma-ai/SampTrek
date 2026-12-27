@@ -531,6 +531,11 @@ model Client {
   taxId            String?
   /// Client website, normalised to https://host[/path].
   website          String?
+  /// The client's id in SampBidx and in SampForce: a won bid finds its client by these first.
+  sampbidxClientId  String?
+  sampforceClientId String?
+  /// "SAMPBIDX" when SampTrek created the client from a won bid.
+  createdFrom      String?
   createdAt        DateTime     @default(now())
   updatedAt        DateTime     @updatedAt
 
@@ -638,8 +643,28 @@ model Project {
   /// Human-readable project ID, e.g. PRX10001. Unique per tenant.
   projectCode             String
   workOrderNo             String?
-  /// Reference to the won bid in SampBidx (SampBidx owns bids; we only keep the link).
+  /// Reference to the won bid in SampBidx (SampBidx owns bids; we only keep the link). Admins may correct it.
   bidReference            String?
+  /// SampBidx's own bid id (docs/SAMPBIDX_INTEGRATION.md). One project per bid in an organisation.
+  sampbidxBidId           String?
+  /// Link to the bid in SampBidx (https only), and the request id in SampForce the bid came from.
+  sampbidxUrl             String?
+  rfqExternalId           String?
+  /// Moves on every change SampBidx should hear about (project, markets, dates, client name, PM,
+  /// status, delete and restore, and each whole step of the completion percentage).
+  syncChangedAt           DateTime?
+  /// Completion percentage last reported to SampBidx (0 to 100; null without a target).
+  syncPercent             Int?
+  /// Set when the project moves to CLOSED (fieldwork done) and to INVOICED; cleared when reopened.
+  completedAt             DateTime?
+  closedAt                DateTime?
+  closureRemarks          String?
+  /// A project from a won bid is cancelled rather than deleted.
+  cancelledAt             DateTime?
+  cancelReason            String?
+  /// Awarded contract value from SampBidx; shown only to people who may see invoices.
+  contractValue           Float?
+  contractCurrency        String?
   name                    String
   /// What vendors see instead of the internal name, which can reveal the client. Null = "Survey <code>".
   vendorTitle             String?
@@ -723,7 +748,9 @@ model Project {
   vendorNotices     VendorNotice[]
 
   @@unique([organizationId, projectCode])
+  @@unique([organizationId, sampbidxBidId])
   @@index([organizationId, status])
+  @@index([organizationId, syncChangedAt])
 }
 
 enum CountryStatus {
@@ -1214,6 +1241,8 @@ model AuditEvent {
 enum WonBidStatus {
   /// Waiting for a PM to set up the project.
   NEW
+  /// A draft project was created at once (SampBidx API); some markets still miss values.
+  NEEDS_COMPLETION
   PROJECT_CREATED
   DISMISSED
 }
@@ -1250,6 +1279,12 @@ model WonBid {
   lastEventId      String?
   payload          Json
   deliveries       Int          @default(1)
+  /// Values the project manager still has to give, e.g. "DE: CPI is missing" (SampBidx API).
+  needsAttention   String[]     @default([])
+  /// Link to the bid in SampBidx.
+  sampbidxUrl      String?
+  /// Held while one request creates the project, so parallel repeats wait for it.
+  claimedAt        DateTime?
   receivedAt       DateTime     @default(now())
   updatedAt        DateTime     @updatedAt
 
@@ -2641,4 +2676,66 @@ model VendorNotice {
 
   @@index([vendorId, createdAt])
   @@index([projectId])
+}
+
+/// SampBidx connection of an organisation (docs/SAMPBIDX_INTEGRATION.md): where SampTrek sends
+/// project events, signed with the secret SampBidx made (stored encrypted), and the fallback PM.
+model SampbidxConnection {
+  id             String    @id @default(cuid()) @map("_id")
+  organizationId String    @unique
+  /// https://<sampbidx>/api/hooks/samptrek/<organisation>; null = no events, SampBidx reads on its schedule.
+  eventsUrl      String?
+  /// AES-256-GCM, never shown again.
+  secretEnc      String?
+  /// Project manager when the bid owner is not an active Admin or PM here.
+  defaultPmId    String?
+  /// false = a won bid with an unknown client is refused instead of creating the client.
+  createClients  Boolean   @default(true)
+  eventsOn       Boolean   @default(true)
+  /// Changes up to this time are queued as events.
+  eventsCursor   DateTime?
+  lastSuccessAt  DateTime?
+  lastErrorAt    DateTime?
+  lastError      String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+}
+
+/// Project events for SampBidx. One open row per project and event collects the changes of 30
+/// seconds; the body and event id are fixed at the first try, so a repeat is the same event.
+model SampbidxEvent {
+  id             String        @id @default(cuid()) @map("_id")
+  organizationId String
+  projectId      String
+  /// project.created | project.updated | project.payment_updated
+  event          String
+  eventId        String
+  body           String?
+  state          CallbackState @default(PENDING)
+  attempts       Int           @default(0)
+  dueAt          DateTime      @default(now())
+  lastStatusCode Int?
+  lastError      String?
+  sentAt         DateTime?
+  createdAt      DateTime      @default(now())
+
+  @@index([state, dueAt])
+  @@index([organizationId, projectId, state])
+}
+
+/// Every call between SampBidx and SampTrek, both directions. Never holds keys or secrets.
+model SampbidxLog {
+  id             String   @id @default(cuid()) @map("_id")
+  organizationId String
+  /// IN = SampBidx called us; OUT = we sent an event.
+  direction      String
+  action         String
+  bidNumber      String?
+  projectId      String?
+  ok             Boolean
+  httpStatus     Int?
+  message        String?
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId, createdAt])
 }

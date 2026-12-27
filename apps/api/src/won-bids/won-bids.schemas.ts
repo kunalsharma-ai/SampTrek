@@ -36,4 +36,4 @@ export type SampBidxEvent = z.infer<typeof sampbidxEventSchema>;
 export type BidCountry = z.infer<typeof bidCountrySchema>;
 
 export const dismissSchema = z.object({ reason: z.string().max(500).optional() });
-export const listSchema = z.object({ status: z.enum(['NEW', 'PROJECT_CREATED', 'DISMISSED']).optional() });
+export const listSchema = z.object({ status: z.enum(['NEW', 'NEEDS_COMPLETION', 'PROJECT_CREATED', 'DISMISSED']).optional() });

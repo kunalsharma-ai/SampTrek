@@ -3088,5 +3088,9 @@
   "SampConnect is still being prepared for your organisation. Try again in a minute.": "आपके संगठन के लिए SampConnect अभी तैयार हो रहा है। एक मिनट में फिर कोशिश करें।",
   "Make larger": "बड़ा करें",
   "Make smaller": "छोटा करें",
-  "Try again": "फिर कोशिश करें"
+  "Try again": "फिर कोशिश करें",
+ "Callback signing secret": "कॉलबैक साइनिंग सीक्रेट",
+ "Show secret": "सीक्रेट दिखाएँ",
+ "Could not load the secret.": "सीक्रेट लोड नहीं हो सका।",
+ "Give it only to this vendor. It signs every callback sent to them, so they can check it came from SampTrek.": "इसे सिर्फ़ इसी वेंडर को दें। यह उन्हें भेजे गए हर कॉलबैक पर हस्ताक्षर करता है, ताकि वे जाँच सकें कि कॉलबैक SampTrek से आया है।"
 }
