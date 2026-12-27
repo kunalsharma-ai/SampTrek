@@ -397,7 +397,7 @@ export function RespondentPagesTab({ project, editable }: { project: ProjectDeta
         </Section>
 
         {editable && (dirty || saved || !!error) && (
-          <div className="sticky bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-lg border border-line bg-panel p-3 shadow-lg">
+          <div className="dock-aware sticky bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-lg border border-line bg-panel p-3 shadow-lg">
             <button className="btn-primary" disabled={!dirty || saving || !!colorProblem} onClick={save}>{saving ? 'Saving…' : 'Save page design'}</button>
             {dirty && <span className="text-sm text-muted">Unsaved changes</span>}
             {!dirty && saved && <span className="text-sm text-ok">Saved. New respondents see this design now.</span>}

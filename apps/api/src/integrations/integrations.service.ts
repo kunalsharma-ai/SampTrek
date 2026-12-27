@@ -26,6 +26,7 @@ import { dumpToolVersion } from '../backups/backup-core';
 import { BackupStorage, s3From, storageFrom } from '../backups/storage';
 import { parseCidrList } from '../survey/fraud';
 import { sampledgeHeaders, sampleonFrom, setSampleonSource } from '../sampleon/sampleon-config';
+import { testConnect } from '../sampconnect/partner';
 import { BOOTSTRAP_ENV, CATALOG, FieldDef, IntegrationKind, isExtraAiKind, isKind, isPaymentKind, isServerOnlyKind, isShareableKind, KIND, KindDef } from './catalog';
 
 /** app = saved by this organisation (or the server owner, for platform settings); shared = the server owner's default. */
@@ -114,7 +115,7 @@ export class IntegrationsService implements OnApplicationBootstrap {
     const leftovers: string[] = [];
     for (const def of CATALOG) {
       // Added after keys moved into the database: never read from .env.
-      if (isExtraAiKind(def.kind)) continue;
+      if (isExtraAiKind(def.kind) || def.kind === 'sampconnect') continue;
       const keys = def.fields.filter((f) => !f.transient && env[f.key]?.trim()).map((f) => f.key);
       if (!configuredIn(def.kind, env)) continue;
       if (done.has(def.kind)) {
@@ -594,6 +595,11 @@ export class IntegrationsService implements OnApplicationBootstrap {
       }
       case 'bidzo':
         return { ok: true, message: 'Nothing to test.' };
+      case 'sampconnect': {
+        const env = (await this.resolve(null, 'sampconnect')).env;
+        if (!configuredIn('sampconnect', env)) return { ok: false, message: 'Enter the SampConnect address and key first.' };
+        return testConnect((url, init) => this.http(url, init), env.SAMPCONNECT_URL!.trim(), env.SAMPCONNECT_PARTNER_KEY!.trim(), config.webOrigins[0]);
+      }
       case 'sampleon': {
         const c = sampleonFrom((await this.resolve(null, 'sampleon')).env);
         if (!c.configured) return { ok: false, message: 'Enter the SampAudience address and signing secret first.' };
@@ -768,6 +774,7 @@ export function configuredIn(kind: IntegrationKind, env: EnvMap): boolean {
     case 'bidzo': return !!(env.SAMPBIDX_URL?.trim() || env.BIDZO_URL?.trim());
     case 'razorpay': return !!env.RAZORPAY_KEY_ID?.trim() && !!env.RAZORPAY_KEY_SECRET?.trim();
     case 'stripe': return !!env.STRIPE_SECRET_KEY?.trim();
+    case 'sampconnect': return !!env.SAMPCONNECT_URL?.trim() && !!env.SAMPCONNECT_PARTNER_KEY?.trim();
     case 'push': return (env.EXPO_PUSH ?? '').trim() === 'on';
     case 'backup_storage': {
       const t = env.BACKUP_TARGET?.trim();
