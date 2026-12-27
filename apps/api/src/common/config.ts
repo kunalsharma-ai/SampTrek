@@ -23,10 +23,6 @@ export const config = {
   get callbackWorkerEnabled(): boolean {
     return process.env.CALLBACK_WORKER_ENABLED !== 'false';
   },
-  /** SampConnect chat (docs/SAMPCONNECT_CHAT.md): makes organisations and accounts every minute. */
-  get sampconnectSyncEnabled(): boolean {
-    return process.env.SAMPCONNECT_SYNC_ENABLED !== 'false';
-  },
   /** Fieldwork monitor: checks live fieldwork every five minutes. */
   get monitorEnabled(): boolean {
     return process.env.MONITOR_ENABLED !== 'false';

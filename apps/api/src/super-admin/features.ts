@@ -102,6 +102,8 @@ const ROUTES: [RegExp, string | null, string?][] = [
   [/^auth(\/|$)/, null],
   // The phone registers itself for push; what it is told about follows the person's role (push/push.ts).
   [/^push(\/|$)/, null],
+  // The shared chat of the Samp apps (docs/SAMPCONNECT.md): for all staff once the server owner has connected it.
+  [/^sampconnect(\/|$)/, null],
   [/^super-admin(\/|$)/, 'super-admin'],
   // The organisation's own plan and payments: admins, also after the subscription ended (auth.guard.ts).
   [/^billing(\/|$)/, 'billing'],
@@ -124,8 +126,6 @@ const ROUTES: [RegExp, string | null, string?][] = [
   [/^ai(\/|$)/, 'copilot'],
   [/^tasks(\/|$)/, 'tasks'],
   [/^chat(\/|$)/, 'chat'],
-  // SampConnect chat is never tied to plan features (docs/SAMPCONNECT_CHAT.md): only the Super Admin and the org admin turn it off.
-  [/^sampconnect(\/|$)/, null],
   [/^(requests|files)(\/|$)/, 'requests'],
   [/^integrations\/settings(\/|$)/, 'integrations'],
   [/^integrations\/(sampbidx|bidzo)/, 'integrations'],

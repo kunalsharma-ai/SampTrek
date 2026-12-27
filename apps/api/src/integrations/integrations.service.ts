@@ -26,7 +26,7 @@ import { dumpToolVersion } from '../backups/backup-core';
 import { BackupStorage, s3From, storageFrom } from '../backups/storage';
 import { parseCidrList } from '../survey/fraud';
 import { sampledgeHeaders, sampleonFrom, setSampleonSource } from '../sampleon/sampleon-config';
-import { testPartnerKey } from '../sampconnect/client';
+import { testConnect } from '../sampconnect/partner';
 import { BOOTSTRAP_ENV, CATALOG, FieldDef, IntegrationKind, isExtraAiKind, isKind, isPaymentKind, isServerOnlyKind, isShareableKind, KIND, KindDef } from './catalog';
 
 /** app = saved by this organisation (or the server owner, for platform settings); shared = the server owner's default. */
@@ -115,7 +115,7 @@ export class IntegrationsService implements OnApplicationBootstrap {
     const leftovers: string[] = [];
     for (const def of CATALOG) {
       // Added after keys moved into the database: never read from .env.
-      if (isExtraAiKind(def.kind)) continue;
+      if (isExtraAiKind(def.kind) || def.kind === 'sampconnect') continue;
       const keys = def.fields.filter((f) => !f.transient && env[f.key]?.trim()).map((f) => f.key);
       if (!configuredIn(def.kind, env)) continue;
       if (done.has(def.kind)) {
@@ -595,6 +595,11 @@ export class IntegrationsService implements OnApplicationBootstrap {
       }
       case 'bidzo':
         return { ok: true, message: 'Nothing to test.' };
+      case 'sampconnect': {
+        const env = (await this.resolve(null, 'sampconnect')).env;
+        if (!configuredIn('sampconnect', env)) return { ok: false, message: 'Enter the SampConnect address and key first.' };
+        return testConnect((url, init) => this.http(url, init), env.SAMPCONNECT_URL!.trim(), env.SAMPCONNECT_PARTNER_KEY!.trim(), config.webOrigins[0]);
+      }
       case 'sampleon': {
         const c = sampleonFrom((await this.resolve(null, 'sampleon')).env);
         if (!c.configured) return { ok: false, message: 'Enter the SampAudience address and signing secret first.' };
@@ -649,8 +654,6 @@ export class IntegrationsService implements OnApplicationBootstrap {
         if (!tool.ok) return { ok: false, message: `Storage works (${b.storage.where}), but ${tool.v}` };
         return { ok: true, message: `Wrote, read and deleted a test file in ${b.storage.where}. ${tool.v} is ready.${b.passphrase ? ' Backups will be encrypted.' : ' Backups will NOT be encrypted: add a passphrase.'}` };
       }
-      case 'sampconnect':
-        return testPartnerKey((await this.resolve(null, 'sampconnect')).env);
       case 'ip_reputation': {
         const env = (await this.resolve(u.organizationId, 'ip_reputation')).env;
         const parts: string[] = [];
@@ -771,13 +774,13 @@ export function configuredIn(kind: IntegrationKind, env: EnvMap): boolean {
     case 'bidzo': return !!(env.SAMPBIDX_URL?.trim() || env.BIDZO_URL?.trim());
     case 'razorpay': return !!env.RAZORPAY_KEY_ID?.trim() && !!env.RAZORPAY_KEY_SECRET?.trim();
     case 'stripe': return !!env.STRIPE_SECRET_KEY?.trim();
+    case 'sampconnect': return !!env.SAMPCONNECT_URL?.trim() && !!env.SAMPCONNECT_PARTNER_KEY?.trim();
     case 'push': return (env.EXPO_PUSH ?? '').trim() === 'on';
     case 'backup_storage': {
       const t = env.BACKUP_TARGET?.trim();
       return t === 'local' || (t === 's3' && !!s3From(env));
     }
     case 'ip_reputation': return (env.IP_LISTS ?? '').trim() === 'on' || !!env.PROXYCHECK_API_KEY?.trim();
-    case 'sampconnect': return !!env.SAMPCONNECT_PARTNER_URL?.trim() && !!env.SAMPCONNECT_PARTNER_KEY?.trim();
   }
 }
 

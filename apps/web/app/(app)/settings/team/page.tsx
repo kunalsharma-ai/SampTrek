@@ -8,7 +8,6 @@ import { api, get, post } from '@/lib/api';
 import { InfoTip, Label } from '@/components/help';
 import { LoginAsButton } from '@/components/login-as-button';
 import { EditName } from '@/components/edit-name';
-import { ChatWithButton } from '@/components/sampconnect/sampconnect';
 
 type Role = 'ADMIN' | 'PROJECT_MANAGER' | 'SALES' | 'VIEWER';
 interface Member { id: string; name: string; email: string; role: Role; active: boolean; status: 'active' | 'invited' | 'deactivated'; inviteExpiresAt: string | null; lastLoginAt: string | null; mfaEnabled: boolean; sso: string[]; isYou: boolean; canDeleteProjects?: boolean }
@@ -131,7 +130,6 @@ export default function TeamPage() {
                       <div className="flex justify-end gap-1.5">
                         {m.active ? (
                           <>
-                            {m.status === 'active' && me && <ChatWithButton userId={m.id} selfId={me.user.id} className="px-2.5" />}
                             <button className="btn-ghost px-2.5 py-1 text-xs" onClick={() => link(m)}>{m.status === 'invited' ? 'Resend invite' : 'Send reset link'}</button>
                             {!m.isYou && m.status === 'active' && (m.role !== 'ADMIN' || (me?.user as { superAdmin?: boolean } | undefined)?.superAdmin) && <LoginAsButton userId={m.id} name={m.name} onError={setError} />}
                             {!m.isYou && <button className="btn-ghost px-2.5 py-1 text-xs" title="Sign out everywhere" aria-label={`Sign ${m.name} out everywhere`} onClick={() => signOut(m)}><LogOut className="h-3.5 w-3.5" /></button>}

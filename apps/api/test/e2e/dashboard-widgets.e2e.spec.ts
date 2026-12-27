@@ -56,8 +56,9 @@ describe('Dashboard widgets (e2e)', () => {
     const u2 = await prisma.respondentSession.findFirstOrThrow({ where: { vendorRespondentId: 'U-2' } });
     await pm.post(`/projects/${proj.id}/sessions/approval`, { sessionIds: [u2.id], approval: 'REJECTED' }).expect(201);
     // Fix the entry time of every session: Monday 2026-10-26 13:30 UTC (14:30 in Berlin, CET).
-    await prisma.respondentSession.updateMany({ where: { organizationId: orgId }, data: { startedAt: new Date('2026-10-26T13:30:00Z') } });
+    await entered(new Date('2026-10-26T13:30:00Z'));
   });
+  const entered = (startedAt: Date) => prisma.respondentSession.updateMany({ where: { organizationId: orgId }, data: { startedAt } });
 
   afterAll(async () => {
     await app.close();
@@ -90,14 +91,10 @@ describe('Dashboard widgets (e2e)', () => {
   });
 
   it('board: Gantt timeline, Kanban by stage, health radar, activity and coverage from real data', async () => {
-    // The health radar counts the last 30 days from now, so the sessions must be recent for this call only;
-    // the other widgets read the fixed Monday 2026-10-26 set above.
-    await prisma.respondentSession.updateMany({ where: { organizationId: orgId }, data: { startedAt: new Date(Date.now() - 60 * 60 * 1000) } });
-    const b = await viewer
-      .get('/dashboard/board')
-      .expect(200)
-      .then((r) => r.body)
-      .finally(() => prisma.respondentSession.updateMany({ where: { organizationId: orgId }, data: { startedAt: new Date('2026-10-26T13:30:00Z') } }));
+    // The health radar looks at the last 30 days, so these sessions may not have a fixed date here.
+    await entered(new Date(Date.now() - 86_400_000));
+    const b = (await viewer.get('/dashboard/board').expect(200)).body;
+    await entered(new Date('2026-10-26T13:30:00Z'));
     expect(b.timeline).toEqual([expect.objectContaining({ name: 'Widget study', status: 'LIVE', completes: 3, target: 100, percent: 3 })]);
     expect(b.kanban.map((c: { id: string }) => c.id)).toEqual(['setup', 'testing', 'fieldwork', 'done']);
     expect(b.kanban.find((c: { id: string }) => c.id === 'fieldwork')).toMatchObject({ count: 1, projects: [expect.objectContaining({ name: 'Widget study' })] });
