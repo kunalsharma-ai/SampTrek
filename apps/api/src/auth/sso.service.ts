@@ -226,7 +226,7 @@ export class SsoService {
       if (!u.active) throw new SsoFailure('Your SampTrek account is not active.');
       if (!allowed(u.organization, id.email ?? linked.email)) throw new SsoFailure(`${PROVIDER_LABEL[p]} sign-in is not turned on for ${u.organization.name}.`);
       await this.prisma.ssoIdentity.update({ where: { id: linked.id }, data: { lastUsedAt: new Date(), ...(id.email ? { email: id.email } : {}) } });
-      return u;
+      return this.proved(u, id.email);
     }
     if (!id.email) throw new SsoFailure(`${PROVIDER_LABEL[p]} did not share a verified email address.`);
     const candidates = (await this.prisma.user.findMany({ where: { email: id.email, active: true, ...(orgSlug ? { organization: { slug: orgSlug } } : {}) }, include: { organization: true } })).filter((u) => allowed(u.organization, id.email));
@@ -239,7 +239,15 @@ export class SsoService {
       if (!(e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002')) throw e;
     }
     await this.audit.record({ organizationId: u.organizationId, actorId: u.id, action: 'sso.link', entityType: 'User', entityId: u.id, detail: { provider: p, email: id.email } });
-    return u;
+    return this.proved(u, id.email);
+  }
+
+  /** The provider vouched for this address, and it is the account's own: the email is proved (SampConnect's emailProved). */
+  private async proved<T extends User>(u: T, email: string | null): Promise<T> {
+    if (u.emailVerifiedAt || !email || email.toLowerCase() !== u.email.toLowerCase()) return u;
+    const at = new Date();
+    await this.prisma.user.update({ where: { id: u.id }, data: { emailVerifiedAt: at } });
+    return { ...u, emailVerifiedAt: at };
   }
 }
 

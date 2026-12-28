@@ -35,7 +35,7 @@ export interface FieldDef {
 }
 export interface KindDef {
   kind: IntegrationKind;
-  group: 'SampAudience' | 'Email' | 'Sign-in' | 'AI' | 'Accounting' | 'SampBidx' | 'SampConnect' | 'Payments' | 'Mobile' | 'Backups' | 'Fraud';
+  group: 'SampAudience' | 'Email' | 'Sign-in' | 'AI' | 'Accounting' | 'SampBidx' | 'Payments' | 'Mobile' | 'Backups' | 'Fraud' | 'Chat';
   label: string;
   summary: string;
   /** platform = one per SampTrek server, set by the organisation that runs it (sign-in and accounting apps). */
@@ -537,24 +537,29 @@ export const CATALOG: KindDef[] = [
   },
   {
     kind: 'sampconnect',
-    group: 'SampConnect',
-    label: 'SampConnect (chat and calls)',
-    summary: 'Opens SampConnect inside SampTrek for every staff member, already signed in. A company that also uses SampForce, SampBidx or SampCrew has one shared chat.',
+    group: 'Chat',
+    label: 'SampConnect chat',
+    summary: 'SampConnect (Sampledge Connect) is the team chat, calls and meetings inside SampTrek. Set it up once for the whole server: every organisation and person gets an account by themselves.',
     scope: 'platform',
     ownerOnly: true,
     fields: [
-      { key: 'SAMPCONNECT_URL', label: 'SampConnect address', type: 'url', required: true, placeholder: 'https://connect.example.com' },
-      { key: 'SAMPCONNECT_PARTNER_KEY', label: 'SampTrek key', type: 'secret', required: true, placeholder: 'pk_samptrek_…', hint: 'Shown once in the SampConnect Console when it is made.' },
+      { key: 'SAMPCONNECT_PARTNER_URL', label: 'SampConnect address', type: 'url', required: true, placeholder: 'https://connect.sampledge.com/api', hint: 'Include /api if SampConnect serves its API under it.' },
+      { key: 'SAMPCONNECT_PARTNER_KEY', label: 'SampTrek partner key', type: 'secret', required: true, placeholder: 'pk_samptrek_…', hint: 'Made once in SampConnect Console → Partner links → SampTrek link. It is shown there once.' },
+      {
+        key: 'SAMPCONNECT_ENABLED', label: 'SampConnect for everyone', type: 'select', default: 'on',
+        options: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off (hide the chat everywhere)' }],
+        hint: 'You can also take SampConnect away from one organisation in Super Admin → SampConnect.',
+      },
     ],
     steps: [
-      'In the SampConnect Console open Partner links → SampTrek link and press Make the SampTrek key. Copy it: it is shown once.',
-      'In the same place, add {webOrigin} under SampTrek addresses.',
-      'Enter the SampConnect address and the key here, save and press Test.',
-      'Organisations and staff accounts then follow by themselves within a few minutes. Client and vendor portal users never get an account.',
-      'If a company already uses SampConnect through another Samp app, answer Partner links → Same company? in the SampConnect Console once.',
+      'In SampConnect Console open Partner links → SampTrek link and press Make the SampTrek key. Copy it: it is shown once.',
+      'Under SampTrek addresses list {webOrigin}, and every custom domain your organisations use. Only listed addresses can show SampConnect inside their pages.',
+      'Paste the SampConnect address and the key here, save and press Test. Test asks SampConnect who this key belongs to.',
+      'That is all. Every organisation and person gets a SampConnect account within about a minute, with no passwords or emails. Follow it in Super Admin → SampConnect.',
     ],
     links: [],
     testable: true,
+    next: { label: 'Open Super Admin → SampConnect', href: '/super-admin/sampconnect' },
   },
 ];
 

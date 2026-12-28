@@ -116,7 +116,8 @@ ${emailHeader(brand)}
     await this.prisma.$transaction(async (tx) => {
       const used = await tx.passwordToken.updateMany({ where: { id: t.id, usedAt: null }, data: { usedAt: now } });
       if (used.count !== 1) throw new BadRequestException('This link has expired or was already used. Ask for a new one.');
-      await tx.user.update({ where: { id: t.userId }, data: { passwordHash: hash, passwordSetAt: now, sessionsValidAfter: now } });
+      // Opening a link we emailed proves the address (SampConnect's emailProved).
+      await tx.user.update({ where: { id: t.userId }, data: { passwordHash: hash, passwordSetAt: now, sessionsValidAfter: now, emailVerifiedAt: t.user.emailVerifiedAt ?? now } });
       await this.audit.record({ organizationId: t.user.organizationId, actorId: t.userId, action: t.purpose === 'invite' ? 'password.invite_accepted' : 'password.reset', entityType: 'User', entityId: t.userId }, tx);
     });
     return { ok: true, email: t.user.email, organization: t.user.organization.slug };

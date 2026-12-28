@@ -26,7 +26,7 @@ import { dumpToolVersion } from '../backups/backup-core';
 import { BackupStorage, s3From, storageFrom } from '../backups/storage';
 import { parseCidrList } from '../survey/fraud';
 import { sampledgeHeaders, sampleonFrom, setSampleonSource } from '../sampleon/sampleon-config';
-import { testConnect } from '../sampconnect/partner';
+import { testConnection } from '../sampconnect/client';
 import { BOOTSTRAP_ENV, CATALOG, FieldDef, IntegrationKind, isExtraAiKind, isKind, isPaymentKind, isServerOnlyKind, isShareableKind, KIND, KindDef } from './catalog';
 
 /** app = saved by this organisation (or the server owner, for platform settings); shared = the server owner's default. */
@@ -40,6 +40,8 @@ export type IntegrationsHttp = (url: string, init?: { method?: string; headers?:
 const SSO_KIND: Record<SsoProvider, IntegrationKind> = { google: 'sso_google', microsoft: 'sso_microsoft', zoho: 'sso_zoho' };
 const LABEL_OF: Record<SsoProvider, string> = { google: 'Google', microsoft: 'Microsoft', zoho: 'Zoho' };
 const secretKey = () => `integrations:${config.integrationsEncryptionKey}`;
+/** SampConnect's connection belongs to the SampTrek Console (Super Admin → SampConnect) only (v2 rule 9). */
+const consoleOnly = () => new ForbiddenException({ statusCode: 403, code: 'SAMPCONNECT_CONSOLE_ONLY', message: 'Only the SampTrek Console (Super Admin → SampConnect) can connect SampConnect.' });
 
 export const ssoRedirectUri = (p: SsoProvider) => `${config.publicBaseUrl}/api/v1/auth/sso/${p}/callback`;
 export const ledgerRedirectUri = (p: 'xero' | 'quickbooks') => `${config.publicBaseUrl}/api/v1/accounting/ledgers/${p}/callback`;
@@ -115,7 +117,7 @@ export class IntegrationsService implements OnApplicationBootstrap {
     const leftovers: string[] = [];
     for (const def of CATALOG) {
       // Added after keys moved into the database: never read from .env.
-      if (isExtraAiKind(def.kind) || def.kind === 'sampconnect') continue;
+      if (isExtraAiKind(def.kind)) continue;
       const keys = def.fields.filter((f) => !f.transient && env[f.key]?.trim()).map((f) => f.key);
       if (!configuredIn(def.kind, env)) continue;
       if (done.has(def.kind)) {
@@ -320,6 +322,8 @@ export class IntegrationsService implements OnApplicationBootstrap {
     for (const def of CATALOG) {
       // Payment gateways and backup storage belong to the server owner only; other organisations never see them.
       if (isServerOnlyKind(def.kind) && !owner) continue;
+      // SampConnect is set up only in Super Admin → SampConnect (one connection code), never here.
+      if (def.kind === 'sampconnect') continue;
       const r = await this.resolve(u.organizationId, def.kind);
       const configured = configuredIn(def.kind, r.env);
       let detail: string | null = null;
@@ -411,6 +415,7 @@ export class IntegrationsService implements OnApplicationBootstrap {
   }
 
   async save(u: AuthUser, kind: string, body: z.infer<typeof saveSchema>) {
+    if (kind === 'sampconnect') throw consoleOnly();
     if (!isKind(kind)) throw new NotFoundException('Unknown integration');
     const def = KIND[kind];
     if (!(await this.canEdit(u, def))) throw new ForbiddenException(def.scope === 'platform' || def.ownerOnly ? 'Only the admins of the organisation that runs this SampTrek server can change this' : 'Only admins can change integrations');
@@ -465,7 +470,36 @@ export class IntegrationsService implements OnApplicationBootstrap {
     return { ...(await this.one(u, kind)), notice };
   }
 
+  /**
+   * Saves a server-wide setting on the organisation that runs this server, secrets sealed like every other key.
+   * Used by Super Admin → SampConnect, whose connection code fills the address and the key at once.
+   */
+  async storePlatform(kind: IntegrationKind, values: Record<string, string>, secrets: Record<string, string> | null, actor: AuthUser) {
+    const holder = await this.ownerId();
+    if (!holder) throw new BadRequestException('This server has no owner organisation yet.');
+    const existing = await this.prisma.integrationSetting.findUnique({ where: { organizationId_kind: { organizationId: holder, kind } } });
+    const before = existing ? this.open(existing) : {};
+    const keepSecrets: Record<string, string> = {};
+    for (const f of KIND[kind].fields) { const v = before[f.key]; if (f.type === 'secret' && v) keepSecrets[f.key] = v; }
+    const nextSecrets = secrets ?? keepSecrets;
+    const sealed = Object.keys(nextSecrets).length ? encryptSecret(JSON.stringify(nextSecrets), secretKey()) : null;
+    const merged = { ...Object.fromEntries(Object.entries(before).filter(([k]) => !KIND[kind].fields.some((f) => f.key === k && f.type === 'secret'))), ...values };
+    await this.prisma.integrationSetting.upsert({
+      where: { organizationId_kind: { organizationId: holder, kind } },
+      create: { organizationId: holder, kind, values: merged, secrets: sealed, updatedById: actor.id },
+      update: { values: merged, secrets: sealed, updatedById: actor.id, ...(secrets ? { lastTestAt: null, lastTestOk: null, lastTestMessage: null } : {}) },
+    });
+    await this.audit.record({ organizationId: actor.organizationId, actorId: actor.id, action: 'integration.saved', entityType: 'IntegrationSetting', entityId: kind, detail: { kind, changed: [...Object.keys(values), ...Object.keys(secrets ?? {})] } });
+  }
+
+  /** Keeps the result of a server-wide test, as Settings → Integrations does. */
+  async recordPlatformTest(kind: IntegrationKind, ok: boolean, message: string) {
+    const holder = await this.ownerId();
+    if (holder) await this.prisma.integrationSetting.updateMany({ where: { organizationId: holder, kind }, data: { lastTestAt: new Date(), lastTestOk: ok, lastTestMessage: message.slice(0, 500) } });
+  }
+
   async remove(u: AuthUser, kind: string) {
+    if (kind === 'sampconnect') throw consoleOnly();
     if (!isKind(kind)) throw new NotFoundException('Unknown integration');
     const def = KIND[kind];
     if (!(await this.canEdit(u, def))) throw new ForbiddenException('You cannot change this integration');
@@ -479,6 +513,7 @@ export class IntegrationsService implements OnApplicationBootstrap {
   }
 
   async test(u: AuthUser, kind: string): Promise<TestResult & { integration: Awaited<ReturnType<IntegrationsService['one']>> }> {
+    if (kind === 'sampconnect') throw consoleOnly();
     if (!isKind(kind)) throw new NotFoundException('Unknown integration');
     const def = KIND[kind];
     if (u.role !== 'ADMIN') throw new ForbiddenException('Only admins can test integrations');
@@ -595,11 +630,6 @@ export class IntegrationsService implements OnApplicationBootstrap {
       }
       case 'bidzo':
         return { ok: true, message: 'Nothing to test.' };
-      case 'sampconnect': {
-        const env = (await this.resolve(null, 'sampconnect')).env;
-        if (!configuredIn('sampconnect', env)) return { ok: false, message: 'Enter the SampConnect address and key first.' };
-        return testConnect((url, init) => this.http(url, init), env.SAMPCONNECT_URL!.trim(), env.SAMPCONNECT_PARTNER_KEY!.trim(), config.webOrigins[0]);
-      }
       case 'sampleon': {
         const c = sampleonFrom((await this.resolve(null, 'sampleon')).env);
         if (!c.configured) return { ok: false, message: 'Enter the SampAudience address and signing secret first.' };
@@ -654,6 +684,8 @@ export class IntegrationsService implements OnApplicationBootstrap {
         if (!tool.ok) return { ok: false, message: `Storage works (${b.storage.where}), but ${tool.v}` };
         return { ok: true, message: `Wrote, read and deleted a test file in ${b.storage.where}. ${tool.v} is ready.${b.passphrase ? ' Backups will be encrypted.' : ' Backups will NOT be encrypted: add a passphrase.'}` };
       }
+      case 'sampconnect':
+        return testConnection((await this.resolve(null, 'sampconnect')).env, config.webOrigins);
       case 'ip_reputation': {
         const env = (await this.resolve(u.organizationId, 'ip_reputation')).env;
         const parts: string[] = [];
@@ -774,13 +806,13 @@ export function configuredIn(kind: IntegrationKind, env: EnvMap): boolean {
     case 'bidzo': return !!(env.SAMPBIDX_URL?.trim() || env.BIDZO_URL?.trim());
     case 'razorpay': return !!env.RAZORPAY_KEY_ID?.trim() && !!env.RAZORPAY_KEY_SECRET?.trim();
     case 'stripe': return !!env.STRIPE_SECRET_KEY?.trim();
-    case 'sampconnect': return !!env.SAMPCONNECT_URL?.trim() && !!env.SAMPCONNECT_PARTNER_KEY?.trim();
     case 'push': return (env.EXPO_PUSH ?? '').trim() === 'on';
     case 'backup_storage': {
       const t = env.BACKUP_TARGET?.trim();
       return t === 'local' || (t === 's3' && !!s3From(env));
     }
     case 'ip_reputation': return (env.IP_LISTS ?? '').trim() === 'on' || !!env.PROXYCHECK_API_KEY?.trim();
+    case 'sampconnect': return !!env.SAMPCONNECT_PARTNER_URL?.trim() && !!env.SAMPCONNECT_PARTNER_KEY?.trim();
   }
 }
 
