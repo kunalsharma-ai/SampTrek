@@ -1,6 +1,6 @@
 'use client';
 import clsx from 'clsx';
-import { AlertTriangle, CheckCircle2, FileSpreadsheet, Loader2, Lock, Search, ShieldAlert, Upload } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, FileSpreadsheet, Loader2, Lock, Pencil, Search, ShieldAlert, Upload } from 'lucide-react';
 import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { ErrorBox, Loading, PageHeader, Section, Toggle } from '@/components/ui';
 import { api, get } from '@/lib/api';
@@ -12,14 +12,14 @@ interface Diff { totals: { added: number; removed: number; changed: number }; ad
 interface Import { id: string; version: number; status: string; fileName: string; createdAt: string; counts: Counts; diff: Diff | null; warnings?: string[]; title?: string }
 interface PanelSummary { panel: Panel; name: string; active: Import | null; history: Import[]; enabled: number; restricted: number; off: number; neverOffered: number }
 interface Summary { panels: PanelSummary[]; audiences: Record<string, string>; categories: string[] }
-interface SettingRef { id: string; validationErrors: string[]; restricted: boolean; marketplaceEnabled: boolean }
+interface SettingRef { id: string; validationErrors: string[]; restricted: boolean; marketplaceEnabled: boolean; displayName: string | null }
 interface Attribute {
   id: string; sourceKey: string; label: string; profileSection: string; audience: string; answerType: string; optionCount: number; listName: string | null;
-  parentKey: string | null; shownOnlyAfter: string | null; suggestedMadp: string | null; sensitivity: string; directIdentifier: boolean; presentationCategory: string; partial: boolean; setting: SettingRef | null;
+  shortLabel: string; displayName: string; parentKey: string | null; shownOnlyAfter: string | null; suggestedMadp: string | null; sensitivity: string; directIdentifier: boolean; presentationCategory: string; partial: boolean; setting: SettingRef | null;
 }
 interface Option { label: string; savedValue: string; parentValue: string | null; askedOf: string | null }
 interface Setting {
-  id: string; panel: Panel; sourceKey: string; label: string | null; answerType: string | null; optionCount: number; category: string | null; audiences: string[]; inCatalogue: boolean;
+  id: string; panel: Panel; sourceKey: string; label: string | null; shortLabel: string | null; displayName: string | null; name: string; answerType: string | null; optionCount: number; category: string | null; audiences: string[]; inCatalogue: boolean;
   validationErrors: string[]; restricted: boolean; marketplaceEnabled: boolean; manuallySet: boolean; updatedAt: string;
 }
 interface Paged<T> { items: T[]; total: number; page: number; pageSize: number }
@@ -213,14 +213,15 @@ function Attributes({ panel, summary }: { panel: Panel; summary: Summary }) {
       {!data ? <Loading /> : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[900px] text-sm">
-            <thead><tr><th className="th">Attribute</th><th className="th">Key (from the file)</th><th className="th">Section</th><th className="th">Answer type</th><th className="th text-right">Options</th><th className="th">Category</th><th className="th">Marketplace</th></tr></thead>
+            <thead><tr><th className="th">Short name (users see this)</th><th className="th">Key (from the file)</th><th className="th">Section</th><th className="th">Answer type</th><th className="th text-right">Options</th><th className="th">Category</th><th className="th">Marketplace</th></tr></thead>
             <tbody>
               {data.items.map((a) => (
                 <tr key={a.id} className="cursor-pointer border-t border-line align-top hover:bg-sunken" onClick={() => setOpen(a)}>
                   <td className="td min-w-[260px] max-w-[420px] whitespace-normal font-medium text-ink">
-                    {a.label}
+                    {a.displayName}
                     {a.directIdentifier && <span title="Personal contact detail or identifier: never a targeting filter" className="ml-2 inline-flex items-center gap-1 rounded bg-red-50 px-1.5 text-xs text-red-700"><Lock className="h-3 w-3" />Identifier</span>}
                     {a.sensitivity === 'special_category' && <span title="Sensitive answer: restricted" className="ml-2 inline-flex items-center gap-1 rounded bg-amber-50 px-1.5 text-xs text-amber-800"><ShieldAlert className="h-3 w-3" />Sensitive</span>}
+                    {a.label !== a.displayName && <div className="text-xs font-normal text-muted" title="The panel's question. Only the Super Admin sees it; users see the short name.">Question: {a.label}</div>}
                     <div className="text-xs text-muted">{summary.audiences[a.audience] ?? a.audience}{a.parentKey ? ` · shown after ${a.parentKey}` : ''}</div>
                   </td>
                   <td className="td"><code className="text-xs">{a.sourceKey}</code></td>
@@ -261,7 +262,8 @@ function OptionsPanel({ panel, attr, onClose }: { panel: Panel; attr: Attribute;
       <div className="h-full w-full max-w-lg overflow-y-auto bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
           <div>
-            <div className="text-lg font-semibold text-ink">{attr.label}</div>
+            <div className="text-lg font-semibold text-ink">{attr.displayName}</div>
+            <div className="text-sm text-muted">Question: {attr.label}</div>
             <div className="text-xs text-muted"><code>{attr.sourceKey}</code> · {attr.profileSection} · {attr.answerType}{attr.listName ? ` · list "${attr.listName}"` : ''}</div>
           </div>
           <button className="btn-ghost h-8 px-2 text-xs" onClick={onClose}>Close</button>
@@ -285,6 +287,23 @@ function OptionsPanel({ panel, attr, onClose }: { panel: Panel; attr: Attribute;
   );
 }
 
+function NameEditor({ m, onSave, busy }: { m: Setting; onSave: (v: string) => void; busy: boolean }) {
+  const [edit, setEdit] = useState(false);
+  const [v, setV] = useState(m.displayName ?? '');
+  if (!edit) return (
+    <button type="button" className="group flex items-center gap-1.5 text-left font-medium text-ink" title="Change the short name" onClick={() => { setV(m.displayName ?? m.name); setEdit(true); }}>
+      {m.name}<Pencil className="h-3 w-3 text-muted opacity-0 group-hover:opacity-100" />{m.displayName && <span className="rounded bg-blue-50 px-1 text-[10px] font-normal text-blue-700">renamed</span>}
+    </button>
+  );
+  return (
+    <form className="flex items-center gap-1" onSubmit={(e) => { e.preventDefault(); onSave(v === m.shortLabel ? '' : v); setEdit(false); }}>
+      <input className="input h-8 w-56 text-sm" autoFocus maxLength={80} value={v} placeholder={m.shortLabel ?? ''} onChange={(e) => setV(e.target.value)} aria-label={`Short name for ${m.sourceKey}`} />
+      <button className="btn-primary h-8 px-2 text-xs" disabled={busy}>Save</button>
+      <button type="button" className="btn-ghost h-8 px-2 text-xs" onClick={() => setEdit(false)}>Cancel</button>
+    </form>
+  );
+}
+
 function Targeting({ summary, reload }: { summary: Summary; reload: () => void }) {
   const [panel, setPanel] = useState<Panel | ''>('');
   const [state, setState] = useState<State>('');
@@ -303,20 +322,22 @@ function Targeting({ summary, reload }: { summary: Summary; reload: () => void }
   }, [panel, state, dq, page]);
   useEffect(() => { setPage(1); }, [panel, state, dq]);
   useEffect(() => { load(); }, [load]);
-  const toggle = async (m: Setting, on: boolean) => {
+  const save = async (m: Setting, json: { marketplaceEnabled?: boolean; displayName?: string }) => {
     setBusy(m.id); setError(null);
-    try { await api(`/super-admin/marketplace/attributes/${m.id}`, { method: 'PUT', json: { marketplaceEnabled: on } }); await load(); reload(); } catch (e) { setError(e); } finally { setBusy(null); }
+    try { await api(`/super-admin/marketplace/attributes/${m.id}`, { method: 'PUT', json }); await load(); reload(); } catch (e) { setError(e); } finally { setBusy(null); }
   };
+  const toggle = (m: Setting, on: boolean) => save(m, { marketplaceEnabled: on });
   const names = Object.fromEntries(summary.panels.map((p) => [p.panel, p.name]));
   return (
     <>
       <div className="mb-4 rounded-lg border border-blue-100 bg-blue-50/60 px-4 py-3 text-sm text-blue-900">
+        Users see only the short name; the panel&apos;s question stays here for reference. Click a name to change it (empty = automatic name).
         Every imported attribute is offered in the Marketplace, where SampTrek&apos;s own CPI and feasibility model prices it. Personal contact details and free-text answers are never offered.
         Sensitive answers (health, ethnicity, religion) are restricted to people allowed to target them. Switch off anything you do not want to sell; a new workbook version keeps your choice.
       </div>
       <Section title="Targeting availability">
         <div className="mb-3 flex flex-wrap items-center gap-2">
-          <div className="relative"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted" /><input className="input w-64 pl-8" placeholder="Search attribute key" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+          <div className="relative"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted" /><input className="input w-64 pl-8" placeholder="Search name, question or key" value={q} onChange={(e) => setQ(e.target.value)} /></div>
           <select className="input w-48" value={panel} onChange={(e) => setPanel(e.target.value as Panel | '')} aria-label="Panel">
             <option value="">All panels</option>{summary.panels.map((p) => <option key={p.panel} value={p.panel}>{p.name}</option>)}
           </select>
@@ -328,12 +349,12 @@ function Targeting({ summary, reload }: { summary: Summary; reload: () => void }
         {!data ? <Loading /> : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[900px] text-sm">
-              <thead><tr><th className="th">Panel</th><th className="th">Attribute and key</th><th className="th">Audiences</th><th className="th">Category</th><th className="th">Checks</th><th className="th">Last changed</th><th className="th">Offered</th></tr></thead>
+              <thead><tr><th className="th">Panel</th><th className="th">Short name (users see this) and question</th><th className="th">Audiences</th><th className="th">Category</th><th className="th">Checks</th><th className="th">Last changed</th><th className="th">Offered</th></tr></thead>
               <tbody>
                 {data.items.map((m) => (
                   <tr key={m.id} className="border-t border-line align-top">
                     <td className="td">{names[m.panel]}</td>
-                    <td className="td min-w-[260px] max-w-[420px] whitespace-normal"><div className="font-medium text-ink">{m.label ?? <span className="text-muted">No longer in the catalogue</span>}{m.restricted && <span className="ml-2 inline-flex items-center gap-1 rounded bg-amber-50 px-1.5 text-xs text-amber-800"><ShieldAlert className="h-3 w-3" />Sensitive</span>}</div><code className="text-xs text-muted">{m.sourceKey}</code>{m.answerType && <span className="ml-2 text-xs text-muted">{m.answerType} · {m.optionCount} options</span>}</td>
+                    <td className="td min-w-[260px] max-w-[420px] whitespace-normal"><NameEditor m={m} onSave={(v) => save(m, { displayName: v })} busy={busy === m.id} />{m.label ? (m.label !== m.name && <div className="text-xs text-muted" title="The panel's question. Only the Super Admin sees it.">Question: {m.label}</div>) : <div className="text-xs text-muted">No longer in the catalogue</div>}<div>{m.restricted && <span className="ml-2 inline-flex items-center gap-1 rounded bg-amber-50 px-1.5 text-xs text-amber-800"><ShieldAlert className="h-3 w-3" />Sensitive</span>}</div><code className="text-xs text-muted">{m.sourceKey}</code>{m.answerType && <span className="ml-2 text-xs text-muted">{m.answerType} · {m.optionCount} options</span>}</td>
                     <td className="td max-w-[160px] whitespace-normal text-xs">{m.audiences.map((a) => summary.audiences[a] ?? a).join(', ')}</td>
                     <td className="td text-xs">{m.category ?? '—'}</td>
                     <td className="td">{m.validationErrors.length === 0 ? <span className="inline-flex items-center gap-1 text-xs text-emerald-700"><CheckCircle2 className="h-3.5 w-3.5" />OK</span> : (

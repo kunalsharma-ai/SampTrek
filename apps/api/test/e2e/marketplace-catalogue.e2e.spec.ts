@@ -1,6 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { isDirectIdentifier, sensitivityFor } from '../../src/marketplace/catalogue-rules';
+import { isDirectIdentifier, sensitivityFor, shortLabel, withTopic } from '../../src/marketplace/catalogue-rules';
 import { PrismaClient } from '../../src/prisma/client';
 import { makeWorkbook, mhoWorkbook, t2oWorkbook } from './catalogue-fixture';
 import { api, createApp, login, makeOrg, resetDb } from './helpers';
@@ -138,6 +138,38 @@ describe('Marketplace attribute catalogue (e2e)', () => {
     await upload(t2oWorkbook({ note: 'Test export, 27 Dec 2026.' })).expect(201);
     expect(await prisma.attributeSetting.findUnique({ where: { panel_sourceKey: { panel: 't2o', sourceKey: 'consoles' } } })).toMatchObject({ marketplaceEnabled: false });
     expect(await prisma.attributeSetting.findUnique({ where: { panel_sourceKey: { panel: 't2o', sourceKey: 'gender' } } })).toMatchObject({ marketplaceEnabled: true });
+  });
+
+  it('gives every question a short name for filters, which the Console Admin can change', async () => {
+    const attrs = (await sa.get('/super-admin/marketplace/catalogue/attributes?panel=t2o&audience=adult&pageSize=200').expect(200)).body.items;
+    const by = (k: string) => attrs.find((a: { sourceKey: string }) => a.sourceKey === k);
+    expect(by('household-income')).toMatchObject({ shortLabel: 'Household income', displayName: 'Household income', label: 'What is your current household income?' });
+    expect(by('jobseeker').displayName).toBe('Seeking a job');
+    expect((await sa.get('/super-admin/marketplace/catalogue/attributes?panel=t2o&q=household%20income').expect(200)).body.items[0].sourceKey).toBe('household-income');
+
+    const list = (await sa.get('/super-admin/marketplace/attributes?panel=t2o&q=household%20income').expect(200)).body.items;
+    expect(list.map((x: { sourceKey: string }) => x.sourceKey)).toEqual(['household-income']);
+    await sa.put(`/super-admin/marketplace/attributes/${list[0].id}`, { displayName: 'Household income (yearly)' }).expect(200);
+    expect((await sa.get('/super-admin/marketplace/catalogue/attributes?panel=t2o&q=yearly').expect(200)).body.items.map((a: { displayName: string }) => a.displayName)).toEqual([]);
+    expect(by('household-income').sourceKey).toBe('household-income');
+    const after = (await sa.get('/super-admin/marketplace/catalogue/attributes?panel=t2o&audience=adult&pageSize=200').expect(200)).body.items.find((a: { sourceKey: string }) => a.sourceKey === 'household-income');
+    expect(after.displayName).toBe('Household income (yearly)');
+    expect((await sa.get('/super-admin/marketplace/attributes?panel=t2o&q=yearly').expect(200)).body.items.map((x: { sourceKey: string }) => x.sourceKey)).toEqual(['household-income']);
+    // Empty = back to the automatic short name.
+    await sa.put(`/super-admin/marketplace/attributes/${list[0].id}`, { displayName: '' }).expect(200);
+    expect((await sa.get('/super-admin/marketplace/attributes?panel=t2o&q=household%20income').expect(200)).body.items[0]).toMatchObject({ displayName: null, name: 'Household income' });
+    await sa.put(`/super-admin/marketplace/attributes/${list[0].id}`, {}).expect(400);
+
+    // The rules on real panel wording.
+    const cases: [string, string, string][] = [
+      ['How many children under 18 live in your home?', 'h002', 'Number of children under 18 in household'],
+      ['Which of the following hot drinks do you regularly consume? (Select all that apply)', 'cg-hot-drink', 'Hot drinks'],
+      ['Are you currently receiving treatment for your dental condition?', 'dental-treatment', 'Currently receiving treatment for dental condition'],
+      ['Would you be willing to test a new pet food or treat with your pet?', 'pets20', 'Willing to test new pet food'],
+      ['What type of treatment are you using?', 'blood-condition-treatment-category', 'Blood: treatment type'],
+      ['Country', 'country', 'Country'],
+    ];
+    for (const [label, key, want] of cases) expect(withTopic(shortLabel(label, key), key)).toBe(want);
   });
 
   it('is for the Super Admin only', async () => {

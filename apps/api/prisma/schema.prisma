@@ -2834,6 +2834,9 @@ model CatalogueAttribute {
   /// The panel's own key (e.g. T2O `gender`, MFR `d06`). Never renamed.
   sourceKey            String
   label                String
+  /// SampTrek's short name for filters ("Household income"), made from the question at import. The Console Admin
+  /// can rename it (AttributeSetting.displayName); the original question stays in `label`.
+  shortLabel           String  @default("")
   profileSection       String
   /// As exported: Single choice, Multiple choice, Typed text, Number, Date, E-mail, Phone number, File upload.
   answerType           String
@@ -2905,6 +2908,8 @@ model AttributeSetting {
   marketplaceEnabled Boolean  @default(true)
   /// Set once the Console Admin has switched it by hand, so a new workbook version does not undo the choice.
   manuallySet        Boolean  @default(false)
+  /// The Console Admin's own short name for filters; replaces the automatic one in every version.
+  displayName        String?
   updatedById        String?
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt

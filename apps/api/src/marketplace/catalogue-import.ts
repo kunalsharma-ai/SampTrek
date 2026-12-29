@@ -5,7 +5,7 @@
  * is refused with the reason, never half-read.
  */
 import {
-  Audience, audienceFromSheet, isDirectIdentifier, Panel, panelFromTitle, presentationCategory, PresentationCategory, sensitivityFor,
+  Audience, audienceFromSheet, isDirectIdentifier, Panel, panelFromTitle, presentationCategory, PresentationCategory, sensitivityFor, shortLabel, withTopic,
 } from './catalogue-rules';
 import { Workbook } from './xlsx';
 
@@ -13,6 +13,8 @@ export interface ParsedAttribute {
   audience: Audience;
   sourceKey: string;
   label: string;
+  /** SampTrek's short name for filters ("Household income"); the original question stays in `label`. */
+  shortLabel: string;
   profileSection: string;
   answerType: string;
   optionCount: number;
@@ -125,6 +127,7 @@ export function parseCatalogue(wb: Workbook): ParsedCatalogue {
         audience: sheet.audience,
         sourceKey,
         label: text,
+        shortLabel: withTopic(shortLabel(text, sourceKey), sourceKey),
         profileSection,
         answerType,
         optionCount: Number.parseInt(cell(r, 4), 10) || 0,
@@ -140,6 +143,19 @@ export function parseCatalogue(wb: Workbook): ParsedCatalogue {
       });
       audiences[sheet.audience] = (audiences[sheet.audience] ?? 0) + 1;
     }
+  }
+
+  // Two different questions must not share one short name within an audience (users pick within one): add the
+  // section, or the key.
+  const shortKey = (a: ParsedAttribute) => `${a.audience}|${a.shortLabel.toLowerCase()}`;
+  const keysByShort = new Map<string, Set<string>>();
+  for (const a of attributes) (keysByShort.get(shortKey(a)) ?? keysByShort.set(shortKey(a), new Set()).get(shortKey(a))!).add(a.sourceKey);
+  for (const a of attributes) {
+    const keys = keysByShort.get(shortKey(a))!;
+    if (keys.size < 2) continue;
+    const sections = new Set(attributes.filter((x) => x.audience === a.audience && keys.has(x.sourceKey)).map((x) => x.profileSection));
+    const section = a.profileSection.startsWith('(') ? null : a.profileSection;
+    a.shortLabel = `${a.shortLabel} · ${sections.size > 1 && section ? section : a.sourceKey}`;
   }
 
   const options: ParsedOption[] = [];
