@@ -71,6 +71,8 @@ export interface EngineResult {
   status: 'ok' | 'edge' | 'over' | 'none';
   fieldDays: number | null;
   cells: QuotaCellResult[];
+  /** Each attribute's share of the audience with the chosen answers (%), in the order chosen. */
+  targeting: { panel: string; sourceKey: string; label: string; incidencePct: number }[];
   lines: PriceLine[];
   baseCpi: number;
   recommendedCpi: number;
@@ -357,7 +359,7 @@ export function estimate(rc: RateCardData, input: EngineInput): EngineResult {
     countryCode: input.countryCode.toUpperCase(), market: market[0], region: market[1], marketOnRateCard: onCard,
     audience: input.audience, rateSegment: seg?.n ?? null, priceGrid: priceKey,
     n, loi, irEntered: ir, irEstimated: round2(irEstimated), irPricing: round2(irPricing),
-    feasible, status, fieldDays, cells, lines, baseCpi: round2(base * mult), recommendedCpi: recommended, minimumCpi: min, minimumSteps,
+    feasible, status, fieldDays, cells, targeting: picked.map((p) => ({ panel: p.sel.panel, sourceKey: p.sel.sourceKey, label: p.sel.label, incidencePct: round2(p.inc * 100) })), lines, baseCpi: round2(base * mult), recommendedCpi: recommended, minimumCpi: min, minimumSteps,
     currency, converted: fx && currency !== rc.currency ? { recommendedCpi: round2(recommended * fx.rate), minimumCpi: round2(min * fx.rate), rate: fx.rate } : null,
     warnings,
   };

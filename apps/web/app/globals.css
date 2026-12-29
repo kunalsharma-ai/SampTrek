@@ -351,3 +351,38 @@ body:has(.sc-launcher) .dock-aware { bottom: calc(136px + env(safe-area-inset-bo
 [data-motion='essential'] .sc-badge, [data-motion='essential'] .sc-panel-open, [data-motion='essential'] .sc-btn:hover .sc-icon { animation: none !important; }
 [data-motion='essential'] .sc-btn, [data-motion='essential'] .sc-btn:hover { transition: none; transform: none; }
 [data-motion='essential'] .sc-sweep, [data-motion='essential'] .sc-ripple { display: none; }
+
+/* Project → Marketplace (components/project/marketplace-tab.tsx): colourful depth and motion. Motion follows the
+   app's motion setting and the system's reduced-motion choice through --dur / --dur-slow. */
+.mk-hero {
+  background: radial-gradient(900px 260px at 85% -30%, rgba(11, 197, 255, 0.45), transparent 60%),
+    linear-gradient(120deg, #172554 0%, #1e3a8a 40%, #2453e6 80%, #3b82f6 100%);
+}
+.mk-orb { position: absolute; border-radius: 9999px; filter: blur(48px); animation: mk-float 14s ease-in-out infinite alternate; }
+.mk-orb-2 { animation-duration: 18s; animation-direction: alternate-reverse; }
+@keyframes mk-float { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(40px, 24px, 0) scale(1.15); } }
+.mk-glass {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.06));
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 12px 30px rgba(8, 20, 70, 0.25);
+  backdrop-filter: blur(10px);
+}
+.mk-card {
+  @apply rounded-3xl border border-line bg-panel;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 14px 34px rgba(36, 83, 230, 0.07);
+}
+.mk-tilt { transition: transform var(--dur-slow) cubic-bezier(.2, .8, .2, 1), box-shadow var(--dur-slow) ease; transform: perspective(700px); }
+.mk-tilt:hover:not(:disabled) { transform: perspective(700px) translateY(-3px) rotateX(3deg); }
+.mk-rise { animation: mk-rise var(--dur-slow) cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes mk-rise { from { opacity: 0; transform: translateY(10px) scale(.99); } to { opacity: 1; transform: none; } }
+.mk-grow { transition: width var(--dur-slow) cubic-bezier(.2, .8, .2, 1); }
+.mk-slide { transition: left var(--dur-slow) cubic-bezier(.2, .8, .2, 1); margin-left: -2px; }
+.mk-pill {
+  @apply inline-flex min-h-[44px] flex-col items-start justify-center rounded-xl border border-line bg-panel px-3 py-1.5 text-left text-sm;
+  transition: transform var(--dur) ease, border-color var(--dur) ease, background-color var(--dur) ease, box-shadow var(--dur) ease;
+}
+.mk-pill small { @apply text-[11px] text-muted; }
+.mk-pill:hover:not(:disabled) { transform: translateY(-1px); border-color: #2453e6; }
+.mk-pill-on { border-color: #2453e6; background: linear-gradient(135deg, rgba(36, 83, 230, .10), rgba(11, 197, 255, .10)); box-shadow: inset 0 0 0 1px #2453e6, 0 6px 16px rgba(36, 83, 230, .15); color: rgb(30 58 138); }
+[data-mode='dark'] .mk-pill-on { color: rgb(191 219 254); }
+.mk-pill-on small { color: #2453e6; }

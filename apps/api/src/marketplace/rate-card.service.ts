@@ -214,7 +214,7 @@ export class RateCardService {
   }
 
   /** Catalogue attributes → engine selections: checks each is offered for this audience, reads its options. */
-  private async resolveSelections(audience: MarketplaceAudience, countryCode: string, sels: SimulateSelection[]): Promise<EngineSelection[]> {
+  async resolveSelections(audience: MarketplaceAudience, countryCode: string, sels: SimulateSelection[]): Promise<EngineSelection[]> {
     const aud = MARKETPLACE_AUDIENCES[audience];
     const code = countryCode.toUpperCase();
     const out: EngineSelection[] = [];

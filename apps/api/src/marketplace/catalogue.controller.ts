@@ -2,12 +2,13 @@ import { Body, Controller, Delete, Get, Module, Param, Post, Put, Query, Uploade
 import { FileInterceptor } from '@nestjs/platform-express';
 import { z } from 'zod';
 import { AuthUser } from '../auth/auth.types';
-import { CurrentUser, Roles } from '../auth/decorators';
+import { CurrentUser, EDITORS, Roles } from '../auth/decorators';
 import { ZodPipe } from '../common/zod.pipe';
 import { AUDIENCES, PANELS, PRESENTATION_CATEGORIES } from './catalogue-rules';
 import { CatalogueService, MAX_WORKBOOK_BYTES } from './catalogue.service';
 import { AUDIENCE_KEYS, MarketplaceAudience } from './pricing-engine';
 import { AudienceModelService } from './audience-model.service';
+import { MarketplaceService } from './marketplace.service';
 import { MAX_RATE_CARD_BYTES, RateCardPatch, RateCardService, SimulateInput } from './rate-card.service';
 
 const page = { page: z.coerce.number().int().min(1).max(100_000).default(1), pageSize: z.coerce.number().int().min(1).max(200).default(50) };
@@ -156,9 +157,47 @@ export class AudienceModelController {
   }
 }
 
+// ───────────── The Marketplace for users (docs/MARKETPLACE.md): short names and answers only, never the question ─────────────
+const audienceEnum = z.enum(AUDIENCE_KEYS as [MarketplaceAudience, ...MarketplaceAudience[]]);
+const browseQuery = z.object({
+  audience: audienceEnum, category: z.enum(PRESENTATION_CATEGORIES).optional(), q: z.string().trim().max(100).optional(),
+  page: page.page, pageSize: z.coerce.number().int().min(1).max(100).default(30),
+});
+const answersQuery = z.object({
+  audience: audienceEnum, country: z.string().trim().regex(/^[A-Za-z]{2}$/).transform((v) => v.toUpperCase()).optional(), q: z.string().trim().max(100).optional(),
+});
+const draftBody = z.object({
+  audience: audienceEnum,
+  selections: z.array(z.object({ panel: z.enum(PANELS), key: z.string().trim().min(1).max(120), chosen: z.array(z.string().max(200)).max(500) }).strict()).max(30),
+  excludedCountryIds: z.array(z.string().max(40)).max(200).default([]),
+}).strict();
+
+@Controller('marketplace')
+@Roles(...EDITORS)
+export class MarketplaceController {
+  constructor(private readonly svc: MarketplaceService) {}
+
+  @Get('audiences') audiences() { return this.svc.audiences(); }
+  @Get('attributes') attributes(@CurrentUser() u: AuthUser, @Query(new ZodPipe(browseQuery)) q: z.infer<typeof browseQuery>) { return this.svc.attributes(u, q); }
+  @Get('attributes/:panel/:key') answers(@CurrentUser() u: AuthUser, @Param('panel', new ZodPipe(z.enum(PANELS))) panel: (typeof PANELS)[number], @Param('key') key: string, @Query(new ZodPipe(answersQuery)) q: z.infer<typeof answersQuery>) {
+    return this.svc.options(u, { ...q, panel, key });
+  }
+}
+
+@Controller('projects/:id/marketplace')
+@Roles(...EDITORS)
+export class ProjectMarketplaceController {
+  constructor(private readonly svc: MarketplaceService) {}
+
+  @Get() get(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.svc.get(u, id); }
+  @Put() save(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body(new ZodPipe(draftBody)) b: z.infer<typeof draftBody>) { return this.svc.save(u, id, b); }
+  /** Prices the given (possibly unsaved) audience; saves nothing. */
+  @Post('quote') quote(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body(new ZodPipe(draftBody)) b: z.infer<typeof draftBody>) { return this.svc.quote(u, id, b); }
+}
+
 @Module({
-  controllers: [CatalogueController, RateCardController, AudienceModelController],
-  providers: [CatalogueService, RateCardService, AudienceModelService],
-  exports: [CatalogueService, RateCardService, AudienceModelService],
+  controllers: [CatalogueController, RateCardController, AudienceModelController, MarketplaceController, ProjectMarketplaceController],
+  providers: [CatalogueService, RateCardService, AudienceModelService, MarketplaceService],
+  exports: [CatalogueService, RateCardService, AudienceModelService, MarketplaceService],
 })
 export class MarketplaceModule {}

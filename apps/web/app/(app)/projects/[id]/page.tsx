@@ -22,6 +22,7 @@ import { StatusMenu } from '@/components/project/status-menu';
 import { CloneProject } from '@/components/project/clone-project';
 import { DeleteProject } from '@/components/project/delete-project';
 import { MonitorTab } from '@/components/project/monitor-tab';
+import { MarketplaceTab } from '@/components/project/marketplace-tab';
 import { QuotasTab } from '@/components/project/quotas-tab';
 import { QaStudio } from '@/components/project/qa-studio';
 import { RedirectsTab } from '@/components/project/redirects-tab';
@@ -41,7 +42,7 @@ import { get, patch } from '@/lib/api';
 import { flag } from '@/lib/countries';
 import { hasFeature, SECURITY_LABELS } from '@/lib/types';
 
-const TABS = ['Overview', 'Client unique links', 'Vendors & links', 'Vendor unique links', 'Quotas & monitor', 'SampAudience', 'Gate & security', 'Respondent pages', 'Redirects', 'QA studio', 'Respondents', 'Answers', 'Reconcile & invoice', 'Files & requests', 'Team', 'History'] as const;
+const TABS = ['Overview', 'Marketplace', 'Client unique links', 'Vendors & links', 'Vendor unique links', 'Quotas & monitor', 'SampAudience', 'Gate & security', 'Respondent pages', 'Redirects', 'QA studio', 'Respondents', 'Answers', 'Reconcile & invoice', 'Files & requests', 'Team', 'History'] as const;
 
 export default function ProjectPage() {
   const { id } = useParams<{ id: string }>();
@@ -266,7 +267,7 @@ export default function ProjectPage() {
 
       {/* Wraps onto a second row in a narrow window, so every tab stays in view (feedback 2026-11-18). */}
       <div className="tabs-wrap mb-5 flex flex-wrap gap-x-1 border-b border-line" role="tablist">
-        {TABS.filter((t) => t !== 'Team' || hasFeature(me, 'collaboration')).map((t) => (
+        {TABS.filter((t) => (t !== 'Team' || hasFeature(me, 'collaboration')) && (t !== 'Marketplace' || me?.features?.web.marketplace === true)).map((t) => (
           <div key={t} className={clsx('-mb-px flex shrink-0 items-center border-b-2', tab === t ? 'border-brand' : 'border-transparent')}>
             <button role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={clsx('whitespace-nowrap py-2.5 text-sm', tab === t ? 'pl-4 pr-1 font-medium text-brand' : 'px-4 text-muted hover:text-ink')}>
               {t === 'SampAudience' ? (
@@ -285,6 +286,7 @@ export default function ProjectPage() {
       </div>
 
       {tab === 'Overview' && <CountriesTab project={p} editable={editable} reload={reload} security={security} />}
+      {tab === 'Marketplace' && me?.features?.web.marketplace === true && <MarketplaceTab key={p.id} projectId={p.id} editable={editable} openOverview={() => setTab('Overview')} />}
       {tab === 'Vendors & links' && <VendorsTab project={p} editable={editable} reload={reload} />}
       {tab === 'Vendor unique links' && <UniqueLinksTab key={p.id} project={p} editable={editable} />}
       {tab === 'Client unique links' && <ClientLinksTab key={p.id} project={p} editable={editable} />}

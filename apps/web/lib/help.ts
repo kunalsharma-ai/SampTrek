@@ -434,6 +434,11 @@ export const HELP: Record<string, HelpEntry> = {
     how: 'Comment and type @ to mention a colleague. Start a handover when another project manager takes over.',
     where: 'Staff only. Clients and vendors never see this tab or its comments.',
   },
+  'tab:Marketplace': {
+    what: 'Build this project\'s audience from the panel attributes and see SampTrek\'s estimated CPI, feasibility and field time for each market.',
+    how: 'Pick an audience, untick markets to leave out, add filters and their answers. The price and reach update as you go; your choices save on their own.',
+    where: 'Countries, completes, LOI and IR come from Overview. Numbers are SampTrek estimates, not live panel counts.',
+  },
   'tab:History': {
     what: 'Every change to this project\'s settings, who made it and when.',
     how: 'Open a change to see before and after, and Restore to go back.',
