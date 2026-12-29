@@ -4,6 +4,9 @@ import { PrismaClient } from '../../src/prisma/client';
 import { mhoWorkbook, t2oWorkbook } from './catalogue-fixture';
 import { api, createApp, login, makeOrg, resetDb } from './helpers';
 import { rateCardHtml } from './rate-card-fixture';
+import { optionShares } from '../../src/marketplace/pricing-engine';
+import { ageBands } from '../../src/marketplace/catalogue-rules';
+import { settingErrors } from '../../src/marketplace/catalogue.service';
 
 /**
  * Marketplace phase 3 (docs/MARKETPLACE_RATE_CARD.md): rate card versions in the Console Admin and SampTrek's own
@@ -24,7 +27,7 @@ describe('Marketplace rate card and simulator (e2e)', () => {
   beforeAll(async () => {
     ({ app, prisma } = await createApp());
     await resetDb(prisma);
-    await Promise.all([prisma.rateCardVersion.deleteMany(), prisma.catalogueOption.deleteMany(), prisma.catalogueAttribute.deleteMany(), prisma.catalogueImport.deleteMany(), prisma.attributeSetting.deleteMany()]);
+    await Promise.all([prisma.rateCardVersion.deleteMany(), prisma.audienceModelAttribute.deleteMany(), prisma.audienceModelOption.deleteMany(), prisma.catalogueOption.deleteMany(), prisma.catalogueAttribute.deleteMany(), prisma.catalogueImport.deleteMany(), prisma.attributeSetting.deleteMany()]);
     const owner = await makeOrg(prisma, 'rc-owner');
     const tenant = await makeOrg(prisma, 'rc-tenant');
     await prisma.organization.update({ where: { id: owner.org.id }, data: { platformOwner: true } });
@@ -142,4 +145,48 @@ describe('Marketplace rate card and simulator (e2e)', () => {
     const actions = (await prisma.auditEvent.findMany({ where: { action: { startsWith: 'marketplace.rate_card' } }, orderBy: { createdAt: 'asc' } })).map((a) => a.action);
     expect(actions).toEqual(['marketplace.rate_card_imported', 'marketplace.rate_card_activated', 'marketplace.rate_card_copied', 'marketplace.rate_card_edited', 'marketplace.rate_card_activated', 'marketplace.rate_card_imported', 'marketplace.rate_card_deleted']);
   });
+  it('prebuilds an uplift and option shares for every attribute, which the Console Admin can change and reset', async () => {
+    const list = (await sa.get('/super-admin/marketplace/model/attributes?panel=t2o&pageSize=100').expect(200)).body;
+    const keys = list.items.map((a: { sourceKey: string }) => a.sourceKey);
+    expect(keys).toEqual(expect.arrayContaining(['gender', 'household-income', 'consoles', 'state']));
+    expect(keys).not.toContain('mail'); // personal data has no model
+    const g = list.items.find((a: { sourceKey: string }) => a.sourceKey === 'gender');
+    expect(g).toMatchObject({ name: 'Gender', uplift: { prebuilt: 1, value: 1, changed: false }, changedShares: 0 });
+
+    const detail = (await sa.get('/super-admin/marketplace/model/attributes/t2o/gender').expect(200)).body;
+    expect(detail.options.map((o: { label: string; prebuiltPct: number }) => [o.label, o.prebuiltPct])).toEqual([['Male', 49], ['Female', 49], ['Other', 2]]);
+    const income = (await sa.get('/super-admin/marketplace/model/attributes/t2o/household-income?country=US').expect(200)).body;
+    expect(income).toMatchObject({ byCountry: true, options: [expect.objectContaining({ country: 'US', prebuiltPct: 50 }), expect.objectContaining({ country: 'US', prebuiltPct: 50 })] });
+
+    const before = (await sa.post('/super-admin/marketplace/simulate').send({ ...base, ir: 80, selections: [{ panel: 't2o', key: 'gender', chosen: ['Female'] }] }).expect(201)).body;
+    expect(before.irEstimated).toBe(49);
+    const changed = (await sa.put('/super-admin/marketplace/model/attributes/t2o/gender').send({ upliftPct: 10, shares: { Female: 30 } }).expect(200)).body;
+    expect(changed.uplift).toEqual({ prebuilt: 1, value: 10, changed: true });
+    expect(changed.options.find((o: { label: string }) => o.label === 'Female')).toMatchObject({ prebuiltPct: 49, sharePct: 30, changed: true });
+    await sa.put('/super-admin/marketplace/model/attributes/t2o/gender').send({ shares: { Robot: 5 } }).expect(400);
+    await sa.put('/super-admin/marketplace/model/attributes/t2o/mail').send({ upliftPct: 5 }).expect(400);
+
+    const after = (await sa.post('/super-admin/marketplace/simulate').send({ ...base, ir: 80, selections: [{ panel: 't2o', key: 'gender', chosen: ['Female'] }] }).expect(201)).body;
+    expect(after.irEstimated).toBe(30);
+    expect(after.feasible).toBeLessThan(before.feasible);
+    const line = (r: { lines: { label: string; amount: number }[] }) => r.lines.find((l) => l.label.startsWith('Targeting · Gender'))!.amount;
+    expect(line(after)).toBeGreaterThan(line(before) * 5);
+    expect((await sa.get('/super-admin/marketplace/model/attributes?panel=t2o&changed=true').expect(200)).body.items.map((a: { sourceKey: string }) => a.sourceKey)).toEqual(['gender']);
+
+    await sa.delete('/super-admin/marketplace/model/attributes/t2o/gender').expect(200);
+    expect((await sa.post('/super-admin/marketplace/simulate').send({ ...base, selections: [{ panel: 't2o', key: 'gender', chosen: ['Female'] }] }).expect(201)).body.irEstimated).toBe(49);
+    expect((await prisma.auditEvent.count({ where: { action: { in: ['marketplace.model_changed', 'marketplace.model_reset'] } } }))).toBe(2);
+
+    // Age bands follow an online adult panel, not an even split.
+    const ages = optionShares({ label: 'Age', answerType: 'Single choice', options: ['18-24', '25-34', '35-44', '45-54', '55-64', '65+'].map((l) => ({ label: l, savedValue: l })) });
+    expect(ages['25-34']!).toBeGreaterThan(ages['65+']!);
+    expect(Object.values(ages).reduce((a, b) => a + b, 0)).toBeCloseTo(1, 5);
+    // The typed age question is offered as age bands, not refused as free text; other typed answers still are.
+    expect(settingErrors([{ sourceKey: 'age', label: 'Age', answerType: 'Typed text', optionCount: 0, directIdentifier: false }])).toEqual([]);
+    expect(settingErrors([{ sourceKey: 'asthma-age', label: 'Age at diagnosis', answerType: 'Typed text', optionCount: 0, directIdentifier: false }])).toEqual(['FREE_TEXT']);
+    expect(ageBands('adult').map((b) => b.savedValue)).toEqual(['age:18-24', 'age:25-34', 'age:35-44', 'age:45-54', 'age:55-64', 'age:65+']);
+    const teen = optionShares({ label: 'Age', answerType: 'Single choice', options: ageBands('teen') });
+    expect(Object.values(teen).every((v) => Math.abs(v - 0.2) < 1e-9)).toBe(true);
+  });
 });
+

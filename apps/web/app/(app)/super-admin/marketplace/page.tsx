@@ -4,6 +4,7 @@ import { AlertTriangle, CheckCircle2, FileSpreadsheet, Loader2, Lock, Pencil, Se
 import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { ErrorBox, Loading, PageHeader, Section, Toggle } from '@/components/ui';
 import { api, get } from '@/lib/api';
+import { ModelTab } from './model';
 import { RateCardTab, SimulatorTab } from './rate-card';
 
 type Panel = 't2o' | 'mfr' | 'mho';
@@ -65,7 +66,7 @@ function useDebounced<T>(v: T, ms = 300) {
  * has no MADP connection: Supply360 matches the launched attributes to MADP itself.
  */
 export default function MarketplaceAdminPage() {
-  const [tab, setTab] = useState<'catalogue' | 'targeting' | 'rate-card' | 'simulator'>('catalogue');
+  const [tab, setTab] = useState<'catalogue' | 'targeting' | 'rate-card' | 'model' | 'simulator'>('catalogue');
   const [summary, setSummary] = useState<Summary | null>(null);
   const [error, setError] = useState<unknown>(null);
   const load = useCallback(() => get<Summary>('/super-admin/marketplace/catalogue').then(setSummary).catch(setError), []);
@@ -75,12 +76,12 @@ export default function MarketplaceAdminPage() {
     <>
       <PageHeader title="Marketplace" subtitle="The attributes and segments of Turn2Opinion, MyFrequentRewards and MyHealthOpinions, which of them the Marketplace offers for targeting, and the rate card that prices them." />
       <div className="mb-5 flex gap-1 rounded-lg bg-slate-100 p-1 text-sm sm:w-max">
-        {([['catalogue', 'Attribute catalogue'], ['targeting', 'Targeting availability'], ['rate-card', 'Rate card'], ['simulator', 'CPI & feasibility simulator']] as const).map(([k, l]) => (
+        {([['catalogue', 'Attribute catalogue'], ['targeting', 'Targeting availability'], ['rate-card', 'Rate card'], ['model', 'CPI & feasibility model'], ['simulator', 'Simulator']] as const).map(([k, l]) => (
           <button key={k} onClick={() => setTab(k)} className={clsx('rounded-md px-4 py-1.5', tab === k ? 'bg-white font-medium text-ink shadow-sm' : 'text-muted hover:text-ink')}>{l}</button>
         ))}
       </div>
       <ErrorBox error={error} />
-      {tab === 'catalogue' ? <Catalogue summary={summary} reload={load} /> : tab === 'targeting' ? <Targeting summary={summary} reload={load} /> : tab === 'rate-card' ? <RateCardTab /> : <SimulatorTab />}
+      {tab === 'catalogue' ? <Catalogue summary={summary} reload={load} /> : tab === 'targeting' ? <Targeting summary={summary} reload={load} /> : tab === 'rate-card' ? <RateCardTab /> : tab === 'model' ? <ModelTab /> : <SimulatorTab />}
     </>
   );
 }

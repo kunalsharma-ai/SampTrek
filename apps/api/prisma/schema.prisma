@@ -2949,3 +2949,34 @@ model RateCardVersion {
   @@index([status])
   @@index([fileHash])
 }
+
+/// Marketplace model, Console Admin's own numbers (docs/MARKETPLACE_RATE_CARD.md "Prebuilt numbers"). SampTrek
+/// prebuilds a targeting uplift and an option share for every attribute; a row here exists only where the Console
+/// Admin changed one, so a new workbook or rate card keeps the prebuilt numbers up to date everywhere else.
+model AudienceModelAttribute {
+  id          String   @id @default(cuid()) @map("_id")
+  panel       String
+  sourceKey   String
+  /// Targeting uplift, % of CPI. Null = the rate card's uplift for the attribute's category.
+  upliftPct   Float?
+  updatedById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([panel, sourceKey])
+}
+
+model AudienceModelOption {
+  id          String   @id @default(cuid()) @map("_id")
+  panel       String
+  sourceKey   String
+  savedValue  String
+  /// % of the audience who give this answer (replaces the prebuilt share).
+  sharePct    Float
+  updatedById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([panel, sourceKey, savedValue])
+  @@index([panel, sourceKey])
+}

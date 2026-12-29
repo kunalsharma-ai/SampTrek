@@ -7,6 +7,7 @@ import { ZodPipe } from '../common/zod.pipe';
 import { AUDIENCES, PANELS, PRESENTATION_CATEGORIES } from './catalogue-rules';
 import { CatalogueService, MAX_WORKBOOK_BYTES } from './catalogue.service';
 import { AUDIENCE_KEYS, MarketplaceAudience } from './pricing-engine';
+import { AudienceModelService } from './audience-model.service';
 import { MAX_RATE_CARD_BYTES, RateCardPatch, RateCardService, SimulateInput } from './rate-card.service';
 
 const page = { page: z.coerce.number().int().min(1).max(100_000).default(1), pageSize: z.coerce.number().int().min(1).max(200).default(50) };
@@ -127,5 +128,37 @@ export class RateCardController {
   @Post('simulate') simulate(@Body(new ZodPipe(simulateBody)) b: z.infer<typeof simulateBody>) { return this.svc.simulate(b as SimulateInput); }
 }
 
-@Module({ controllers: [CatalogueController, RateCardController], providers: [CatalogueService, RateCardService], exports: [CatalogueService, RateCardService] })
+const modelList = z.object({ panel: z.enum(PANELS), q: z.string().trim().max(100).optional(), changed: flag, ...page });
+const modelDetail = z.object({ country: z.string().trim().regex(/^[A-Za-z]{2}$/).optional(), q: z.string().trim().max(100).optional() });
+const modelPatch = z.object({
+  upliftPct: z.number().min(0).max(100).nullable().optional(),
+  shares: z.record(z.string().max(200), z.number().min(0).max(100).nullable()).optional(),
+}).strict().refine((b) => b.upliftPct !== undefined || (b.shares && Object.keys(b.shares).length), 'Nothing to change.');
+
+/**
+ * Console Admin → Marketplace → CPI & feasibility model: the prebuilt targeting uplift and option shares of every
+ * attribute, and the Console Admin's own numbers where they replace them (docs/MARKETPLACE_RATE_CARD.md).
+ */
+@Controller('super-admin/marketplace/model')
+@Roles('ADMIN')
+export class AudienceModelController {
+  constructor(private readonly svc: AudienceModelService) {}
+
+  @Get('attributes') list(@Query(new ZodPipe(modelList)) q: z.infer<typeof modelList>) { return this.svc.listAttributes(q); }
+  @Get('attributes/:panel/:key') detail(@Param('panel', new ZodPipe(z.enum(PANELS))) panel: (typeof PANELS)[number], @Param('key') key: string, @Query(new ZodPipe(modelDetail)) q: z.infer<typeof modelDetail>) {
+    return this.svc.attributeDetail(panel, key, q.country, q.q);
+  }
+  @Put('attributes/:panel/:key') update(@CurrentUser() u: AuthUser, @Param('panel', new ZodPipe(z.enum(PANELS))) panel: (typeof PANELS)[number], @Param('key') key: string, @Body(new ZodPipe(modelPatch)) b: z.infer<typeof modelPatch>) {
+    return this.svc.update(u, panel, key, b);
+  }
+  @Delete('attributes/:panel/:key') reset(@CurrentUser() u: AuthUser, @Param('panel', new ZodPipe(z.enum(PANELS))) panel: (typeof PANELS)[number], @Param('key') key: string) {
+    return this.svc.reset(u, panel, key);
+  }
+}
+
+@Module({
+  controllers: [CatalogueController, RateCardController, AudienceModelController],
+  providers: [CatalogueService, RateCardService, AudienceModelService],
+  exports: [CatalogueService, RateCardService, AudienceModelService],
+})
 export class MarketplaceModule {}

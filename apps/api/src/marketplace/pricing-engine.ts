@@ -34,6 +34,10 @@ export interface EngineSelection {
   options: EngineOption[];
   /** How many options the list really has, when only some are passed (city / state lists). */
   optionCount?: number;
+  /** Console Admin's own share (0–1) of respondents per saved value; replaces the prebuilt share. */
+  shares?: Record<string, number>;
+  /** Console Admin's own targeting uplift (% of CPI) for this attribute; replaces the category uplift. */
+  upliftPct?: number | null;
   /** Saved values chosen. */
   chosen: string[];
   mode?: 'target' | 'soft' | 'hard';
@@ -105,6 +109,8 @@ export function optionShares(sel: Pick<EngineSelection, 'label' | 'answerType' |
     return out;
   }
   const name = sel.label.toLowerCase();
+  const ages = /\bage\b/.test(name) ? ageShares(opts) : null;
+  if (ages) return ages;
   if (/gender/.test(name)) {
     for (const o of opts) { const t = text(o).toLowerCase(); out[o.savedValue] = t.startsWith('male') || t.startsWith('female') ? 0.49 : 0.02; }
   } else if (n === 2 && opts.some((o) => /^yes/i.test(text(o))) && opts.some((o) => /^no/i.test(text(o)))) {
@@ -122,6 +128,29 @@ export function optionShares(sel: Pick<EngineSelection, 'label' | 'answerType' |
   const total = Object.values(out).reduce((a, b) => a + b, 0) || 1;
   for (const k of Object.keys(out)) out[k]! /= total;
   return out;
+}
+
+/**
+ * Age bands (18-24, 25-34 … 65+): shares of an online adult panel, by year of age (SampTrek prebuilt, editable).
+ * Null when the options are not age ranges.
+ */
+const AGE_WEIGHT = (a: number) => (a < 13 ? 0 : a < 18 ? 1.0 : a < 25 ? 1.9 : a < 35 ? 2.1 : a < 45 ? 1.9 : a < 55 ? 1.7 : a < 65 ? 1.5 : a < 75 ? 1.0 : a < 100 ? 0.4 : 0);
+function ageShares(opts: EngineOption[]): Record<string, number> | null {
+  const ranges = opts.map((o) => {
+    const t = o.label.replace(/years?|yrs?|old|aged/gi, '').trim();
+    if (/^\d{1,2}$/.test(t)) return [+t, +t] as const;
+    let m = t.match(/^(\d{1,2})\s*(?:-|–|to)\s*(\d{1,2})$/);
+    if (m) return [+m[1]!, +m[2]!] as const;
+    m = t.match(/^(\d{1,2})\s*\+$|^(\d{1,2})\s*(?:and|or)\s*(?:over|above|older)$/i);
+    if (m) return [+(m[1] ?? m[2])!, 99] as const;
+    m = t.match(/^(?:under|below|less than)\s*(\d{1,2})$/i);
+    if (m) return [13, +m[1]! - 1] as const;
+    return NON_ANSWER.test(o.label) ? null : undefined;
+  });
+  if (ranges.some((r) => r === undefined) || ranges.filter(Boolean).length < 2) return null;
+  const w = ranges.map((r) => { if (!r) return 0.2; let x = 0; for (let a = r[0]; a <= r[1]; a++) x += AGE_WEIGHT(a); return x; });
+  const total = w.reduce((a, b) => a + b, 0) || 1;
+  return Object.fromEntries(opts.map((o, i) => [o.savedValue, w[i]! / total]));
 }
 
 /** Share of the audience who qualify on one attribute given the chosen options. */
@@ -207,7 +236,7 @@ export function estimate(rc: RateCardData, input: EngineInput): EngineResult {
   const picked = selections.map((sel) => {
     const valid = new Set(sel.options.map((o) => o.savedValue));
     const chosen = sel.chosen.filter((v) => valid.has(v));
-    const shares = optionShares(sel);
+    const shares = { ...optionShares(sel), ...(sel.shares ?? {}) };
     const total = chosen.reduce((a, k) => a + (shares[k] ?? 0), 0) || 1;
     const natural = Object.fromEntries(chosen.map((k) => [k, (shares[k] ?? 0) / total]));
     if (chosen.length < sel.chosen.length) warnings.push(`${sel.label}: ${sel.chosen.length - chosen.length} chosen answer(s) do not apply in ${input.countryCode} and were ignored.`);
@@ -281,7 +310,7 @@ export function estimate(rc: RateCardData, input: EngineInput): EngineResult {
     cpi += got;
   };
   for (const p of picked) {
-    const pct = s.attributeUplift[`${p.sel.panel}:${p.sel.sourceKey}`] ?? s.categoryUplift[p.sel.category] ?? s.categoryUplift.Other ?? 1.5;
+    const pct = p.sel.upliftPct ?? s.attributeUplift[`${p.sel.panel}:${p.sel.sourceKey}`] ?? s.categoryUplift[p.sel.category] ?? s.categoryUplift.Other ?? 1.5;
     uplift(`Targeting · ${p.sel.label} (${p.chosen.length} selected)`, pct);
   }
   for (const c of custom) uplift(`Custom criterion · ${c.name}`, s.quota.customUplift);

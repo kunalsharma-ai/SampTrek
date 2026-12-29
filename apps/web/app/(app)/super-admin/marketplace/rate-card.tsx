@@ -392,16 +392,15 @@ function AttributePicker({ aud, country, picks, setPicks, interlock, setInterloc
       const s = new URLSearchParams({ panel, audience: aud.catalogue, filterable: 'true', pageSize: '12' });
       if (q.trim()) s.set('q', q.trim());
       get<{ items: Attr[] }>(`/super-admin/marketplace/catalogue/attributes?${s}`)
-        .then((r) => setFound([...new Map(r.items.filter((a) => !a.setting?.validationErrors.length && a.setting?.marketplaceEnabled !== false && (a.optionCount > 0 || !!a.listName)).map((a) => [a.sourceKey, a] as const)).values()]))
+        .then((r) => setFound([...new Map(r.items.filter((a) => !a.setting?.validationErrors.length && a.setting?.marketplaceEnabled !== false && (a.optionCount > 0 || !!a.listName || /^age$/i.test(a.sourceKey))).map((a) => [a.sourceKey, a] as const)).values()]))
         .catch(setError);
     }, 250);
     return () => clearTimeout(t);
   }, [panel, q, aud]);
   /** Answers that differ by country (income bands, states) are shown for the chosen country only. */
   const optionsFor = useCallback(async (pnl: string, key: string) => {
-    const s = new URLSearchParams({ panel: pnl, key, pageSize: '200' });
-    const r = await get<{ items: Opt[]; total: number }>(`/super-admin/marketplace/catalogue/options?${s}&parent=${encodeURIComponent(country)}`);
-    return r.total ? r : get<{ items: Opt[]; total: number }>(`/super-admin/marketplace/catalogue/options?${s}`);
+    const r = await get<{ options: Opt[]; total: number }>(`/super-admin/marketplace/model/attributes/${pnl}/${encodeURIComponent(key)}?country=${encodeURIComponent(country)}`);
+    return { items: r.options, total: r.total };
   }, [country]);
   const add = async (a: Attr) => {
     if (picks.some((p) => p.panel === panel && p.key === a.sourceKey)) return;

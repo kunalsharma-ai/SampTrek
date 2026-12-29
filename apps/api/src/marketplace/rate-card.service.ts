@@ -12,6 +12,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { AuditService } from '../audit/audit.service';
+import { AudienceModelService } from './audience-model.service';
 import { AuthUser } from '../auth/auth.types';
 import { PrismaService } from '../prisma/prisma.service';
 import { Panel } from './catalogue-rules';
@@ -20,9 +21,6 @@ import { EngineError, EngineInput, EngineSelection, estimate, MARKETPLACE_AUDIEN
 import { MarketRow, normalise, parseRateCardHtml, parseRateCardJson, RateCardData, RateCardFormatError, RateCardSettings } from './rate-card-import';
 
 export const MAX_RATE_CARD_BYTES = 10 * 1024 * 1024;
-/** Options read for a list attribute (cities, states); beyond this only the count is used. */
-const LIST_READ = 200;
-const ISO2 = /^[A-Z]{2}$/;
 
 export interface SimulateSelection {
   panel: Panel; key: string; chosen: string[];
@@ -50,7 +48,7 @@ export class RateCardService {
   /** The active version, parsed once per activation. */
   private cache: { id: string; updatedAt: number; data: RateCardData } | null = null;
 
-  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
+  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly model: AudienceModelService) {}
 
   async list() {
     const items = await this.prisma.rateCardVersion.findMany({ select: LIST_FIELDS, orderBy: { version: 'desc' } });
@@ -236,26 +234,12 @@ export class RateCardService {
       if (setting && !setting.marketplaceEnabled) throw new BadRequestException({ code: 'ATTRIBUTE_OFF', message: `${setting.displayName || attr.shortLabel || s.key} is switched off in Targeting availability.` });
       const label = setting?.displayName || attr.shortLabel || attr.sourceKey;
 
-      let options: { label: string; savedValue: string; parentValues: string[] }[];
-      let optionCount: number | undefined;
-      if (attr.listName) {
-        const inCountry = await this.prisma.catalogueOption.count({ where: { importId: imp.id, listName: attr.listName, parentValues: { has: code } } });
-        const where = { importId: imp.id, listName: attr.listName, ...(inCountry ? { parentValues: { has: code } } : {}) };
-        optionCount = await this.prisma.catalogueOption.count({ where });
-        const first = await this.prisma.catalogueOption.findMany({ where, orderBy: { rowOrder: 'asc' }, take: LIST_READ, select: { label: true, savedValue: true, parentValues: true } });
-        const chosen = optionCount > LIST_READ ? await this.prisma.catalogueOption.findMany({ where: { ...where, savedValue: { in: s.chosen } }, select: { label: true, savedValue: true, parentValues: true } }) : [];
-        const byValue = new Map([...first, ...chosen].map((o) => [o.savedValue, o]));
-        options = [...byValue.values()];
-      } else {
-        const all = await this.prisma.catalogueOption.findMany({ where: { importId: imp.id, sourceKey: s.key }, orderBy: { rowOrder: 'asc' }, select: { label: true, savedValue: true, parentValues: true } });
-        // Options shown only in some countries (parent = ISO country code) are narrowed to this market.
-        const byCountry = all.some((o) => o.parentValues.some((p) => ISO2.test(p)));
-        options = byCountry ? all.filter((o) => !o.parentValues.length || o.parentValues.includes(code) || !o.parentValues.some((p) => ISO2.test(p))) : all;
-        options = [...new Map(options.map((o) => [o.savedValue, o])).values()];
-      }
+      const { options, total, list } = await this.model.options(attr, code, { include: s.chosen });
+      const own = await this.model.overrides(s.panel, s.key);
       out.push({
         panel: s.panel, sourceKey: s.key, label, answerType: attr.answerType, category: attr.presentationCategory,
-        options: options.map((o) => ({ label: o.label, savedValue: o.savedValue })), optionCount, chosen: [...new Set(s.chosen)],
+        options: [...new Map(options.map((o) => [o.savedValue, { label: o.label, savedValue: o.savedValue }])).values()], optionCount: list ? total : undefined, chosen: [...new Set(s.chosen)],
+        shares: own.shares, upliftPct: own.upliftPct,
         mode: s.mode, targets: s.targets, min: s.min, max: s.max,
       });
     }

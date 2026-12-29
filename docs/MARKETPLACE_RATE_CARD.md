@@ -74,6 +74,31 @@ feasibility.
 
 Every result has `basis: "estimate"` and the screens say "Estimate from SampTrek's model, not a live panel count".
 
+## Prebuilt numbers (CPI & feasibility model tab)
+
+Kunal (2026-12-29): SampTrek puts in prebuilt CPI and feasibility numbers for every attribute and answer, and the
+team changes them later. Super Admin → Marketplace → **CPI & feasibility model**:
+
+- **Targeting uplift** per attribute (% added to the CPI when it is used). Prebuilt = the active rate card's uplift
+  for the attribute's category (Demographics 1%, Income 2%, Healthcare 5% …).
+- **Share** per answer (% of the audience who give it; this is what feasibility is made of). Prebuilt by the model's
+  rules: gender 49 / 49 / 2, age bands by an online adult panel's age profile, yes/no 40% yes (15% for health),
+  "don't know" style answers small, other single-choice answers even, multiple choice 1.6 ÷ answers, long lists
+  (cities, states) skewed. Answers that differ by country (income bands) are worked out per country.
+- The **age** question is typed in the panels, so it has no options in the workbook. The Marketplace offers it as
+  age bands (18-24 … 65+; single years 13-17 for teen audiences), saved as `age:18-24` etc.
+
+Only changed numbers are stored (`AudienceModelAttribute`, `AudienceModelOption`); *Reset* removes them and the
+prebuilt number applies again, so a new workbook or rate card keeps everything else current. Changes price new
+quotes only. Audit: `marketplace.model_changed`, `marketplace.model_reset`.
+
+| Method | Path | |
+| --- | --- | --- |
+| GET | `/api/v1/super-admin/marketplace/model/attributes?panel=&q=&changed=` | attributes with uplift (prebuilt / yours) and changed-share count |
+| GET | `/api/v1/super-admin/marketplace/model/attributes/:panel/:key?country=&q=` | answers with prebuilt and used share (%) |
+| PUT | `/api/v1/super-admin/marketplace/model/attributes/:panel/:key` | `{ upliftPct?: number \| null, shares?: { savedValue: pct \| null } }` (null = back to prebuilt) |
+| DELETE | `/api/v1/super-admin/marketplace/model/attributes/:panel/:key` | reset everything on the attribute |
+
 ## API (Super Admin only)
 
 | Method | Path | |
