@@ -33,7 +33,7 @@ staff API.
 
 | Scope | Allows |
 |---|---|
-| `projects:read` | Projects, markets, vendor links and progress |
+| `projects:read` | Projects, markets, vendor links and progress, and the names and logos of the clients that have projects |
 | `projects:write` | Change project, market and vendor link status and targets |
 | `sessions:read` | Respondent sessions and their outcomes (live traffic only, never test sessions) |
 | `quotas:read` | Quota cells and their fill |
@@ -58,6 +58,8 @@ code generator can import it.
 | PATCH | `/projects/{ref}/markets/{countryCode}/vendor-links/{linkId}` | projects:write | `{ status?: ACTIVE \| PAUSED \| CLOSED, targetCompletes? }` |
 | GET | `/projects/{ref}/sessions?status=&outcomeSince=` | sessions:read | Newest first; status, approval, vendor respondent id, device, revenue, payout |
 | GET | `/projects/{ref}/quotas` | quotas:read | Cells per market with conditions, target, completes and open/closed |
+| GET | `/clients` | projects:read | Clients that have a project: id, name, code and `logo.hash` (null without a logo) |
+| GET | `/clients/{id}/logo` | projects:read | The client's logo as an image. Fetch it again only when `logo.hash` changed |
 | GET | `/invoices?status=&updatedSince=` | finance:read | Client invoices with lines, tax and totals |
 | GET | `/bills?status=&updatedSince=` | finance:read | Vendor bills with lines, tax, totals and references |
 

@@ -253,4 +253,25 @@ describe('Public API keys and event webhooks (e2e)', () => {
     expect((await pub(key).get('/invoices').expect(200)).body).toEqual({ data: [], nextCursor: null });
     expect((await pub(key).get('/bills').expect(200)).body).toEqual({ data: [], nextCursor: null });
   });
+
+  it('lists the clients that have projects, with their logos', async () => {
+    const key = (await newKey(['projects:read'])).key;
+    const unused = (await pm.post('/clients', { name: 'No project yet', code: 'NOP' }).expect(201)).body.id;
+    const list = async () => (await pub(key).get('/clients').expect(200)).body;
+    const before = await list();
+    expect(before).toMatchObject({ data: [{ name: 'Acme', code: 'ACME', logo: null }], nextCursor: null });
+    const { id } = before.data[0];
+    await pub(key).get(`/clients/${id}/logo`).expect(404);
+
+    const png = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(40, 1)]);
+    for (const c of [id, unused]) await prisma.partyLogo.create({ data: { organizationId: (await prisma.client.findUniqueOrThrow({ where: { id: c } })).organizationId, clientId: c, contentType: 'image/png', data: png, hash: `hash-${c}`, bytes: png.length } });
+    expect((await list()).data).toEqual([{ id, name: 'Acme', code: 'ACME', logo: { hash: `hash-${id}` } }]);
+    const res = await pub(key).get(`/clients/${id}/logo`).buffer(true).expect(200).expect('Content-Type', /image\/png/);
+    expect(Buffer.compare(res.body, png)).toBe(0);
+    await pub(key).get(`/clients/${unused}/logo`).expect(404);
+
+    const foreign = await prisma.client.findFirstOrThrow({ where: { name: 'Other' } });
+    await pub(key).get(`/clients/${foreign.id}/logo`).expect(404);
+    await pub((await newKey(['quotas:read'])).key).get('/clients').expect(403);
+  });
 });
