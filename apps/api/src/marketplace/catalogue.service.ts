@@ -1,0 +1,285 @@
+/**
+ * The panel attribute catalogue that SampTrek's own Marketplace, CPI and feasibility model use
+ * (docs/MARKETPLACE_CATALOGUE.md). SampTrek does not talk to MADP; Supply360 does that after launch.
+ *
+ * Import: one workbook per panel. The same file twice is a no-op (SHA-256). A new file for a panel becomes
+ * the next version: its rows are written first, then the previous version is retired in one step, so the
+ * Marketplace never reads a half-written catalogue.
+ *
+ * Targeting availability: one setting per panel key. Every attribute is offered unless it is personal data or a
+ * free-text answer; sensitive ones are restricted; the Console Admin can switch any attribute off.
+ */
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { createHash } from 'node:crypto';
+import { AuditService } from '../audit/audit.service';
+import { AuthUser } from '../auth/auth.types';
+import { PrismaService } from '../prisma/prisma.service';
+import { CatalogueFormatError, ParsedCatalogue, parseCatalogue } from './catalogue-import';
+import { AUDIENCE_NAMES, Audience, Panel, PANEL_NAMES, PANELS, PRESENTATION_CATEGORIES, SEGMENTS } from './catalogue-rules';
+import { readWorkbook, XlsxError } from './xlsx';
+
+export const MAX_WORKBOOK_BYTES = 25 * 1024 * 1024;
+const CHUNK = 5000;
+const CHOICE_TYPES = new Set(['single choice', 'multiple choice', 'number', 'dropdown']);
+
+/** "Shown only when the previous answer is" may list several answers: "a, b". */
+export const splitParents = (v: string | null) => (v ? [...new Set(v.split(/,\s+/).map((x) => x.trim()).filter(Boolean))] : []);
+/** Lower-case words of a label, for word-start search. */
+export const words = (label: string) => [...new Set(label.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '').split(/[^\p{L}\p{N}]+/u).filter(Boolean))].slice(0, 30);
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+export type SettingError = 'DIRECT_IDENTIFIER' | 'FREE_TEXT';
+
+/** Why an attribute can never be a targeting filter. Empty = usable. */
+export function settingErrors(rows: { directIdentifier: boolean; answerType: string; optionCount: number }[]): SettingError[] {
+  const errors: SettingError[] = [];
+  if (rows.some((r) => r.directIdentifier)) errors.push('DIRECT_IDENTIFIER');
+  if (rows.length && rows.every((r) => !CHOICE_TYPES.has(r.answerType.toLowerCase()) && r.optionCount === 0)) errors.push('FREE_TEXT');
+  return errors;
+}
+
+@Injectable()
+export class CatalogueService {
+  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
+
+  /** The import each panel's catalogue is read from now, or null. */
+  private async active(panel: Panel) {
+    return this.prisma.catalogueImport.findFirst({ where: { panel, status: 'ACTIVE' }, orderBy: { version: 'desc' } });
+  }
+
+  async importWorkbook(user: AuthUser, file: { originalname: string; size: number; buffer: Buffer } | undefined) {
+    if (!file?.buffer?.length) throw new BadRequestException('Choose the panel workbook (.xlsx) to import.');
+    if (file.size > MAX_WORKBOOK_BYTES) throw new BadRequestException('The workbook is larger than 25 MB.');
+    const fileHash = createHash('sha256').update(file.buffer).digest('hex');
+    let same = await this.prisma.catalogueImport.findUnique({ where: { fileHash } });
+    // An import the server never finished (it stopped mid-way) does not block the same file for ever.
+    if (same?.status === 'IMPORTING' && Date.now() - same.createdAt.getTime() > 15 * 60_000) {
+      await this.discard(same.id);
+      same = null;
+    }
+    if (same) return { duplicate: true, import: same };
+
+    let parsed: ParsedCatalogue;
+    try {
+      parsed = parseCatalogue(readWorkbook(file.buffer));
+    } catch (e) {
+      if (e instanceof CatalogueFormatError || e instanceof XlsxError) throw new BadRequestException(e.message);
+      throw e;
+    }
+    const previous = await this.active(parsed.panel);
+    const last = await this.prisma.catalogueImport.findFirst({ where: { panel: parsed.panel }, orderBy: { version: 'desc' }, select: { version: true } });
+    const diff = previous ? await this.diff(previous.id, parsed) : null;
+    const imp = await this.prisma.catalogueImport.create({
+      data: {
+        panel: parsed.panel, title: parsed.title.slice(0, 200), sourceNote: parsed.sourceNote?.slice(0, 1000) ?? null, fileName: file.originalname.slice(0, 200),
+        fileHash, version: (last?.version ?? 0) + 1, status: 'IMPORTING', counts: parsed.counts, diff: diff ?? undefined, warnings: parsed.warnings, importedById: user.id,
+      },
+    });
+    try {
+      for (let i = 0; i < parsed.attributes.length; i += CHUNK) {
+        await this.prisma.catalogueAttribute.createMany({ data: parsed.attributes.slice(i, i + CHUNK).map((a) => ({ ...a, importId: imp.id, panel: parsed.panel })) });
+      }
+      for (let i = 0; i < parsed.options.length; i += CHUNK) {
+        await this.prisma.catalogueOption.createMany({
+          data: parsed.options.slice(i, i + CHUNK).map((o) => ({ ...o, importId: imp.id, panel: parsed.panel, parentValues: splitParents(o.parentValue), words: words(o.label) })),
+        });
+      }
+      await this.prisma.$transaction([
+        this.prisma.catalogueImport.updateMany({ where: { panel: parsed.panel, status: 'ACTIVE' }, data: { status: 'RETIRED' } }),
+        this.prisma.catalogueImport.update({ where: { id: imp.id }, data: { status: 'ACTIVE' } }),
+      ]);
+    } catch (e) {
+      await this.discard(imp.id);
+      throw e;
+    }
+    await this.refreshSettings(parsed.panel, user.id);
+    await this.audit.record({
+      organizationId: user.organizationId, actorId: user.id, action: 'marketplace.catalogue_imported', entityType: 'CatalogueImport', entityId: imp.id,
+      detail: { panel: parsed.panel, version: imp.version, fileName: imp.fileName, counts: parsed.counts, previousVersion: previous?.version ?? null },
+    });
+    return { duplicate: false, import: await this.prisma.catalogueImport.findUnique({ where: { id: imp.id } }) };
+  }
+
+  private async discard(importId: string) {
+    await this.prisma.catalogueOption.deleteMany({ where: { importId } });
+    await this.prisma.catalogueAttribute.deleteMany({ where: { importId } });
+    await this.prisma.catalogueImport.delete({ where: { id: importId } });
+  }
+
+  /** Attribute keys added, removed and changed against the version in use, per audience. */
+  private async diff(previousId: string, next: ParsedCatalogue) {
+    const old = await this.prisma.catalogueAttribute.findMany({ where: { importId: previousId }, select: { audience: true, sourceKey: true, label: true, answerType: true, optionCount: true, profileSection: true } });
+    const id = (a: { audience: string; sourceKey: string; profileSection: string }) => `${a.audience}:${a.sourceKey}:${a.profileSection}`;
+    const before = new Map(old.map((a) => [id(a), a]));
+    const after = new Map(next.attributes.map((a) => [id(a), a]));
+    const added = [...after.keys()].filter((k) => !before.has(k));
+    const removed = [...before.keys()].filter((k) => !after.has(k));
+    const changed = [...after.entries()].filter(([k, a]) => {
+      const b = before.get(k);
+      return b && (b.label !== a.label || b.answerType !== a.answerType || b.optionCount !== a.optionCount);
+    }).map(([k]) => k);
+    return { added: added.slice(0, 500), removed: removed.slice(0, 500), changed: changed.slice(0, 500), totals: { added: added.length, removed: removed.length, changed: changed.length } };
+  }
+
+  /** One setting per panel key: checks refreshed from the new version; a hand-made switch is kept. */
+  private async refreshSettings(panel: Panel, userId: string | null) {
+    const imp = await this.active(panel);
+    if (!imp) return;
+    const rows = await this.prisma.catalogueAttribute.findMany({ where: { importId: imp.id }, select: { sourceKey: true, directIdentifier: true, sensitivity: true, answerType: true, optionCount: true } });
+    const byKey = new Map<string, typeof rows>();
+    for (const r of rows) (byKey.get(r.sourceKey) ?? byKey.set(r.sourceKey, []).get(r.sourceKey)!).push(r);
+    const existing = new Map((await this.prisma.attributeSetting.findMany({ where: { panel } })).map((m) => [m.sourceKey, m]));
+    for (const [sourceKey, list] of byKey) {
+      const m = existing.get(sourceKey);
+      const validationErrors = settingErrors(list);
+      const restricted = list.some((r) => r.sensitivity === 'special_category');
+      const marketplaceEnabled = validationErrors.length === 0 && (m?.manuallySet ? m.marketplaceEnabled : true);
+      if (!m) await this.prisma.attributeSetting.create({ data: { panel, sourceKey, validationErrors, restricted, marketplaceEnabled, updatedById: userId } });
+      else if (m.restricted !== restricted || m.validationErrors.join() !== validationErrors.join() || m.marketplaceEnabled !== marketplaceEnabled) {
+        await this.prisma.attributeSetting.update({ where: { id: m.id }, data: { validationErrors, restricted, marketplaceEnabled } });
+      }
+    }
+  }
+
+  async summary() {
+    const imports = await this.prisma.catalogueImport.findMany({ where: { status: { in: ['ACTIVE', 'RETIRED'] } }, orderBy: [{ panel: 'asc' }, { version: 'desc' }] });
+    const settings = await this.prisma.attributeSetting.findMany({ select: { panel: true, marketplaceEnabled: true, restricted: true, validationErrors: true } });
+    return {
+      panels: PANELS.map((p) => {
+        const mine = imports.filter((i) => i.panel === p);
+        return {
+          panel: p, name: PANEL_NAMES[p],
+          active: mine.find((i) => i.status === 'ACTIVE') ?? null,
+          history: mine.map((i) => ({ id: i.id, version: i.version, status: i.status, fileName: i.fileName, createdAt: i.createdAt, counts: i.counts, diff: i.diff })),
+          enabled: settings.filter((x) => x.panel === p && x.marketplaceEnabled).length,
+          restricted: settings.filter((x) => x.panel === p && x.marketplaceEnabled && x.restricted).length,
+          off: settings.filter((x) => x.panel === p && !x.marketplaceEnabled && x.validationErrors.length === 0).length,
+          neverOffered: settings.filter((x) => x.panel === p && x.validationErrors.length > 0).length,
+        };
+      }),
+      audiences: AUDIENCE_NAMES,
+      segments: SEGMENTS,
+      categories: PRESENTATION_CATEGORIES,
+    };
+  }
+
+  async attributes(q: { panel: Panel; audience?: Audience; category?: string; q?: string; filterable?: boolean; page: number; pageSize: number }) {
+    const imp = await this.active(q.panel);
+    if (!imp) return { items: [], total: 0, page: q.page, pageSize: q.pageSize, importVersion: null };
+    const where = {
+      importId: imp.id,
+      ...(q.audience ? { audience: q.audience } : {}),
+      ...(q.category ? { presentationCategory: q.category } : {}),
+      ...(q.filterable ? { directIdentifier: false } : {}),
+      ...(q.q ? { OR: [{ shortLabel: { contains: q.q, mode: 'insensitive' as const } }, { label: { contains: q.q, mode: 'insensitive' as const } }, { sourceKey: { contains: q.q, mode: 'insensitive' as const } }, { profileSection: { contains: q.q, mode: 'insensitive' as const } }] } : {}),
+    };
+    const [items, total] = await Promise.all([
+      this.prisma.catalogueAttribute.findMany({ where, orderBy: { rowOrder: 'asc' }, skip: (q.page - 1) * q.pageSize, take: q.pageSize }),
+      this.prisma.catalogueAttribute.count({ where }),
+    ]);
+    const maps = await this.prisma.attributeSetting.findMany({ where: { panel: q.panel, sourceKey: { in: [...new Set(items.map((i) => i.sourceKey))] } } });
+    const byKey = new Map(maps.map((m) => [m.sourceKey, m]));
+    return {
+      items: items.map((a) => {
+        const m = byKey.get(a.sourceKey);
+        return { ...a, displayName: m?.displayName || a.shortLabel || a.label, setting: m ? { id: m.id, validationErrors: m.validationErrors, restricted: m.restricted, marketplaceEnabled: m.marketplaceEnabled, displayName: m.displayName } : null };
+      }),
+      total, page: q.page, pageSize: q.pageSize, importVersion: imp.version,
+    };
+  }
+
+  /**
+   * Options of one attribute, searched and paged on the server; long lists (cities, states, job roles) are
+   * never sent whole. `parent` narrows a dependent list, e.g. states of country "US", cities of state "US-CA".
+   */
+  async options(q: { panel: Panel; key?: string; list?: string; parent?: string; q?: string; page: number; pageSize: number }) {
+    const imp = await this.active(q.panel);
+    if (!imp) throw new NotFoundException('No catalogue has been imported for this panel yet.');
+    let listName = q.list ?? null;
+    let attribute: { sourceKey: string; label: string; listName: string | null; parentKey: string | null } | null = null;
+    if (q.key) {
+      attribute = await this.prisma.catalogueAttribute.findFirst({ where: { importId: imp.id, sourceKey: q.key }, select: { sourceKey: true, label: true, listName: true, parentKey: true } });
+      if (!attribute) throw new NotFoundException(`The ${PANEL_NAMES[q.panel]} catalogue has no attribute "${q.key}".`);
+      listName = attribute.listName;
+    }
+    if (!q.key && !listName) throw new BadRequestException('Name an attribute (key) or a list.');
+    // Raw filter: word-start search ($regex '^…' on the words index) is not something Prisma's filters can say.
+    const terms = q.q ? words(q.q).slice(0, 5) : [];
+    const filter: Record<string, unknown> = {
+      importId: imp.id,
+      ...(listName ? { listName } : { sourceKey: q.key }),
+      ...(q.parent ? { parentValues: q.parent } : {}),
+      ...(terms.length ? { $and: terms.map((t) => ({ words: { $regex: `^${escapeRe(t)}` } })) } : {}),
+    };
+    const [rows, counted] = await Promise.all([
+      this.prisma.catalogueOption.findRaw({ filter: filter as never, options: { sort: { rowOrder: 1 }, skip: (q.page - 1) * q.pageSize, limit: q.pageSize, projection: { _id: 0, label: 1, savedValue: 1, parentValue: 1, askedOf: 1 } } as never }),
+      this.prisma.$runCommandRaw({ count: 'CatalogueOption', query: filter as never }),
+    ]);
+    const items = rows as unknown as { label: string; savedValue: string; parentValue: string | null; askedOf: string | null }[];
+    const total = Number((counted as { n?: number }).n ?? 0);
+    return { attribute, listName, items, total, page: q.page, pageSize: q.pageSize };
+  }
+
+  /** Console Admin → Marketplace → Targeting availability: every panel key, whether it is offered, and why not. */
+  async settings(q: { panel?: Panel; state?: 'on' | 'off' | 'restricted' | 'blocked'; q?: string; page: number; pageSize: number }) {
+    const where = {
+      ...(q.panel ? { panel: q.panel } : {}),
+      ...(q.state === 'on' ? { marketplaceEnabled: true } : q.state === 'off' ? { marketplaceEnabled: false, validationErrors: { isEmpty: true } } : q.state === 'restricted' ? { restricted: true } : q.state === 'blocked' ? { NOT: { validationErrors: { isEmpty: true } } } : {}),
+      ...(q.q ? { OR: [{ sourceKey: { contains: q.q, mode: 'insensitive' as const } }, { displayName: { contains: q.q, mode: 'insensitive' as const } }, { sourceKey: { in: await this.keysNamed(q.q, q.panel) } }] } : {}),
+    };
+    const [items, total] = await Promise.all([
+      this.prisma.attributeSetting.findMany({ where, orderBy: [{ panel: 'asc' }, { sourceKey: 'asc' }], skip: (q.page - 1) * q.pageSize, take: q.pageSize }),
+      this.prisma.attributeSetting.count({ where }),
+    ]);
+    // Label, answer type and audiences from the catalogue in use, so the table reads as questions, not keys.
+    const imports = await this.prisma.catalogueImport.findMany({ where: { status: 'ACTIVE' }, select: { id: true, panel: true } });
+    const attrs = await this.prisma.catalogueAttribute.findMany({
+      where: { importId: { in: imports.map((i) => i.id) }, sourceKey: { in: [...new Set(items.map((m) => m.sourceKey))] } },
+      select: { panel: true, sourceKey: true, label: true, shortLabel: true, answerType: true, audience: true, optionCount: true, presentationCategory: true },
+    });
+    return {
+      items: items.map((m) => {
+        const rows = attrs.filter((a) => a.panel === m.panel && a.sourceKey === m.sourceKey);
+        return {
+          ...m, label: rows[0]?.label ?? null, shortLabel: rows[0]?.shortLabel ?? null, name: m.displayName || rows[0]?.shortLabel || rows[0]?.label || m.sourceKey, answerType: rows[0]?.answerType ?? null, optionCount: rows[0]?.optionCount ?? 0,
+          category: rows[0]?.presentationCategory ?? null, audiences: [...new Set(rows.map((r) => r.audience))], inCatalogue: rows.length > 0,
+        };
+      }),
+      total, page: q.page, pageSize: q.pageSize,
+    };
+  }
+
+  /** Panel keys whose question or short name matches, in the catalogues in use. */
+  private async keysNamed(q: string, panel?: Panel) {
+    const imports = await this.prisma.catalogueImport.findMany({ where: { status: 'ACTIVE', ...(panel ? { panel } : {}) }, select: { id: true } });
+    const rows = await this.prisma.catalogueAttribute.findMany({
+      where: { importId: { in: imports.map((i) => i.id) }, OR: [{ shortLabel: { contains: q, mode: 'insensitive' } }, { label: { contains: q, mode: 'insensitive' } }] },
+      select: { sourceKey: true }, take: 500,
+    });
+    return [...new Set(rows.map((r) => r.sourceKey))];
+  }
+
+  /**
+   * The Console Admin's changes to one attribute: the switch (personal data and free-text answers can never be
+   * switched on) and the short name shown in filters (empty = back to the automatic one).
+   */
+  async updateSetting(user: AuthUser, id: string, b: { marketplaceEnabled?: boolean; displayName?: string | null }) {
+    const m = await this.prisma.attributeSetting.findUnique({ where: { id } });
+    if (!m) throw new NotFoundException('Attribute setting not found');
+    if (b.marketplaceEnabled === true && m.validationErrors.length) {
+      throw new ConflictException({ statusCode: 409, code: 'ATTRIBUTE_NOT_USABLE', errors: m.validationErrors, message: `This attribute cannot be used for targeting: ${m.validationErrors.join(', ')}.` });
+    }
+    const data: { marketplaceEnabled?: boolean; manuallySet?: boolean; displayName?: string | null; updatedById: string } = { updatedById: user.id };
+    if (b.marketplaceEnabled !== undefined) Object.assign(data, { marketplaceEnabled: b.marketplaceEnabled, manuallySet: true });
+    if (b.displayName !== undefined) data.displayName = b.displayName?.trim() || null;
+    const updated = await this.prisma.attributeSetting.update({ where: { id }, data });
+    const detail = { panel: m.panel, sourceKey: m.sourceKey };
+    if (b.marketplaceEnabled !== undefined && b.marketplaceEnabled !== m.marketplaceEnabled) {
+      await this.audit.record({ organizationId: user.organizationId, actorId: user.id, action: b.marketplaceEnabled ? 'marketplace.attribute_enabled' : 'marketplace.attribute_disabled', entityType: 'AttributeSetting', entityId: id, detail });
+    }
+    if (b.displayName !== undefined && (data.displayName ?? null) !== m.displayName) {
+      await this.audit.record({ organizationId: user.organizationId, actorId: user.id, action: 'marketplace.attribute_renamed', entityType: 'AttributeSetting', entityId: id, detail: { ...detail, from: m.displayName, to: data.displayName } });
+    }
+    return updated;
+  }
+}

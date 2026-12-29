@@ -292,6 +292,7 @@ export const HELP: Record<string, HelpEntry> = {
     how: 'Paste the connection code from SampConnect Console → Connected apps → SampTrek → Connect, and press Connect. Here, take SampConnect away from an organisation or give it back, press Retry after a failure, or Chat to talk to its admins as a guest.',
     where: 'The whole server. SampTrek makes organisations and accounts by itself every minute. Super Admin only.',
   },
+  'page:/super-admin/marketplace': { title: 'Marketplace', what: 'The attributes and segments of each panel (Turn2Opinion, MyFrequentRewards, MyHealthOpinions), imported from the panel workbook with its original keys.', how: 'Upload a panel workbook to add or update its catalogue, then switch off any attribute you do not want the Marketplace to offer.', where: 'Super Admin only. Personal data and free-text answers are never offered; sensitive answers are restricted.' },
   'page:/super-admin/backups': {
     title: 'Backups',
     what: 'Full copies of the SampTrek database, made with the MongoDB tool mongodump: one click, a daily or weekly schedule, and a guarded restore.',
