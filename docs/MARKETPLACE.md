@@ -108,6 +108,8 @@ Also for Supply360: `GET /public/projects/:ref?vendor=<code>` adds `entryLink` (
 links only, never to other vendors' links, and not when the link needs a signature or unique links.
 `GET /public/projects/:ref/quotas` adds the exact quotas of the open launch as cells (`mk-…` ids, one per answer,
 conditions `{ source: 'marketplace', panel, key, values }`, targets split from the market's completes).
+A country put on hold, paused, closed or live again (by a person, the API or auto-pause) fires the
+`country.status_changed` webhook, so Supply360 stops or resumes sending in that country at once.
 
 The payload uses the vendor title of the project, never its internal name. Supply360 matches the attributes to MADP
 and sends the invitations; completes arrive in the project as usual.

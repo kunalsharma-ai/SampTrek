@@ -90,6 +90,7 @@ gets a signing secret (`whsec_...`, shown once). Up to 10 endpoints per organiza
 |---|---|---|
 | `session.completed` | A live respondent completes, after quota checks (overquota completes do not fire) | `session`, `project`, `market`, `vendor` |
 | `project.status_changed` | A project's status changes, in the app or through the API | `project`, `from`, `to`, `changedBy` |
+| `country.status_changed` | A market (country) of a project goes LIVE, HOLD, CLOSED and so on, in the app, through the API or by the auto-pause checkpoint | `project`, `country` (id, countryCode, targetGroup), `from`, `to`, `changedBy` |
 | `alert.opened` | The fieldwork monitor opens a new alert | `alert` (rule, severity, title, detail, autopilot action, project) |
 | `invoice.status_changed` | A client invoice is sent, paid or voided | `invoice`, `from`, `to` |
 | `bill.status_changed` | A vendor bill is approved, paid or voided | `bill`, `from`, `to` |

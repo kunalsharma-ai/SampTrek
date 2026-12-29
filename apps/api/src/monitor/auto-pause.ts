@@ -16,11 +16,18 @@ export interface AutoPauseResult {
   switchedOff: boolean;
 }
 
-export async function runAutoPause(prisma: Db, projectId: string, now = new Date()): Promise<AutoPauseResult> {
+/** A market the checkpoint put on hold, for the `country.status_changed` webhook. */
+export interface PausedMarket {
+  organizationId: string;
+  project: { id: string; projectCode: string; name: string };
+  country: { id: string; countryCode: string; targetGroup: string | null };
+}
+
+export async function runAutoPause(prisma: Db, projectId: string, now = new Date(), onMarketPaused?: (m: PausedMarket) => Promise<unknown>): Promise<AutoPauseResult> {
   const p = await prisma.project.findUnique({
     where: { id: projectId },
     select: {
-      id: true, organizationId: true, status: true, autopilot: true, autopilotState: true,
+      id: true, organizationId: true, projectCode: true, name: true, status: true, autopilot: true, autopilotState: true,
       countries: {
         select: {
           id: true, countryCode: true, targetGroup: true, status: true, targetCompletes: true, completes: true,
@@ -45,7 +52,12 @@ export async function runAutoPause(prisma: Db, projectId: string, now = new Date
     if (a.scope === 'market') {
       items.push({
         key: `m:${c.id}`, name: label(c), completes: c.completes, target: c.targetCompletes, open: c.status === 'LIVE',
-        pause: async () => (await prisma.projectCountry.updateMany({ where: { id: c.id, status: 'LIVE' }, data: { status: 'HOLD' } })).count > 0,
+        pause: async () => {
+          const done = (await prisma.projectCountry.updateMany({ where: { id: c.id, status: 'LIVE' }, data: { status: 'HOLD' } })).count > 0;
+          if (done && onMarketPaused)
+            await onMarketPaused({ organizationId: p.organizationId, project: { id: p.id, projectCode: p.projectCode, name: p.name }, country: { id: c.id, countryCode: c.countryCode, targetGroup: c.targetGroup } }).catch(() => undefined);
+          return done;
+        },
       });
     } else {
       for (const al of c.allocations) {

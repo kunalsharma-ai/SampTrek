@@ -603,7 +603,7 @@ export class SurveyService {
         vendor: { code: session.vendorAllocation.vendor.code, name: session.vendorAllocation.vendor.name },
       });
       // Auto-pause checkpoint: act on the complete that reaches it, not minutes later.
-      await runAutoPause(this.prisma, session.projectId).catch((e) => this.log.warn(`Auto-pause check failed: ${(e as Error).message}`));
+      await runAutoPause(this.prisma, session.projectId, undefined, (m) => this.webhooks.emit(m.organizationId, 'country.status_changed', { project: m.project, country: m.country, from: 'LIVE', to: 'HOLD', changedBy: { name: 'Auto-pause', email: null } })).catch((e) => this.log.warn(`Auto-pause check failed: ${(e as Error).message}`));
     }
     return { effectiveStatus: status as OutcomeStatus, conflict: false, changed: true };
   }

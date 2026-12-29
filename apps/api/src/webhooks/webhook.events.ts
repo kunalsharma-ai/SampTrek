@@ -2,6 +2,7 @@
 export const WEBHOOK_EVENTS = {
   'session.completed': 'A respondent completed a survey (live traffic only, after quota checks).',
   'project.status_changed': 'A project moved to another status, for example LIVE or CLOSED.',
+  'country.status_changed': 'A market (country) of a project moved to another status, for example HOLD or LIVE.',
   'alert.opened': 'The fieldwork monitor opened a new alert.',
   'invoice.status_changed': 'A client invoice was sent, paid or voided.',
   'bill.status_changed': 'A vendor bill was approved, paid or voided.',

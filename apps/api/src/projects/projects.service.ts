@@ -700,6 +700,15 @@ export class ProjectsService {
     await this.audit.record({ organizationId: u.organizationId, actorId: u.id, action: 'country.update', entityType: 'ProjectCountry', entityId: countryId, detail: body });
     await this.history.record(u, projectId, before);
     if (body.status !== undefined || body.targetCompletes !== undefined) await this.touchSync(projectId);
+    // Supply360 and other listeners hold, pause or reopen sending in this country at once.
+    if (body.status !== undefined && body.status !== current.status) {
+      const p = await this.prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { projectCode: true, name: true } });
+      await this.webhooks.emit(u.organizationId, 'country.status_changed', {
+        project: { id: projectId, projectCode: p.projectCode, name: p.name },
+        country: { id: countryId, countryCode: current.countryCode, targetGroup: current.targetGroup },
+        from: current.status, to: body.status, changedBy: { name: u.name, email: u.email },
+      });
+    }
     // Vendors see the new market quota in their portal, with the time (feedback 2026-11-23).
     if (body.targetCompletes !== undefined && body.targetCompletes !== current.targetCompletes) {
       await notifyVendors(this.prisma, {
