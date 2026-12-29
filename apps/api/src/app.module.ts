@@ -52,6 +52,7 @@ import { UniqueLinksModule } from './unique-links/unique-links';
 import { UsersModule } from './users/users.controller';
 import { FeatureAccessModule } from './feature-access/feature-access';
 import { VendorsModule } from './vendors/vendors.controller';
+import { MarketplaceModule } from './marketplace/catalogue.controller';
 
 @Module({
   imports: [
@@ -68,6 +69,7 @@ import { VendorsModule } from './vendors/vendors.controller';
     FeatureAccessModule,
     ClientsModule,
     VendorsModule,
+    MarketplaceModule,
     ProjectsModule,
     RecycleBinModule,
     CustomOptionsModule,

@@ -55,8 +55,9 @@ export function indexesFromSchema(schema: string): IndexSpec[] {
       if (!f) continue;
       const [, name, type, list, opt, attrs] = f;
       if (!SCALARS.has(type!) && !enums.has(type!)) continue; // a relation field
+      // A list of scalars (String[]) can be indexed too (a multikey index, e.g. CatalogueOption.words).
+      fields.set(name!, { name: name!, type: enums.has(type!) ? 'String' : type!, optional: !!opt && !list });
       if (list) continue;
-      fields.set(name!, { name: name!, type: enums.has(type!) ? 'String' : type!, optional: !!opt });
       if (/@unique\b/.test(attrs!) && !/@id\b/.test(attrs!)) out.push(spec(collection, [name!], true, fields));
     }
     for (const line of body) {

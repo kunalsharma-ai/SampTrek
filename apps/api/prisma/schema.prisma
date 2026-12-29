@@ -2789,3 +2789,126 @@ model SampbidxLog {
 
   @@index([organizationId, createdAt])
 }
+
+// ───────────────────────────── Marketplace: panel attribute catalogue ─────────────────────────────
+// docs/MARKETPLACE_CATALOGUE.md. Server-wide (Console Admin = Super Admin), not per organisation: every
+// organisation targets the same panels. Original panel keys, labels and saved values are kept exactly as
+// the panel's export has them; SampTrek only adds its own presentation category and sensitivity flag.
+
+/// One uploaded panel workbook ("<Panel>: attributes and options"). The newest ACTIVE import of a panel
+/// is the catalogue; older ones are RETIRED but kept, so a snapshot can still be explained later.
+model CatalogueImport {
+  id           String   @id @default(cuid()) @map("_id")
+  /// t2o | mfr | mho (MADP's panel codes).
+  panel        String
+  /// The workbook's title and source line from its "Read me" sheet.
+  title        String
+  sourceNote   String?
+  fileName     String
+  /// SHA-256 of the file: the same file again is not imported twice.
+  fileHash     String   @unique
+  /// 1, 2, 3 … per panel.
+  version      Int
+  /// ACTIVE | RETIRED
+  status       String   @default("ACTIVE")
+  /// { attributes, options, lists: { <name>: rows }, audiences: { <audience>: n }, partialAudiences: [] }
+  counts       Json
+  /// Against the previous ACTIVE version: { added: [], removed: [], changed: [] } (attribute keys per audience).
+  diff         Json?
+  /// Notes from the Read me sheet, e.g. "Adults are incomplete".
+  warnings     String[] @default([])
+  importedById String?
+  createdAt    DateTime @default(now())
+
+  @@unique([panel, version])
+  @@index([panel, status])
+}
+
+/// One profile question of a panel for one audience, as the panel's export lists it.
+model CatalogueAttribute {
+  id                   String  @id @default(cuid()) @map("_id")
+  importId             String
+  panel                String
+  /// adult | teen | hcp | patient | caregiver | teen_patient (the workbook sheet it came from).
+  audience             String
+  /// The panel's own key (e.g. T2O `gender`, MFR `d06`). Never renamed.
+  sourceKey            String
+  label                String
+  profileSection       String
+  /// As exported: Single choice, Multiple choice, Typed text, Number, Date, E-mail, Phone number, File upload.
+  answerType           String
+  optionCount          Int     @default(0)
+  /// Name of the long list sheet the options live on ("City list"), when they are not on the Options sheet.
+  listName             String?
+  /// "Shown only after": the earlier question's label, and its key when it could be found.
+  shownOnlyAfter       String?
+  parentKey            String?
+  /// The workbook's "Closest MADP attribute" column, kept as file data and passed on to Supply360. SampTrek does not use it.
+  suggestedMadp        String?
+  /// standard | special_category (health, ethnicity, religion; src/marketplace/catalogue-rules.ts). Special-category
+  /// attributes stay usable but restricted: only people allowed to target sensitive data see them.
+  sensitivity          String  @default("standard")
+  /// Names, e-mail, phone, date of birth, zip code, file uploads: imported for completeness, never a filter.
+  directIdentifier     Boolean @default(false)
+  /// SampTrek's presentation group (Demographics, Geography, …); does not change the source structure.
+  presentationCategory String
+  /// The workbook marks this audience as incomplete (MFR adults).
+  partial              Boolean @default(false)
+  /// Order in the workbook, to list questions the way the panel asks them.
+  rowOrder             Int
+
+  @@unique([importId, audience, sourceKey, profileSection])
+  @@index([panel, audience, presentationCategory])
+  @@index([importId, sourceKey])
+}
+
+/// One answer option: of an attribute (sourceKey) or of a long list sheet (listName).
+model CatalogueOption {
+  id          String  @id @default(cuid()) @map("_id")
+  importId    String
+  panel       String
+  /// The attribute key (Options sheet rows); null for list sheet rows.
+  sourceKey   String?
+  /// The list sheet (City list, State list, …); null for Options sheet rows.
+  listName    String?
+  label       String
+  /// Saved value as the panel stores it.
+  savedValue  String
+  /// "Shown only when the previous answer is": a country code, state code or department, as written.
+  parentValue String?
+  /// The same, split into its answers ("a, b" lists several), for exact matching on an index.
+  parentValues String[] @default([])
+  /// Options sheet "Asked of" (Adults, Teens, …).
+  askedOf     String?
+  /// Lower-case words of the label: a search matches the start of any word ("mumb" finds "Navi Mumbai")
+  /// on an index, so a 130,000-row city list is never scanned.
+  words       String[] @default([])
+  rowOrder    Int
+
+  @@index([importId, sourceKey, rowOrder])
+  @@index([importId, listName, rowOrder])
+  @@index([importId, listName, parentValues])
+  @@index([importId, listName, words])
+}
+
+/// Whether SampTrek's own Marketplace offers a panel attribute for targeting, and to whom. SampTrek does not talk
+/// to MADP: Supply360 matches the launched attributes to MADP itself (docs/MARKETPLACE_CATALOGUE.md).
+model AttributeSetting {
+  id                 String   @id @default(cuid()) @map("_id")
+  panel              String
+  sourceKey          String
+  /// Problems that stop the Marketplace from offering the attribute at all: DIRECT_IDENTIFIER, FREE_TEXT.
+  validationErrors   String[] @default([])
+  /// Sensitive (special-category) answers, e.g. health conditions: offered only to people allowed to target them.
+  restricted         Boolean  @default(false)
+  /// The Console Admin's switch. On by default for an attribute without validation errors; kept across versions.
+  marketplaceEnabled Boolean  @default(true)
+  /// Set once the Console Admin has switched it by hand, so a new workbook version does not undo the choice.
+  manuallySet        Boolean  @default(false)
+  updatedById        String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@unique([panel, sourceKey])
+  @@index([panel, marketplaceEnabled])
+}
