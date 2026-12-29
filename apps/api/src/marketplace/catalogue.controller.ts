@@ -21,7 +21,8 @@ const settingsQuery = z.object({
   panel: z.enum(PANELS).optional(), state: z.enum(['on', 'off', 'restricted', 'blocked']).optional(),
   q: z.string().trim().max(100).optional(), ...page,
 });
-const enable = z.object({ marketplaceEnabled: z.boolean() }).strict();
+const settingPatch = z.object({ marketplaceEnabled: z.boolean().optional(), displayName: z.string().trim().max(80).nullable().optional() }).strict()
+  .refine((b) => b.marketplaceEnabled !== undefined || b.displayName !== undefined, 'Nothing to change.');
 
 /**
  * Console Admin → Marketplace → Attribute catalogue, and Targeting availability (docs/MARKETPLACE_CATALOGUE.md).
@@ -44,8 +45,8 @@ export class CatalogueController {
   @Get('catalogue/options') options(@Query(new ZodPipe(optionsQuery)) q: z.infer<typeof optionsQuery>) { return this.svc.options(q); }
 
   @Get('attributes') settings(@Query(new ZodPipe(settingsQuery)) q: z.infer<typeof settingsQuery>) { return this.svc.settings(q); }
-  @Put('attributes/:id') setEnabled(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body(new ZodPipe(enable)) b: z.infer<typeof enable>) {
-    return this.svc.setEnabled(u, id, b.marketplaceEnabled);
+  @Put('attributes/:id') setEnabled(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body(new ZodPipe(settingPatch)) b: z.infer<typeof settingPatch>) {
+    return this.svc.updateSetting(u, id, b);
   }
 }
 

@@ -63,7 +63,7 @@ export function isDirectIdentifier(key: string, label: string, answerType: strin
 /** MyHealthOpinions keys that are not health data. */
 const MHO_STANDARD = new Set(['fullname', 'mail', 'gender', 'dob', 'country', 'state', 'city', 'zipcode', 'website', 'education', 'education-diploma', 'education-associate-degree', 'education-ug', 'education-pg', 'education-doctorate']);
 
-const MHO_DEMOGRAPHIC = /^(age|gender|country|state|city|zipcode|education.*|marital.*|income.*|household-income|.*-emp-status|employment.*|occupation)$/;
+const MHO_DEMOGRAPHIC = /^(age|gender|country|state|city|zipcode|rural|children.*|relationship.*|education.*|marital.*|.*income|.*-emp-status|employment.*|occupation)$/;
 const MHO_DEMOGRAPHIC_LABEL = /^(age|gender|country|state|city|(current |your )?(employment|work) status|(highest )?(level of )?education|marital status|(annual |household |personal )?income)\b/i;
 
 /**
@@ -113,4 +113,79 @@ export function presentationCategory(a: { key: string; label: string; section: s
   if (/lifestyle|food|drink|shopping|travel|sport|fitness|entertainment|media|music|movie|auto|car|vehicle|fashion|beauty|leisure|hobb|alcohol|tobacco|smok|financ|bank/.test(text)) return 'Lifestyle';
   if (/basic|about you|the basics|personal/.test(a.section.toLowerCase())) return 'Basic Profile';
   return 'Other';
+}
+
+// ───────────── Short names (Kunal 2026-12-29: filters show short words, not whole questions) ─────────────
+
+/** A short, filter-friendly name for a panel question ("What is your household income?" → "Household income"). */
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const tidy = (s: string) => s.replace(/\s+/g, ' ').replace(/\s+([,.;:?)])/g, '$1').replace(/^[\s,:;-]+|[\s,:;.?-]+$/g, '').trim();
+
+export function shortLabel(label: string, key = ''): string {
+  let t = ` ${label} `;
+  // Instructions and asides.
+  t = t.replace(/\((?:[^)]*(?:select|check|tick|choose|optional|if any|if known|e\.g\.|i\.e\.|apply|all that)[^)]*)\)/gi, ' ');
+  t = t.replace(/\b(please )?(select|check|tick|choose) (all|any|up to|maximum|max)[^.?]*[.?]?/gi, ' ');
+  t = t.replace(/\bmaximum select any \d+\.?/gi, ' ').replace(/\bselect all that\b.*/i, ' ');
+  t = t.replace(/\bin the (past|last) (\d+|twelve|six|three) (months?|years?|weeks?|days?),?/gi, ' ');
+  t = t.replace(/^\s*(on average|approximately|approximate|approx\.?|roughly|overall|in general|generally|including yourself|in total|altogether),?\s*/i, ' ');
+  t = t.replace(/\s*\((before|after|excluding|including|in|per|gross|net)\b[^)]*\)/gi, ' ');
+  t = t.replace(/\byou[’']ve\b/gi, 'you have').replace(/\byou[’']re\b/gi, 'you are').replace(/\byou[’']d\b/gi, 'you would');
+  t = tidy(t);
+  const words = t.split(' ');
+  if (words.length <= 5 && !/^(what|which|how|do|does|did|are|is|have|has|were|was|would|will|can|could|who|where|when|why|if|please|in which)\b/i.test(t)) return cap(tidy(t));
+  const lc = t.replace(/\?/g, '').trim();
+  const rules: [RegExp, (m: RegExpMatchArray) => string][] = [
+    [/^if (yes|so),?\s*(.*)$/i, (m) => shortLabel(m[2]!, key)],
+    [/^would (you|your \w+) be (willing|open|interested) to (participate in|take part in) (an? |the )?(.+?)( at home| for .*| about .*| using .*| lasting .*| where .*| and .*)?$/i, (m) => `Willing to join ${m[5]}`],
+    [/^would (you|your \w+) be (willing|open|interested) to (.+?)( at home| as part of .*| for .*| about .*| using .*| and provide .*| with your .*| where .*)?$/i, (m) => `Willing to ${m[3]!.replace(/\b(an?|the)\b /gi, '')}`],
+    [/^would (you|your \w+) (like|want) to (.+)$/i, (m) => `Wants to ${m[3]}`],
+    [/^(which|what) (statement )?best describes? (you|your)\b ?(.*)$/i, (m) => m[4] || 'Description'],
+    [/^(which|what) of (the following|these)( \w+)? (best )?(describes?|applies?)( to)? (your|you)\b ?(.*)$/i, (m) => m[8] || 'Description'],
+    [/^how frequently (do|does|did) (you|your \w+) (.+)$/i, (m) => `How often: ${m[3]}`],
+    [/^how (large|big|old) is (your |the )?(.+)$/i, (m) => `${m[3]} size`],
+    [/^please (specify|indicate|enter|provide|tell us|mention|share|select|choose)\s+(your\s+)?(.*)$/i, (m) => m[3]!],
+    [/^how many (.+?)\s+(do|does|did|are|is|have|has|live|work|were|will|would|can)\b(.*)$/i, (m) => `Number of ${m[1]}${/\b(home|household)\b/i.test(m[3]!) ? ' in household' : ''}`],
+    [/^how many (.+)$/i, (m) => `Number of ${m[1]}`],
+    [/^how often (do|does|did|are|have) (you|your \w+) (.+)$/i, (m) => `How often: ${m[3]}`],
+    [/^how (long|many years) (have|has) (you|your \w+) (been )?(.+)$/i, (m) => `Time ${m[5]}`],
+    [/^how (long|many years) (ago )?(.+)$/i, (m) => `Duration: ${m[3]}`],
+    [/^(at )?what age (were|was|did) (you|they|he|she) (first )?(.+)$/i, (m) => `Age when ${m[5]}`],
+    [/^how (would you|do you) (describe|rate) (the |your )?(.+)$/i, (m) => cap(m[4]!)],
+    [/^how (satisfied|likely|interested|comfortable|involved|important|familiar|concerned|confident) (are|is|were) (you|your \w+) (with |in |about |answering |to |that )?(.+)$/i, (m) => `${cap(m[1]!)} ${m[4] ?? ''}${m[5]}`],
+    [/^how (do|does|did) (you|your \w+) (usually |typically |mostly )?(.+)$/i, (m) => `How: ${m[4]}`],
+    [/^(what|which) is (your|the) (current |usual |present )?(.+)$/i, (m) => m[4]!],
+    [/^(what|which) are (your|the) (current |usual |present )?(.+)$/i, (m) => m[4]!],
+    [/^(what|which) (type|types|kind|kinds|sort|form|forms|category|categories)(\(s\))? of (.+?)\s+(do|does|did|are|is|have|has|were|was|would|will|can)\s+(you|your)\b.*$/i, (m) => `${m[4]} type`],
+    [/^(what|which) (type|types|kind|kinds|sort)(\(s\))? of (.+)$/i, (m) => `${m[4]} type`],
+    [/^which of (the following|these) (.+?)\s+(do|does|did|are|is|have|has|were|would|will|can)\s+(you|your)\b(.*)$/i, (m) => m[2]!],
+    [/^which of (the following|these) (.+)$/i, (m) => m[2]!],
+    [/^(what|which) (.+?)\s+(do|does|did|are|is|have|has|were|was|would|will|can)\s+(you|your \w+)\s+(currently |usually |most often |mostly |typically )?(\w+)(.*)$/i, (m) => `${m[2]} ${m[5] ?? ''}${m[6]}${trimTail(m[7]!)}`],
+    [/^(who|where|when) (do|does|did|is|are) (you|your \w+) (usually |mostly |typically )?(.+)$/i, (m) => `${cap(m[1]!)}: ${m[5]}`],
+    [/^(do|does|did|are|is|have|has|were|was|would|will|can|could) (you|your \w+) (currently |ever |usually |still |also )?(.+)$/i, (m) => `${m[3] ?? ''}${m[4]}`],
+  ];
+  let out = lc;
+  for (const [re, f] of rules) { const m = lc.match(re); if (m) { out = f(m); break; } }
+  out = out.replace(/\b(you|your|yours|yourself)\b/gi, '').replace(/\b(currently|usually|typically)\s*$/i, '');
+  const parts = out.split(/[,;]| - | – | — /);
+  out = tidy(parts[0]!.trim().split(' ').length >= 3 ? parts[0]! : out.replace(/[,;]/g, ''));
+  const w = out.split(' ').filter(Boolean);
+  if (!w.length) return cap(tidy(label));
+  out = w.slice(0, 7).join(' ').replace(/\s+(do|does)\s+own$/i, '').replace(/(\s+(a|an|the|of|in|on|for|to|and|or|with|at|by|from|about|as|is|are|be|been|that|this|when|which|who|do|does|did|have|has))+$/i, '');
+  out = cap(tidy(out));
+  // One vague word left from a long question: the key usually says more ("cg-specialization" → "Cg specialization").
+  if (!/\s/.test(out) && words.length > 5 && /^[a-z][a-z0-9]{2,}([-_][a-z0-9]+)+$/i.test(key) && !/\d{2,}/.test(key)) return cap(key.replace(/[-_]+/g, ' '));
+  return out;
+}
+const trimTail = (s: string) => s.replace(/\b(the most|most often|most|regularly|currently|often)\b/gi, '').replace(/\s+/g, ' ').trimEnd().replace(/^(\S)/, ' $1');
+
+const GENERIC = /^(treatment type|treatment|severity|condition type|condition|condition been diagnosed with|type|category|status|time diagnosed with this condition|time had this condition|age when diagnosed|duration|triggers|symptoms|how often|description|disorder type|impairment type)$/i;
+/** Prefix a question that only makes sense with its topic ("Treatment type") with the topic from the key. */
+export function withTopic(short: string, key: string): string {
+  if (!GENERIC.test(short.replace(/[^\w ]/g, '').trim()) && !/\b(this |the |)condition(\(s\))?$|\bthis condition\b/i.test(short)) return short;
+  const m = key.toLowerCase().match(/^([a-z]+(?:[-_][a-z]+)*?)[-_](treatment|severity|age|category|type|diagnosis|status|triggers|symptoms|duration|condition)\b/);
+  const topic = m?.[1]?.replace(/[-_]+/g, ' ').replace(/\bcondition\b/, '').trim();
+  if (!topic || /^(patient|primary|current|cg|hcp|doc)$/.test(topic) || /^(types?|kinds?|what|which|how)\b/.test(topic)) return short;
+  if (short.toLowerCase().includes(topic)) return short;
+  return `${cap(topic)}: ${short.charAt(0).toLowerCase()}${short.slice(1)}`;
 }

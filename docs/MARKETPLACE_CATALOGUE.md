@@ -34,6 +34,12 @@ Super Admin console, tab **Marketplace** (`/super-admin/marketplace`). Two views
   attribute opens its options, searched and paged on the server and narrowed by the earlier answer
   (country → state → city). Long lists such as the 129,337-row city list are never sent whole.
 
+**Short names**
+- Users choose attributes by a short name ("Household income", "Number of children under 18 in household", "Blood: treatment type"), never by the panel's full question (Kunal, 29 Dec 2026).
+- The short name is made from the question at import (`shortLabel()` in `src/marketplace/catalogue-rules.ts`): question words, "you/your", instructions like "(Select all that apply)" and time frames are dropped; a question that only makes sense with its topic gets the topic from the key; two questions that would share a name get the section or key added.
+- The Console Admin can rename any attribute on the Targeting availability tab; the new name is kept across workbook versions. Clearing it goes back to the automatic name.
+- The original question is shown only in the Super Admin console, for reference. The Marketplace screens and any API for users return the short name only.
+
 **Targeting availability**
 - One row per panel key. Every attribute is offered by default.
 - Never offered (cannot be switched on): personal contact details and identifiers (names, e-mail, phone,
@@ -76,10 +82,10 @@ indexed too.
 | GET | `/api/v1/super-admin/marketplace/catalogue/attributes` | `panel`, `audience`, `category`, `q`, `filterable`, `page`, `pageSize` |
 | GET | `/api/v1/super-admin/marketplace/catalogue/options` | `panel`, `key` or `list`, `parent`, `q`, `page`, `pageSize` |
 | GET | `/api/v1/super-admin/marketplace/attributes` | Targeting availability: `panel`, `state` (on, off, restricted, blocked), `q` |
-| PUT | `/api/v1/super-admin/marketplace/attributes/:id` | `{ "marketplaceEnabled": true \| false }`; 409 `ATTRIBUTE_NOT_USABLE` for personal data or free text |
+| PUT | `/api/v1/super-admin/marketplace/attributes/:id` | `{ "marketplaceEnabled"?: true \| false, "displayName"?: "…" }`; 409 `ATTRIBUTE_NOT_USABLE` for personal data or free text |
 
 Imports and switches are written to the activity log (`marketplace.catalogue_imported`,
-`marketplace.attribute_enabled`, `marketplace.attribute_disabled`).
+`marketplace.attribute_enabled`, `marketplace.attribute_disabled`, `marketplace.attribute_renamed`).
 
 ## Measured with the real workbooks (local, MongoDB 8)
 

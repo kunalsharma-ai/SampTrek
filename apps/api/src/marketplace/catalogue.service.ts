@@ -171,7 +171,7 @@ export class CatalogueService {
       ...(q.audience ? { audience: q.audience } : {}),
       ...(q.category ? { presentationCategory: q.category } : {}),
       ...(q.filterable ? { directIdentifier: false } : {}),
-      ...(q.q ? { OR: [{ label: { contains: q.q, mode: 'insensitive' as const } }, { sourceKey: { contains: q.q, mode: 'insensitive' as const } }, { profileSection: { contains: q.q, mode: 'insensitive' as const } }] } : {}),
+      ...(q.q ? { OR: [{ shortLabel: { contains: q.q, mode: 'insensitive' as const } }, { label: { contains: q.q, mode: 'insensitive' as const } }, { sourceKey: { contains: q.q, mode: 'insensitive' as const } }, { profileSection: { contains: q.q, mode: 'insensitive' as const } }] } : {}),
     };
     const [items, total] = await Promise.all([
       this.prisma.catalogueAttribute.findMany({ where, orderBy: { rowOrder: 'asc' }, skip: (q.page - 1) * q.pageSize, take: q.pageSize }),
@@ -182,7 +182,7 @@ export class CatalogueService {
     return {
       items: items.map((a) => {
         const m = byKey.get(a.sourceKey);
-        return { ...a, setting: m ? { id: m.id, validationErrors: m.validationErrors, restricted: m.restricted, marketplaceEnabled: m.marketplaceEnabled } : null };
+        return { ...a, displayName: m?.displayName || a.shortLabel || a.label, setting: m ? { id: m.id, validationErrors: m.validationErrors, restricted: m.restricted, marketplaceEnabled: m.marketplaceEnabled, displayName: m.displayName } : null };
       }),
       total, page: q.page, pageSize: q.pageSize, importVersion: imp.version,
     };
@@ -225,7 +225,7 @@ export class CatalogueService {
     const where = {
       ...(q.panel ? { panel: q.panel } : {}),
       ...(q.state === 'on' ? { marketplaceEnabled: true } : q.state === 'off' ? { marketplaceEnabled: false, validationErrors: { isEmpty: true } } : q.state === 'restricted' ? { restricted: true } : q.state === 'blocked' ? { NOT: { validationErrors: { isEmpty: true } } } : {}),
-      ...(q.q ? { sourceKey: { contains: q.q, mode: 'insensitive' as const } } : {}),
+      ...(q.q ? { OR: [{ sourceKey: { contains: q.q, mode: 'insensitive' as const } }, { displayName: { contains: q.q, mode: 'insensitive' as const } }, { sourceKey: { in: await this.keysNamed(q.q, q.panel) } }] } : {}),
     };
     const [items, total] = await Promise.all([
       this.prisma.attributeSetting.findMany({ where, orderBy: [{ panel: 'asc' }, { sourceKey: 'asc' }], skip: (q.page - 1) * q.pageSize, take: q.pageSize }),
@@ -235,13 +235,13 @@ export class CatalogueService {
     const imports = await this.prisma.catalogueImport.findMany({ where: { status: 'ACTIVE' }, select: { id: true, panel: true } });
     const attrs = await this.prisma.catalogueAttribute.findMany({
       where: { importId: { in: imports.map((i) => i.id) }, sourceKey: { in: [...new Set(items.map((m) => m.sourceKey))] } },
-      select: { panel: true, sourceKey: true, label: true, answerType: true, audience: true, optionCount: true, presentationCategory: true },
+      select: { panel: true, sourceKey: true, label: true, shortLabel: true, answerType: true, audience: true, optionCount: true, presentationCategory: true },
     });
     return {
       items: items.map((m) => {
         const rows = attrs.filter((a) => a.panel === m.panel && a.sourceKey === m.sourceKey);
         return {
-          ...m, label: rows[0]?.label ?? null, answerType: rows[0]?.answerType ?? null, optionCount: rows[0]?.optionCount ?? 0,
+          ...m, label: rows[0]?.label ?? null, shortLabel: rows[0]?.shortLabel ?? null, name: m.displayName || rows[0]?.shortLabel || rows[0]?.label || m.sourceKey, answerType: rows[0]?.answerType ?? null, optionCount: rows[0]?.optionCount ?? 0,
           category: rows[0]?.presentationCategory ?? null, audiences: [...new Set(rows.map((r) => r.audience))], inCatalogue: rows.length > 0,
         };
       }),
@@ -249,15 +249,37 @@ export class CatalogueService {
     };
   }
 
-  /** The Console Admin's switch. Personal data and free-text answers can never be switched on. */
-  async setEnabled(user: AuthUser, id: string, on: boolean) {
+  /** Panel keys whose question or short name matches, in the catalogues in use. */
+  private async keysNamed(q: string, panel?: Panel) {
+    const imports = await this.prisma.catalogueImport.findMany({ where: { status: 'ACTIVE', ...(panel ? { panel } : {}) }, select: { id: true } });
+    const rows = await this.prisma.catalogueAttribute.findMany({
+      where: { importId: { in: imports.map((i) => i.id) }, OR: [{ shortLabel: { contains: q, mode: 'insensitive' } }, { label: { contains: q, mode: 'insensitive' } }] },
+      select: { sourceKey: true }, take: 500,
+    });
+    return [...new Set(rows.map((r) => r.sourceKey))];
+  }
+
+  /**
+   * The Console Admin's changes to one attribute: the switch (personal data and free-text answers can never be
+   * switched on) and the short name shown in filters (empty = back to the automatic one).
+   */
+  async updateSetting(user: AuthUser, id: string, b: { marketplaceEnabled?: boolean; displayName?: string | null }) {
     const m = await this.prisma.attributeSetting.findUnique({ where: { id } });
     if (!m) throw new NotFoundException('Attribute setting not found');
-    if (on && m.validationErrors.length) {
+    if (b.marketplaceEnabled === true && m.validationErrors.length) {
       throw new ConflictException({ statusCode: 409, code: 'ATTRIBUTE_NOT_USABLE', errors: m.validationErrors, message: `This attribute cannot be used for targeting: ${m.validationErrors.join(', ')}.` });
     }
-    const updated = await this.prisma.attributeSetting.update({ where: { id }, data: { marketplaceEnabled: on, manuallySet: true, updatedById: user.id } });
-    await this.audit.record({ organizationId: user.organizationId, actorId: user.id, action: on ? 'marketplace.attribute_enabled' : 'marketplace.attribute_disabled', entityType: 'AttributeSetting', entityId: id, detail: { panel: m.panel, sourceKey: m.sourceKey } });
+    const data: { marketplaceEnabled?: boolean; manuallySet?: boolean; displayName?: string | null; updatedById: string } = { updatedById: user.id };
+    if (b.marketplaceEnabled !== undefined) Object.assign(data, { marketplaceEnabled: b.marketplaceEnabled, manuallySet: true });
+    if (b.displayName !== undefined) data.displayName = b.displayName?.trim() || null;
+    const updated = await this.prisma.attributeSetting.update({ where: { id }, data });
+    const detail = { panel: m.panel, sourceKey: m.sourceKey };
+    if (b.marketplaceEnabled !== undefined && b.marketplaceEnabled !== m.marketplaceEnabled) {
+      await this.audit.record({ organizationId: user.organizationId, actorId: user.id, action: b.marketplaceEnabled ? 'marketplace.attribute_enabled' : 'marketplace.attribute_disabled', entityType: 'AttributeSetting', entityId: id, detail });
+    }
+    if (b.displayName !== undefined && (data.displayName ?? null) !== m.displayName) {
+      await this.audit.record({ organizationId: user.organizationId, actorId: user.id, action: 'marketplace.attribute_renamed', entityType: 'AttributeSetting', entityId: id, detail: { ...detail, from: m.displayName, to: data.displayName } });
+    }
     return updated;
   }
 }
