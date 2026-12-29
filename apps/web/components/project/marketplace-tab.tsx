@@ -537,7 +537,7 @@ interface QuoteRow {
   markets: { countryId: string; countryCode: string; completes: number; cpi: number; recommendedCpi: number; minimumCpi: number; belowMinimum: boolean }[];
   totals: { completes: number; total: number; averageCpi: number; approvalReasons?: string[] };
   requestedBy: string | null; decidedBy: string | null; requestNote: string | null; decisionNote: string | null; createdAt: string; decidedAt: string | null;
-  launches: { id: string; code: string; type: 'full' | 'soft' | 'batch'; softPct: number | null; batches: number | null; released: number; status: string; waves: { wave: number; completes: Record<string, number>; releasedAt: string }[]; plan: { completes: Record<string, number> }[] | null; createdBy: string | null; createdAt: string; completes: Record<string, number> }[];
+  launches: { id: string; code: string; type: 'full' | 'soft' | 'batch'; softPct: number | null; batches: number | null; released: number; status: string; waves: { wave: number; completes: Record<string, number>; releasedAt: string }[]; plan: { completes: Record<string, number> }[] | null; autoRelease: { mode: 'manual' | 'interval' | 'percent'; minutes?: number; pct?: number } | null; createdBy: string | null; createdAt: string; completes: Record<string, number> }[];
 }
 /** The default batch split, the same as SampTrek's API: equal parts (at least the rate card minimum), the rest last. */
 function splitBatches(markets: { countryId: string; completes: number }[], n: number, minBatch: number) {
@@ -596,6 +596,7 @@ function PriceStep({ quote, tab, excluded, price, setPrice, editable, flush }: {
   const [type, setType] = useState<'full' | 'soft' | 'batch'>('soft');
   const [softPct, setSoftPct] = useState(10);
   const [sizes, setSizes] = useState<Record<string, number>[]>([]);
+  const [auto, setAuto] = useState<{ mode: 'manual' | 'interval' | 'percent'; every: number; unit: 'minutes' | 'hours'; pct: number }>({ mode: 'manual', every: 2, unit: 'hours', pct: 50 });
   const [party, setParty] = useState(false);
   const load = useCallback(() => get<{ canApprove: boolean; quotes: QuoteRow[] }>(`/projects/${tab.project.id}/marketplace/quotes`).then(setRows).catch(setErr), [tab.project.id]);
   useEffect(() => { load(); }, [load]);
@@ -703,7 +704,7 @@ function PriceStep({ quote, tab, excluded, price, setPrice, editable, flush }: {
         l.waves.forEach((w) => Object.entries(w.completes).forEach(([k, v]) => { released[k] = (released[k] ?? 0) + v; }));
         return (
           <section key={l.id} className="mk-card mk-rise p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-lg font-bold">Live in field · {l.code}</h3><span className="text-xs text-muted">{l.type === 'full' ? 'Full launch' : l.type === 'soft' ? `Soft launch ${l.softPct}%` : `Batch launch, ${l.batches} batches`} · wave {l.released} of {last}</span></div>
+            <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-lg font-bold">Live in field · {l.code}</h3><span className="text-xs text-muted">{l.type === 'full' ? 'Full launch' : l.type === 'soft' ? `Soft launch ${l.softPct}%` : `Batch launch, ${l.batches} batches`} · wave {l.released} of {last}{l.autoRelease && l.autoRelease.mode !== 'manual' && l.released < last ? ` · next goes by itself ${l.autoRelease.mode === 'interval' ? `every ${(l.autoRelease.minutes ?? 0) % 60 === 0 ? `${(l.autoRelease.minutes ?? 0) / 60} h` : `${l.autoRelease.minutes} min`}` : `at ${l.autoRelease.pct}% of the last batch complete`}` : ''}</span></div>
             <ol className="mt-4 grid gap-2 sm:grid-cols-4">
               {[['Request saved', 'Audience, quotas and price saved with the project.'], ['Ready for Supply360', 'Supply360 picks it up over your API key.'], ['Matched in Supply360', 'Attributes matched to panel members.'], ['Completes arriving', 'Each complete lands in this project.']].map(([t, d], i) => (
                 <li key={t} className={clsx('rounded-2xl p-3', i < 2 ? 'bg-gradient-to-br from-blue-600 to-cyan-500 text-white' : 'bg-sunken')}><div className="text-[11px] font-bold opacity-80">STEP {i + 1}</div><div className="text-sm font-bold">{t}</div><div className="mt-0.5 text-[11px] opacity-85">{d}</div></li>
@@ -789,10 +790,28 @@ function PriceStep({ quote, tab, excluded, price, setPrice, editable, flush }: {
                 })}
               </div>
               {type === 'soft' && <label className="mt-3 flex items-center gap-2 text-xs text-muted">Soft launch size <input type="number" min={1} max={100} className="input w-20" value={softPct} onChange={(e) => setSoftPct(Number(e.target.value) || 10)} />% of completes</label>}
+              {type !== 'full' && (
+                <div className="mt-3 rounded-2xl border border-line p-4">
+                  <div className="text-sm font-semibold">When does the next {type === 'soft' ? 'part' : 'batch'} go?</div>
+                  {type === 'soft' && quote.launchSettings.softNeedsApproval ? (
+                    <p className="mt-1 text-xs text-muted">Your rate card asks an Admin to release the rest after a soft launch.</p>
+                  ) : (
+                    <div className="mt-2 grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Next batch">
+                      {([['manual', 'When I release it', 'A button in the tracker below.'], ['interval', 'After a set time', 'Every few minutes or hours.'], ['percent', 'When enough are complete', 'Once a share of the last batch is done.']] as const).map(([k, t, d]) => (
+                        <button key={k} type="button" role="radio" aria-checked={auto.mode === k} onClick={() => setAuto({ ...auto, mode: k })} className={clsx('rounded-xl border-2 p-3 text-left text-xs', auto.mode === k ? 'border-blue-600 bg-blue-50/60 dark:bg-blue-500/10' : 'border-line bg-panel')}>
+                          <div className="text-sm font-bold">{t}</div><div className="mt-0.5 text-muted">{d}</div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {auto.mode === 'interval' && <label className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted">Next batch every <input type="number" min={auto.unit === 'minutes' ? 5 : 1} className="input w-20" value={auto.every} onChange={(e) => setAuto({ ...auto, every: Math.max(1, Number(e.target.value) || 1) })} aria-label="Every" /><select className="input w-28" value={auto.unit} onChange={(e) => setAuto({ ...auto, unit: e.target.value as 'minutes' | 'hours' })} aria-label="Unit"><option value="minutes">minutes</option><option value="hours">hours</option></select>after the last one</label>}
+                  {auto.mode === 'percent' && <label className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted">Next batch when <input type="number" min={1} max={100} className="input w-20" value={auto.pct} onChange={(e) => setAuto({ ...auto, pct: Math.min(100, Math.max(1, Number(e.target.value) || 50)) })} aria-label="Percent" />% of the last batch is complete in every country</label>}
+                </div>
+              )}
               {type === 'batch' && <BatchPlan markets={latest.markets} sizes={sizes} setSizes={setSizes} min={2} max={quote.launchSettings.maxBatches} minBatch={quote.launchSettings.minBatch} />}
               {editable && (
                 <button className="mt-4 flex min-h-[48px] items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 px-6 text-base font-bold text-white shadow-lg shadow-blue-500/30 transition hover:-translate-y-0.5 disabled:opacity-60" disabled={!!busy || (type === 'batch' && latest.markets.some((m) => sizes.reduce((a, b) => a + (b[m.countryId] ?? 0), 0) !== m.completes))}
-                  onClick={() => act('launch', async () => { await api(`/projects/${tab.project.id}/marketplace/quotes/${latest.id}/launch`, { method: 'POST', json: { type, ...(type === 'soft' ? { softPct } : {}), ...(type === 'batch' ? { plan: sizes } : {}) } }); setParty(true); setTimeout(() => setParty(false), 6000); })}>
+                  onClick={() => act('launch', async () => { await api(`/projects/${tab.project.id}/marketplace/quotes/${latest.id}/launch`, { method: 'POST', json: { type, ...(type === 'soft' ? { softPct } : {}), ...(type === 'batch' ? { plan: sizes } : {}), ...(type !== 'full' && auto.mode !== 'manual' ? { autoRelease: auto.mode === 'interval' ? { mode: 'interval', minutes: Math.max(5, auto.unit === 'hours' ? auto.every * 60 : auto.every) } : { mode: 'percent', pct: auto.pct } } : {}) } }); setParty(true); setTimeout(() => setParty(false), 6000); })}>
                   {busy === 'launch' ? <Loader2 className="h-5 w-5 animate-spin" /> : <Sparkles className="h-5 w-5" />} Launch · {money(latest.totals.total, latest.currency)}
                 </button>
               )}

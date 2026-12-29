@@ -3072,6 +3072,9 @@ model MarketplaceLaunch {
   /// The whole plan, fixed at launch: [{ completes: { <countryId>: n } }] per wave (full 1, soft 2, batch n). A batch
   /// launch keeps the sizes the user set, so Supply360 shows exactly the same batches.
   plan           Json?
+  /// When the next wave goes by itself: { mode: manual | interval | percent, minutes?, pct? }. interval = that long
+  /// after the last release; percent = once that share of the last wave is complete in every market. Null = manual.
+  autoRelease    Json?
   createdById    String
   cancelledById  String?
   cancelledAt    DateTime?

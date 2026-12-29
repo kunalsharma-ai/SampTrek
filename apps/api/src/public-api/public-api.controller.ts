@@ -10,6 +10,9 @@ import { ProjectsService } from '../projects/projects.service';
 import { ApiKeyGuard, ApiRequest, Scope } from './api-key.guard';
 import { ApiKeysController, ApiKeysService } from './api-keys';
 import { openApiSpec } from './openapi';
+import { config } from '../common/config';
+import { entryQuery } from '../projects/markets';
+import { effectiveSecurity } from '../survey/vendor-security';
 import { MarketplaceModule } from '../marketplace/catalogue.controller';
 import { MarketplaceQuotesService } from '../marketplace/marketplace-quotes.service';
 
@@ -104,17 +107,18 @@ export class PublicApiController {
 
   @Get('projects/:ref')
   @Scope('projects:read')
-  async getProject(@Req() req: ApiRequest, @Param('ref') ref: string) {
+  async getProject(@Req() req: ApiRequest, @Param('ref') ref: string, @Query('vendor') vendorCode?: string) {
     const p = await this.find(req, ref);
     const full = await this.prisma.project.findUniqueOrThrow({
       where: { id: p.id },
       select: {
         ...PROJECT_SELECT,
+        security: true,
         countries: {
           orderBy: { countryCode: 'asc' },
           select: {
             id: true, countryCode: true, language: true, targetGroup: true, status: true, loiMinutes: true, irPercent: true, cpi: true, currency: true, targetCompletes: true, completes: true,
-            allocations: { orderBy: { createdAt: 'asc' }, select: { id: true, status: true, cpi: true, targetCompletes: true, completes: true, vendor: { select: { id: true, name: true, code: true } } } },
+            allocations: { orderBy: { createdAt: 'asc' }, select: { id: true, status: true, cpi: true, targetCompletes: true, completes: true, entryCode: true, uidParam: true, uniqueLinksOnly: true, securityOverrides: true, vendor: { select: { id: true, name: true, code: true, uidMacro: true, securityOverrides: true } } } },
           },
         },
       },
@@ -128,8 +132,18 @@ export class PublicApiController {
         cpi: num(c.cpi),
         allocations: undefined,
         sessions: Object.fromEntries(counts.filter((x) => x.projectCountryId === c.id).map((x) => [x.status, x._count._all])),
-        vendorLinks: c.allocations.map((a) => ({ ...a, cpi: num(a.cpi) })),
+        // The live entry link goes only to the vendor that asks for it by its own code (?vendor=), and never when the
+        // link needs a signature or unique links: then the vendor gets it from SampTrek as before.
+        vendorLinks: c.allocations.map(({ entryCode, uidParam, uniqueLinksOnly, securityOverrides, vendor, ...a }) => {
+          const own = !!vendorCode && vendor.code === vendorCode;
+          const signed = !!effectiveSecurity(full.security, vendor.securityOverrides, securityOverrides).urlProtection;
+          return {
+            ...a, cpi: num(a.cpi), vendor: { id: vendor.id, name: vendor.name, code: vendor.code },
+            ...(own ? { entryLink: uniqueLinksOnly || signed ? null : `${config.publicBaseUrl}/s/${entryCode}?${entryQuery(uidParam, vendor)}` } : {}),
+          };
+        }),
       })),
+      security: undefined,
     };
   }
 
@@ -193,11 +207,13 @@ export class PublicApiController {
       where: { projectId: p.id },
       orderBy: { countryCode: 'asc' },
       select: {
-        countryCode: true, targetCompletes: true, completes: true,
+        id: true, countryCode: true, targetCompletes: true, completes: true,
         quotas: { orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }], select: { id: true, group: true, name: true, conditions: true, target: true, completes: true, isOpen: true } },
       },
     });
-    return { projectCode: p.projectCode, markets: countries.map((c) => ({ countryCode: c.countryCode, targetCompletes: c.targetCompletes, completes: c.completes, cells: c.quotas })) };
+    // Exact quotas from an open Marketplace launch are cells too, so Supply360 targets each answer group on its own.
+    const mk = await this.marketplace.quotaCells(req.apiKey!.organizationId, p.id);
+    return { projectCode: p.projectCode, markets: countries.map((c) => ({ countryCode: c.countryCode, targetCompletes: c.targetCompletes, completes: c.completes, cells: [...c.quotas, ...(mk.get(c.id) ?? [])] })) };
   }
 
   @Get('invoices')
