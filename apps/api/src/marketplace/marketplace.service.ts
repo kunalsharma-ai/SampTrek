@@ -44,7 +44,7 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const round = (v: number) => Math.round(v * 100) / 100;
 const MAX_TIPS = 3;
 
-interface Offered { panel: Panel; importId: string; keys: Map<string, { name: string; category: string; answerType: string; optionCount: number; restricted: boolean; rowOrder: number }> }
+export interface Offered { panel: Panel; importId: string; keys: Map<string, { name: string; category: string; answerType: string; optionCount: number; restricted: boolean; rowOrder: number }> }
 
 @Injectable()
 export class MarketplaceService {
@@ -75,7 +75,7 @@ export class MarketplaceService {
   }
 
   /** Every attribute this person may target for an audience, by key, with its short name. */
-  private async offered(u: AuthUser, audience: MarketplaceAudience, sensitive?: boolean): Promise<Offered | null> {
+  async offered(u: AuthUser, audience: MarketplaceAudience, sensitive?: boolean): Promise<Offered | null> {
     const src = await this.panelFor(audience);
     if (!src) return null;
     const allowSensitive = sensitive ?? (await this.sensitiveAllowed(u));
@@ -200,6 +200,7 @@ export class MarketplaceService {
         excludedCountryIds: d?.excludedCountryIds ?? [],
         price: (d?.price as unknown as DraftPrice | null) ?? { mode: 'auto', cpi: {} },
         updatedAt: d?.updatedAt ?? null,
+        template: d?.templateId ? { id: d.templateId, name: d.templateName ?? '', edited: !!d.templateEdited } : null,
       },
     };
   }
@@ -224,6 +225,13 @@ export class MarketplaceService {
     await this.check(u, p, b);
     const data = { audience: b.audience, selections: b.selections.map(cleanSelection) as unknown as Prisma.InputJsonValue, excludedCountryIds: b.excludedCountryIds, price: (b.price ?? { mode: 'auto', cpi: {} }) as unknown as Prisma.InputJsonValue, updatedById: u.id };
     const first = !p.marketplaceDraft;
+    // From a ready-made audience: note whether the copy still matches it ("From: X" or "From: X (edited)").
+    const tplId = p.marketplaceDraft?.templateId;
+    if (tplId) {
+      const t = await this.prisma.marketplaceTemplate.findUnique({ where: { id: tplId }, select: { audience: true, selections: true } });
+      const same = (x: DraftSelection[]) => JSON.stringify(x.map(cleanSelection).map((y) => ({ ...y, chosen: [...y.chosen].sort() })).sort((a, b) => a.key.localeCompare(b.key)));
+      Object.assign(data, { templateEdited: !t || t.audience !== b.audience || same(t.selections as unknown as DraftSelection[]) !== same(b.selections) });
+    }
     await this.prisma.marketplaceDraft.upsert({ where: { projectId }, create: { organizationId: u.organizationId, projectId, ...data }, update: data });
     if (first || p.marketplaceDraft!.audience !== b.audience) {
       await this.audit.record({ organizationId: u.organizationId, actorId: u.id, action: 'marketplace.draft_saved', entityType: 'Project', entityId: projectId, detail: { audience: b.audience, attributes: b.selections.length } });

@@ -6,6 +6,7 @@ import { ErrorBox, Loading, PageHeader, Section, Toggle } from '@/components/ui'
 import { api, get } from '@/lib/api';
 import { ModelTab } from './model';
 import { RateCardTab, SimulatorTab } from './rate-card';
+import { TemplatesTab } from './templates';
 
 type Panel = 't2o' | 'mfr' | 'mho';
 type State = '' | 'on' | 'off' | 'restricted' | 'blocked';
@@ -66,7 +67,7 @@ function useDebounced<T>(v: T, ms = 300) {
  * has no MADP connection: Supply360 matches the launched attributes to MADP itself.
  */
 export default function MarketplaceAdminPage() {
-  const [tab, setTab] = useState<'catalogue' | 'targeting' | 'rate-card' | 'model' | 'simulator'>('catalogue');
+  const [tab, setTab] = useState<'catalogue' | 'targeting' | 'rate-card' | 'model' | 'simulator' | 'templates'>('catalogue');
   const [summary, setSummary] = useState<Summary | null>(null);
   const [error, setError] = useState<unknown>(null);
   const load = useCallback(() => get<Summary>('/super-admin/marketplace/catalogue').then(setSummary).catch(setError), []);
@@ -75,13 +76,13 @@ export default function MarketplaceAdminPage() {
   return (
     <>
       <PageHeader title="Marketplace" subtitle="The attributes and segments of Turn2Opinion, MyFrequentRewards and MyHealthOpinions, which of them the Marketplace offers for targeting, and the rate card that prices them." />
-      <div className="mb-5 flex gap-1 rounded-lg bg-slate-100 p-1 text-sm sm:w-max">
-        {([['catalogue', 'Attribute catalogue'], ['targeting', 'Targeting availability'], ['rate-card', 'Rate card'], ['model', 'CPI & feasibility model'], ['simulator', 'Simulator']] as const).map(([k, l]) => (
+      <div className="mb-5 flex flex-wrap gap-1 rounded-lg bg-slate-100 p-1 text-sm sm:w-max">
+        {([['catalogue', 'Attribute catalogue'], ['targeting', 'Targeting availability'], ['rate-card', 'Rate card'], ['model', 'CPI & feasibility model'], ['simulator', 'Simulator'], ['templates', 'Ready-made audiences']] as const).map(([k, l]) => (
           <button key={k} onClick={() => setTab(k)} className={clsx('rounded-md px-4 py-1.5', tab === k ? 'bg-white font-medium text-ink shadow-sm' : 'text-muted hover:text-ink')}>{l}</button>
         ))}
       </div>
       <ErrorBox error={error} />
-      {tab === 'catalogue' ? <Catalogue summary={summary} reload={load} /> : tab === 'targeting' ? <Targeting summary={summary} reload={load} /> : tab === 'rate-card' ? <RateCardTab /> : tab === 'model' ? <ModelTab /> : <SimulatorTab />}
+      {tab === 'catalogue' ? <Catalogue summary={summary} reload={load} /> : tab === 'targeting' ? <Targeting summary={summary} reload={load} /> : tab === 'rate-card' ? <RateCardTab /> : tab === 'model' ? <ModelTab /> : tab === 'templates' ? <TemplatesTab /> : <SimulatorTab />}
     </>
   );
 }
