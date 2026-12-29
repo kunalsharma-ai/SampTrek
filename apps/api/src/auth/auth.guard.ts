@@ -95,7 +95,10 @@ export class AuthGuard implements CanActivate {
       const g = userGrants(user.organization, user);
       // Paying for the plan (billing/) keeps working after the subscription ended, so it can be renewed.
       const billing = feature === 'billing';
-      if (g.block && !minimal && !(billing && g.block === 'SUBSCRIPTION_INACTIVE')) throw new ForbiddenException({ statusCode: 403, code: g.block, message: BLOCK_MESSAGE[g.block] });
+      // SampConnect chat stays open too (Kunal, 2026-12-29): a locked client can read old chats and talk to the
+      // SampTrek Console in support chats. SampConnect itself applies the plan lock from the dates SampTrek sends.
+      const sampconnectChat = /\/sampconnect\/chat\//.test(routePath);
+      if (g.block && !minimal && !((billing || sampconnectChat) && g.block === 'SUBSCRIPTION_INACTIVE')) throw new ForbiddenException({ statusCode: 403, code: g.block, message: BLOCK_MESSAGE[g.block] });
       const mobile = String(req.headers['x-client'] ?? '').toLowerCase() === 'mobile';
       if (mobile && !g.mobileEnabled && !minimal && !billing) throw new ForbiddenException({ statusCode: 403, code: 'MOBILE_DISABLED', message: 'The mobile app is not part of your access. Use SampTrek in a web browser, or ask your admin.' });
       if (feature && !billing && !(mobile ? g.mobile : g.web).has(feature)) {

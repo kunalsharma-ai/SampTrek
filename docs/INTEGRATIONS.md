@@ -11,7 +11,6 @@ Every integration is set up by an admin in the app at **Settings → Integration
 | Xero, QuickBooks Online | Admins of the organisation that runs the server (the app); each organisation then presses Connect on the Accounting page for its own company | Asks Xero/Intuit whether they accept the client ID and secret |
 | Tally Prime | Admins of the organisation that runs the server only | Lists the companies open in Tally |
 | SampBidx link | Each organisation's admin | – |
-| SampConnect (chat and calls, [SAMPCONNECT.md](SAMPCONNECT.md)) | Admins of the organisation that runs the server only | SampConnect accepts the key and lists this SampTrek address |
 | Push notifications (phone app, Expo) | Admins of the organisation that runs the server | Sends a test push to your own phones that are signed in to the app |
 | Backup storage (server folder, Cloudflare R2, Backblaze B2, any S3 bucket) | Admins of the organisation that runs the server only | Writes, reads and deletes a test file, and checks `mongodump` (docs/BACKUPS.md) |
 | IP and proxy reputation (fraud checks) | Each organisation's admin | Says which free IP lists are loaded, and asks proxycheck.io whether it accepts the free key. See [FRAUD_CHECKS.md](FRAUD_CHECKS.md) |

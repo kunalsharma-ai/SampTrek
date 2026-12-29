@@ -7,7 +7,6 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { CopilotChat } from '@/components/copilot/chat';
 import { ChatProvider, clearChatCache, useChat } from '@/components/chat/chat-provider';
-import { ConnectDock } from '@/components/sampconnect/connect-dock';
 import { canEdit, MeContext } from '@/components/me';
 import { CommandPalette } from '@/components/shell/command-palette';
 import { InsightsPanel, type Insights } from '@/components/shell/insights-panel';
@@ -25,6 +24,7 @@ import { PlanBlocked, FeatureOff } from '@/components/super-admin/plan-gate';
 import { applyDocumentBrand, orgTheme } from '@/lib/branding';
 import { hasFeature, isPortalRole, portalHome, type Features, type Me } from '@/lib/types';
 import { NAV, isActive } from '@/components/shell/nav';
+import { SampConnectProvider, useLauncherPadding } from '@/components/sampconnect/sampconnect';
 
 const initialsOf = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('') || '?';
 
@@ -125,12 +125,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   const toggleInsights = useCallback(() => update({ insightsOpen: !prefs.insightsOpen }), [update, prefs.insightsOpen]);
 
-  // SampConnect opens where the copilot and, on smaller screens, the insights panel are.
-  const onConnect = useCallback(() => {
-    setCopilot(false);
-    if (prefs.insightsOpen && !window.matchMedia('(min-width: 1536px)').matches) update({ insightsOpen: false });
-  }, [update, prefs.insightsOpen]);
-
   // Keyboard: Ctrl/Cmd+K search, [ sidebar, ] insights (not while typing).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -164,6 +158,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     <MeContext.Provider value={me}>
       {/* Team chat (docs/TEAM_CHAT.md): one live connection for the whole app, so messages queued offline are sent from any page. */}
       <ChatProvider userId={me.user.id} enabled={me.features?.web.chat !== false}>
+      {/* SampConnect chat (docs/SAMPCONNECT_CHAT.md): launcher on every page, one frame per visit. Not tied to plan features. */}
+      <SampConnectProvider enabled={!me.loginAs && !me.observing} covered={copilot && pathname !== '/copilot'}>
       <a href="#main" className="sr-only z-50 rounded bg-panel px-3 py-2 focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Skip to content</a>
       <div className="flex min-h-screen">
         <ChatSidebar mobileOpen={mobileNav} onClose={() => setMobileNav(false)} wonBidsNew={insights?.wonBidsNew ?? 0} />
@@ -287,7 +283,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                   <button className="btn-ghost px-3 py-1 text-xs" onClick={async () => { const r = await post<{ home: string }>('/super-admin/observe/exit'); window.location.href = r.home; }}>Exit observe mode</button>
                 </div>
               )}
-              {blocked ? <PlanBlocked block={me.features!.block!} admin={me.user.role === 'ADMIN'} /> : featureOff ? <FeatureOff feature={pageFeature!} /> : children}
+              <LauncherPad>{blocked ? <PlanBlocked block={me.features!.block!} admin={me.user.role === 'ADMIN'} /> : featureOff ? <FeatureOff feature={pageFeature!} /> : children}</LauncherPad>
             </main>
             {copilot && pathname !== '/copilot' && (
               <aside className="fixed bottom-0 right-0 top-16 z-30 flex w-full flex-col border-l border-line bg-panel shadow-2xl sm:w-[440px]" aria-label="AI copilot">
@@ -314,8 +310,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       </div>
-      {/* SampConnect (docs/SAMPCONNECT.md): the chat shared with the other Samp apps. */}
-      {!me.features?.block && !me.mfa?.setupRequired && <ConnectDock onOpen={onConnect} />}
       <CommandPalette open={palette} onClose={() => setPalette(false)} onToggleInsights={toggleInsights} onStartTour={startTour} />
       {tour && (
         <ProductTour
@@ -327,6 +321,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           onStep={tourStep}
         />
       )}
+      </SampConnectProvider>
       </ChatProvider>
     </MeContext.Provider>
   );
@@ -336,4 +331,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 function ChatSidebar({ wonBidsNew, ...rest }: { mobileOpen: boolean; onClose: () => void; wonBidsNew: number }) {
   const chat = useChat();
   return <Sidebar {...rest} badges={{ '/won-bids': wonBidsNew, '/chat': chat?.unread ?? 0 }} />;
+}
+
+/** Room under the page while the SampConnect launcher is on screen, so the end of every page scrolls clear of it. */
+function LauncherPad({ children }: { children: React.ReactNode }) {
+  return <div className={useLauncherPadding()}>{children}</div>;
 }

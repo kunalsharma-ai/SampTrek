@@ -56,7 +56,7 @@ describe('Settings → Integrations (e2e)', () => {
     await pm.get('/integrations/settings').expect(403);
     const r = (await admin.get('/integrations/settings').expect(200)).body;
     expect(r.owner).toBe(true);
-    expect(r.integrations.map((i: { kind: string }) => i.kind)).toEqual(['sampleon', 'smtp', 'sso_google', 'sso_microsoft', 'sso_zoho', 'gemini', 'anthropic', 'openai', 'groq', 'openrouter', 'mistral', 'deepseek', 'openai_compatible', 'zoho_books', 'xero', 'quickbooks', 'tally', 'bidzo', 'razorpay', 'stripe', 'push', 'backup_storage', 'ip_reputation', 'sampconnect']);
+    expect(r.integrations.map((i: { kind: string }) => i.kind)).toEqual(['sampleon', 'smtp', 'sso_google', 'sso_microsoft', 'sso_zoho', 'gemini', 'anthropic', 'openai', 'groq', 'openrouter', 'mistral', 'deepseek', 'openai_compatible', 'zoho_books', 'xero', 'quickbooks', 'tally', 'bidzo', 'razorpay', 'stripe', 'push', 'backup_storage', 'ip_reputation']); // SampConnect is set up in Super Admin → SampConnect only
     const google = r.integrations.find((i: { kind: string }) => i.kind === 'sso_google');
     expect(google.redirectUri).toBe('http://api.samptrek.test/api/v1/auth/sso/google/callback');
     expect(google.steps.join(' ')).toContain('http://api.samptrek.test/api/v1/auth/sso/google/callback');
