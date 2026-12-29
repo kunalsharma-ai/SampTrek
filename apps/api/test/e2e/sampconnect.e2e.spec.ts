@@ -369,6 +369,20 @@ describe('SampConnect chat (e2e)', () => {
     await prisma.automationRule.deleteMany({});
   });
 
+  it('a workspace locked for non-payment keeps SampConnect open (Kunal, 2026-12-29); suspended does not', async () => {
+    await prisma.subscription.update({ where: { organizationId: tenant.org.id }, data: { status: 'EXPIRED', endsAt: new Date(Date.now() - 86_400_000) } });
+    expect((await tPm.get('/projects').expect(403)).body.code).toBe('SUBSCRIPTION_INACTIVE');
+    expect((await tPm.get('/sampconnect/chat/status').expect(200)).body.state).toBe('READY');
+    const r = (await tPm.post('/sampconnect/chat/launch', { view: 'embed' }).expect(200)).body;
+    expect(r.url).toContain('#code=');
+    // Settings → SampConnect is not chat: it stays locked like the rest.
+    await tAdmin.get('/sampconnect/access').expect(403);
+    await prisma.organization.update({ where: { id: tenant.org.id }, data: { status: 'SUSPENDED' } });
+    expect((await tPm.get('/sampconnect/chat/status').expect(403)).body.code).toBe('ORG_SUSPENDED');
+    await prisma.organization.update({ where: { id: tenant.org.id }, data: { status: 'ACTIVE' } });
+    await prisma.subscription.delete({ where: { organizationId: tenant.org.id } });
+  });
+
   it('the Console overview has counts and errors, never messages; the Console chat opens as a guest and is audited', async () => {
     const o = (await superAdmin.get('/super-admin/sampconnect').expect(200)).body;
     expect(o).toMatchObject({ configured: true, enabled: true });

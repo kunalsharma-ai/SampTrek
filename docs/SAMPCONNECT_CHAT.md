@@ -52,7 +52,9 @@ It is **not** tied to plan features or Features & access. Only these turn it off
 - **Settings → SampConnect** (organisation admins): off or on per person. Off = the account is deactivated at once, messages stay.
 - *SampConnect for everyone: Off* in Super Admin → SampConnect.
 
-An organisation whose subscription ended follows SampTrek's own lock (the API refuses it, so the launcher hides).
+An organisation whose subscription ended (locked for non-payment) **keeps the launcher** (Kunal, 2026-12-29): only
+`/sampconnect/chat/*` stays open, so people can read old chats and talk to the SampTrek Console in support chats;
+SampConnect applies its own plan lock from the dates SampTrek sends. A suspended or pending organisation gets nothing.
 Organisations waiting for Super Admin approval get SampConnect once approved. "Login as" and observe mode never open it.
 
 ## How it runs
