@@ -15,7 +15,7 @@ import { AuditService } from '../audit/audit.service';
 import { AuthUser } from '../auth/auth.types';
 import { PrismaService } from '../prisma/prisma.service';
 import { CatalogueFormatError, ParsedCatalogue, parseCatalogue } from './catalogue-import';
-import { AUDIENCE_NAMES, Audience, Panel, PANEL_NAMES, PANELS, PRESENTATION_CATEGORIES, SEGMENTS } from './catalogue-rules';
+import { AUDIENCE_NAMES, Audience, isAgeAttribute, Panel, PANEL_NAMES, PANELS, PRESENTATION_CATEGORIES, SEGMENTS } from './catalogue-rules';
 import { readWorkbook, XlsxError } from './xlsx';
 
 export const MAX_WORKBOOK_BYTES = 25 * 1024 * 1024;
@@ -31,10 +31,12 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export type SettingError = 'DIRECT_IDENTIFIER' | 'FREE_TEXT';
 
 /** Why an attribute can never be a targeting filter. Empty = usable. */
-export function settingErrors(rows: { directIdentifier: boolean; answerType: string; optionCount: number }[]): SettingError[] {
+export function settingErrors(rows: { directIdentifier: boolean; answerType: string; optionCount: number; sourceKey?: string; label?: string }[]): SettingError[] {
   const errors: SettingError[] = [];
   if (rows.some((r) => r.directIdentifier)) errors.push('DIRECT_IDENTIFIER');
-  if (rows.length && rows.every((r) => !CHOICE_TYPES.has(r.answerType.toLowerCase()) && r.optionCount === 0)) errors.push('FREE_TEXT');
+  // The age question is typed, but the Marketplace offers it as age bands.
+  const age = rows.length > 0 && rows.every((r) => isAgeAttribute(r.sourceKey ?? '', r.label ?? ''));
+  if (!age && rows.length && rows.every((r) => !CHOICE_TYPES.has(r.answerType.toLowerCase()) && r.optionCount === 0)) errors.push('FREE_TEXT');
   return errors;
 }
 
@@ -125,7 +127,7 @@ export class CatalogueService {
   private async refreshSettings(panel: Panel, userId: string | null) {
     const imp = await this.active(panel);
     if (!imp) return;
-    const rows = await this.prisma.catalogueAttribute.findMany({ where: { importId: imp.id }, select: { sourceKey: true, directIdentifier: true, sensitivity: true, answerType: true, optionCount: true } });
+    const rows = await this.prisma.catalogueAttribute.findMany({ where: { importId: imp.id }, select: { sourceKey: true, label: true, directIdentifier: true, sensitivity: true, answerType: true, optionCount: true } });
     const byKey = new Map<string, typeof rows>();
     for (const r of rows) (byKey.get(r.sourceKey) ?? byKey.set(r.sourceKey, []).get(r.sourceKey)!).push(r);
     const existing = new Map((await this.prisma.attributeSetting.findMany({ where: { panel } })).map((m) => [m.sourceKey, m]));

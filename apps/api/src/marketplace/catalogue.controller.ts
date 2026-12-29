@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Module, Param, Post, Put, Query, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Module, Param, Post, Put, Query, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { z } from 'zod';
 import { AuthUser } from '../auth/auth.types';
@@ -6,6 +6,9 @@ import { CurrentUser, Roles } from '../auth/decorators';
 import { ZodPipe } from '../common/zod.pipe';
 import { AUDIENCES, PANELS, PRESENTATION_CATEGORIES } from './catalogue-rules';
 import { CatalogueService, MAX_WORKBOOK_BYTES } from './catalogue.service';
+import { AUDIENCE_KEYS, MarketplaceAudience } from './pricing-engine';
+import { AudienceModelService } from './audience-model.service';
+import { MAX_RATE_CARD_BYTES, RateCardPatch, RateCardService, SimulateInput } from './rate-card.service';
 
 const page = { page: z.coerce.number().int().min(1).max(100_000).default(1), pageSize: z.coerce.number().int().min(1).max(200).default(50) };
 const flag = z.enum(['true', 'false']).optional().transform((v) => (v === undefined ? undefined : v === 'true'));
@@ -23,6 +26,57 @@ const settingsQuery = z.object({
 });
 const settingPatch = z.object({ marketplaceEnabled: z.boolean().optional(), displayName: z.string().trim().max(80).nullable().optional() }).strict()
   .refine((b) => b.marketplaceEnabled !== undefined || b.displayName !== undefined, 'Nothing to change.');
+
+const pct = z.number().min(0).max(100);
+const n0 = z.number().min(0).max(1_000_000);
+const settingsPatch = z.object({
+  benchmark: z.object({ percentOfGrid: pct, targetingWeight: z.number().min(0).max(200), globalFloor: n0, maxDiscount: pct, maxCpi: z.number().positive().max(100_000), showToClients: z.boolean() }).partial().strict(),
+  quota: z.object({
+    softEfficiency: z.number().min(0.05).max(1), hardEfficiency: z.number().min(0.05).max(1), interlockEfficiency: z.number().min(0.05).max(1),
+    softUplift: pct, hardUplift: pct, interlockUplift: pct, quotaUpliftCap: pct, customUplift: pct, maxTargetingUplift: pct,
+    maxAttributes: z.number().int().min(1).max(50), maxCells: z.number().int().min(1).max(5000), irTargetingWeight: pct,
+  }).partial().strict(),
+  loi: z.object({ min: z.number().int().min(1), max: z.number().int().max(120), default: z.number().int() }).partial().strict(),
+  ir: z.object({ min: z.number().min(0.1), max: z.number().max(100), default: z.number() }).partial().strict(),
+  feasibility: z.object({ edgeRatio: z.number().min(1).max(5), belowOnePctUplift: z.number().min(1).max(5), pressureAt: pct, pressureUplift: pct, overUplift: pct, maxDays: z.number().int().min(1).max(365), lowWarnBelow: n0 }).partial().strict(),
+  launch: z.object({
+    softMin: n0, softMax: n0, softDefaultPct: pct, softNeedsApproval: z.boolean(), hardNeedsApproval: z.boolean(), requireSoftFirst: z.boolean(),
+    maxBatches: z.number().int().min(1).max(100), minBatch: n0, autoReleasePct: pct,
+  }).partial().strict(),
+  currencies: z.array(z.object({ code: z.string().regex(/^[A-Z]{3}$/), symbol: z.string().max(5), rate: z.number().positive(), active: z.boolean() }).strict()).min(1).max(50),
+  categoryUplift: z.record(z.string().max(60), pct),
+  attributeUplift: z.record(z.string().max(200), pct),
+  rules: z.array(z.object({
+    id: z.string().max(60), name: z.string().trim().min(1).max(120),
+    level: z.enum(['global', 'country', 'panel', 'segment', 'attribute', 'quota', 'currency', 'exception']),
+    applies: z.enum(['minimum', 'recommended', 'both']), method: z.enum(['add', 'percent', 'floor', 'override']),
+    value: z.number().min(-100_000).max(100_000), priority: z.number().int().optional(), active: z.boolean().optional(), expires: z.string().max(30).nullable().optional(),
+    when: z.object({
+      country: z.string().max(2), segment: z.string().max(40), attribute: z.string().max(200), option: z.string().max(200), currency: z.string().max(3),
+      loiMin: z.number(), loiMax: z.number(), irMin: z.number(), irMax: z.number(),
+    }).partial().strict().optional(),
+  }).strict()).max(200),
+}).partial().strict();
+const rateCardPatch = z.object({
+  label: z.string().trim().max(80).nullable().optional(),
+  settings: settingsPatch.optional(),
+  markets: z.array(z.tuple([z.string().min(1).max(80), z.string().max(80), z.number().min(0).max(50), z.number().min(0).max(50), z.number().min(0).max(50)])).max(500).optional(),
+}).strict().refine((b) => b.label !== undefined || b.settings || b.markets, 'Nothing to change.');
+const quotaMap = z.record(z.string().max(200), z.number().min(0).max(1_000_000)).optional();
+const simulateBody = z.object({
+  rateCardId: z.string().max(40).optional(),
+  countryCode: z.string().trim().regex(/^[A-Za-z]{2}$/, 'Use a two-letter country code.'),
+  audience: z.enum(AUDIENCE_KEYS as [MarketplaceAudience, ...MarketplaceAudience[]]),
+  rateSegment: z.string().max(120).nullable().optional(),
+  loi: z.number().min(1).max(120), ir: z.number().min(0.1).max(100), n: z.number().int().min(1).max(1_000_000),
+  currency: z.string().regex(/^[A-Z]{3}$/).optional(),
+  interlock: z.boolean().optional(),
+  custom: z.array(z.object({ name: z.string().trim().min(1).max(80), sharePct: z.number().min(1).max(100) }).strict()).max(10).optional(),
+  selections: z.array(z.object({
+    panel: z.enum(PANELS), key: z.string().trim().min(1).max(120), chosen: z.array(z.string().max(200)).min(1).max(500),
+    mode: z.enum(['target', 'soft', 'hard']).optional(), targets: quotaMap, min: quotaMap, max: quotaMap,
+  }).strict()).max(50).optional(),
+}).strict();
 
 /**
  * Console Admin → Marketplace → Attribute catalogue, and Targeting availability (docs/MARKETPLACE_CATALOGUE.md).
@@ -50,5 +104,61 @@ export class CatalogueController {
   }
 }
 
-@Module({ controllers: [CatalogueController], providers: [CatalogueService], exports: [CatalogueService] })
+/** Console Admin → Marketplace → Rate card and Simulator (docs/MARKETPLACE_RATE_CARD.md). Super Admin only. */
+@Controller('super-admin/marketplace')
+@Roles('ADMIN')
+export class RateCardController {
+  constructor(private readonly svc: RateCardService) {}
+
+  @Get('rate-cards') list() { return this.svc.list(); }
+  @Post('rate-cards/import')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_RATE_CARD_BYTES + 1, files: 1 } }))
+  import(@CurrentUser() u: AuthUser, @UploadedFile() file?: { originalname: string; mimetype: string; size: number; buffer: Buffer }) {
+    return this.svc.importFile(u, file);
+  }
+  @Get('rate-cards/:id') get(@Param('id') id: string) { return this.svc.get(id); }
+  @Get('rate-cards/:id/export') export(@Param('id') id: string) { return this.svc.exportJson(id); }
+  @Post('rate-cards/:id/copy') copy(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.svc.copy(u, id); }
+  @Post('rate-cards/:id/activate') activate(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.svc.activate(u, id); }
+  @Put('rate-cards/:id') update(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body(new ZodPipe(rateCardPatch)) b: z.infer<typeof rateCardPatch>) {
+    return this.svc.update(u, id, b as RateCardPatch);
+  }
+  @Delete('rate-cards/:id') remove(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.svc.remove(u, id); }
+
+  @Post('simulate') simulate(@Body(new ZodPipe(simulateBody)) b: z.infer<typeof simulateBody>) { return this.svc.simulate(b as SimulateInput); }
+}
+
+const modelList = z.object({ panel: z.enum(PANELS), q: z.string().trim().max(100).optional(), changed: flag, ...page });
+const modelDetail = z.object({ country: z.string().trim().regex(/^[A-Za-z]{2}$/).optional(), q: z.string().trim().max(100).optional() });
+const modelPatch = z.object({
+  upliftPct: z.number().min(0).max(100).nullable().optional(),
+  shares: z.record(z.string().max(200), z.number().min(0).max(100).nullable()).optional(),
+}).strict().refine((b) => b.upliftPct !== undefined || (b.shares && Object.keys(b.shares).length), 'Nothing to change.');
+
+/**
+ * Console Admin → Marketplace → CPI & feasibility model: the prebuilt targeting uplift and option shares of every
+ * attribute, and the Console Admin's own numbers where they replace them (docs/MARKETPLACE_RATE_CARD.md).
+ */
+@Controller('super-admin/marketplace/model')
+@Roles('ADMIN')
+export class AudienceModelController {
+  constructor(private readonly svc: AudienceModelService) {}
+
+  @Get('attributes') list(@Query(new ZodPipe(modelList)) q: z.infer<typeof modelList>) { return this.svc.listAttributes(q); }
+  @Get('attributes/:panel/:key') detail(@Param('panel', new ZodPipe(z.enum(PANELS))) panel: (typeof PANELS)[number], @Param('key') key: string, @Query(new ZodPipe(modelDetail)) q: z.infer<typeof modelDetail>) {
+    return this.svc.attributeDetail(panel, key, q.country, q.q);
+  }
+  @Put('attributes/:panel/:key') update(@CurrentUser() u: AuthUser, @Param('panel', new ZodPipe(z.enum(PANELS))) panel: (typeof PANELS)[number], @Param('key') key: string, @Body(new ZodPipe(modelPatch)) b: z.infer<typeof modelPatch>) {
+    return this.svc.update(u, panel, key, b);
+  }
+  @Delete('attributes/:panel/:key') reset(@CurrentUser() u: AuthUser, @Param('panel', new ZodPipe(z.enum(PANELS))) panel: (typeof PANELS)[number], @Param('key') key: string) {
+    return this.svc.reset(u, panel, key);
+  }
+}
+
+@Module({
+  controllers: [CatalogueController, RateCardController, AudienceModelController],
+  providers: [CatalogueService, RateCardService, AudienceModelService],
+  exports: [CatalogueService, RateCardService, AudienceModelService],
+})
 export class MarketplaceModule {}

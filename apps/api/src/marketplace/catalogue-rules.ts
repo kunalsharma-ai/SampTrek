@@ -189,3 +189,17 @@ export function withTopic(short: string, key: string): string {
   if (short.toLowerCase().includes(topic)) return short;
   return `${cap(topic)}: ${short.charAt(0).toLowerCase()}${short.slice(1)}`;
 }
+
+/**
+ * The panel's own age question (asked as a typed number). It has no options in the workbook, so the Marketplace
+ * offers it as age bands (ageBands) instead of treating it as free text. "Age at diagnosis" style keys are not it.
+ */
+export function isAgeAttribute(key: string, label: string): boolean {
+  return /^(age|your-age|respondent-age)$/i.test(key) || /^(age|your age|what is your age\??|how old are you\??)$/i.test(label.trim());
+}
+
+/** Age bands offered for an age question: single years for teen audiences, standard bands for adults. */
+export function ageBands(audience: string): { label: string; savedValue: string }[] {
+  const bands = /teen/.test(audience) ? ['13', '14', '15', '16', '17'] : ['18-24', '25-34', '35-44', '45-54', '55-64', '65+'];
+  return bands.map((b) => ({ label: /^\d+$/.test(b) ? `${b} years` : b, savedValue: `age:${b}` }));
+}
