@@ -161,7 +161,9 @@ describe('Feedback 2026-11-24 (e2e)', () => {
       expect((await vendor.get(`/portal/vendor/projects/${projectId}/report?status=COMPLETE`).expect(200)).body.total).toBe(2);
       expect((await vendor.get(`/portal/vendor/projects/${projectId}/report?status=TERMINATE`).expect(200)).body.total).toBe(1);
       expect((await vendor.get(`/portal/vendor/projects/${projectId}/report?status=QUOTA_FULL`).expect(200)).body.total).toBe(1);
-      const de = (await vendor.get(`/portal/vendor/projects/${projectId}/report?q=DE`).expect(200)).body;
+      // Search also matches the random session token (base64url), so "DE" alone hits a token now and then;
+      // search the respondent ids instead, which a random token practically never contains.
+      const de = (await vendor.get(`/portal/vendor/projects/${projectId}/report?q=a-de-`).expect(200)).body;
       expect(de.total).toBe(2);
       const page2 = (await vendor.get(`/portal/vendor/projects/${projectId}/report?take=1&skip=1`).expect(200)).body;
       expect(page2.rows).toHaveLength(1);
