@@ -32,6 +32,8 @@ export interface EngineSelection {
   panel: string; sourceKey: string; label: string; answerType: string; category: string;
   /** Options a respondent in this market could give (already narrowed by country / earlier answer). */
   options: EngineOption[];
+  /** How many options the list really has, when only some are passed (city / state lists). */
+  optionCount?: number;
   /** Saved values chosen. */
   chosen: string[];
   mode?: 'target' | 'soft' | 'hard';
@@ -91,11 +93,11 @@ const isMulti = (answerType: string) => /multiple/i.test(answerType);
  * splits evenly, yes/no leans to no for health questions, "don't know" style answers are small, long lists are
  * skewed, multiple choice uses a per-option likelihood.
  */
-export function optionShares(sel: Pick<EngineSelection, 'label' | 'answerType' | 'options'>): Record<string, number> {
+export function optionShares(sel: Pick<EngineSelection, 'label' | 'answerType' | 'options' | 'optionCount'>): Record<string, number> {
   const opts = sel.options;
   const out: Record<string, number> = {};
-  const n = opts.length;
-  if (!n) return out;
+  const n = Math.max(opts.length, sel.optionCount ?? 0);
+  if (!opts.length) return out;
   const text = (o: EngineOption) => o.label.trim();
   if (isMulti(sel.answerType)) {
     const f = Math.min(0.5, Math.max(0.04, 1.6 / n));

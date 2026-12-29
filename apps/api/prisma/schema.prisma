@@ -2917,3 +2917,35 @@ model AttributeSetting {
   @@unique([panel, sourceKey])
   @@index([panel, marketplaceEnabled])
 }
+
+// ───────────────────────────── Marketplace: rate card ─────────────────────────────
+// docs/MARKETPLACE_RATE_CARD.md. Server-wide, Super Admin only. A version is read-only once it is ACTIVE: a change
+// is made on a DRAFT copy and activated, so a project priced on an earlier version keeps its numbers.
+
+/// One version of the rate card: markets, LOI × IR price grids, audiences, benchmark / quota / feasibility /
+/// launch settings and pricing rules (RateCardData in src/marketplace/rate-card-import.ts).
+model RateCardVersion {
+  id            String    @id @default(cuid()) @map("_id")
+  /// SampTrek's own sequence: 1, 2, 3 …
+  version       Int       @unique
+  /// The rate card's own data version, e.g. "2026.12".
+  dataVersion   String
+  label         String?
+  /// DRAFT | ACTIVE | RETIRED. Exactly one ACTIVE at a time.
+  status        String    @default("DRAFT")
+  /// html (the pricing team's preview page) | json (a SampTrek export) | copy (edited copy of another version)
+  source        String
+  fileName      String?
+  fileHash      String?
+  copiedFromId  String?
+  data          Json
+  notes         String[]  @default([])
+  createdById   String?
+  activatedById String?
+  activatedAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([status])
+  @@index([fileHash])
+}
