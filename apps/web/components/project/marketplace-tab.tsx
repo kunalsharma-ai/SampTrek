@@ -32,7 +32,7 @@ interface Quote {
   currency: string; rateCardVersion: number;
   totals: { completes: number; total: number; recommendedTotal: number; minimumTotal: number; averageCpi: number; averageRecommendedCpi: number; averageMinimumCpi: number; feasible: number; fieldDays: number | null; short: string[] };
   priceMode: 'auto' | 'manual'; approval: { needed: boolean; reasons: string[]; belowMinimum: string[] };
-  launchSettings: { softDefaultPct: number; softNeedsApproval: boolean; requireSoftFirst: boolean; maxBatches: number };
+  launchSettings: { softDefaultPct: number; softNeedsApproval: boolean; requireSoftFirst: boolean; maxBatches: number; minBatch: number };
   markets: QMarket[];
   focus: { countryId: string; countryCode: string; funnel: { label: string; feasible: number }[]; tips: { text: string; gain: number; change: Change }[] } | null;
 }
@@ -537,8 +537,49 @@ interface QuoteRow {
   markets: { countryId: string; countryCode: string; completes: number; cpi: number; recommendedCpi: number; minimumCpi: number; belowMinimum: boolean }[];
   totals: { completes: number; total: number; averageCpi: number; approvalReasons?: string[] };
   requestedBy: string | null; decidedBy: string | null; requestNote: string | null; decisionNote: string | null; createdAt: string; decidedAt: string | null;
-  launches: { id: string; code: string; type: 'full' | 'soft' | 'batch'; softPct: number | null; batches: number | null; released: number; status: string; waves: { wave: number; completes: Record<string, number>; releasedAt: string }[]; createdBy: string | null; createdAt: string; completes: Record<string, number> }[];
+  launches: { id: string; code: string; type: 'full' | 'soft' | 'batch'; softPct: number | null; batches: number | null; released: number; status: string; waves: { wave: number; completes: Record<string, number>; releasedAt: string }[]; plan: { completes: Record<string, number> }[] | null; createdBy: string | null; createdAt: string; completes: Record<string, number> }[];
 }
+/** The default batch split, the same as SampTrek's API: equal parts (at least the rate card minimum), the rest last. */
+function splitBatches(markets: { countryId: string; completes: number }[], n: number, minBatch: number) {
+  const left = Object.fromEntries(markets.map((m) => [m.countryId, m.completes]));
+  return Array.from({ length: n }, (_, i) => Object.fromEntries(markets.map((m) => {
+    const v = i < n - 1 ? Math.min(left[m.countryId]!, Math.max(minBatch, Math.ceil(m.completes / n))) : left[m.countryId]!;
+    left[m.countryId] = left[m.countryId]! - v;
+    return [m.countryId, Math.max(0, v)];
+  })));
+}
+
+/** Batch sizes per market, typed by the user; each market's batches must add up to its completes. */
+function BatchPlan({ markets, sizes, setSizes, min, max, minBatch }: { markets: { countryId: string; countryCode: string; completes: number }[]; sizes: Record<string, number>[]; setSizes: (s: Record<string, number>[]) => void; min: number; max: number; minBatch: number }) {
+  const sum = (id: string) => sizes.reduce((a, b) => a + (b[id] ?? 0), 0);
+  return (
+    <div className="mt-3 rounded-2xl border border-line p-4">
+      <div className="flex flex-wrap items-center gap-3 text-xs text-muted">
+        <label className="flex items-center gap-2">Number of batches <input type="number" min={min} max={max} className="input w-20" value={sizes.length} onChange={(e) => { const n = Math.min(max, Math.max(min, Number(e.target.value) || min)); setSizes(splitBatches(markets, n, minBatch)); }} /></label>
+        <button type="button" className="btn-ghost" onClick={() => setSizes(splitBatches(markets, sizes.length, minBatch))}>Split equally</button>
+        <span>Type your own size for any batch. Supply360 shows exactly these batches.</span>
+      </div>
+      <div className="mt-3 overflow-x-auto"><table className="w-full text-sm">
+        <thead><tr className="text-left text-xs text-muted"><th className="py-1.5 pr-3">Batch</th>{markets.map((m) => <th key={m.countryId} className="px-2"><span className="flag mr-1" aria-hidden>{flag(m.countryCode)}</span>{m.countryCode}</th>)}<th className="px-2">Total</th></tr></thead>
+        <tbody>
+          {sizes.map((b, i) => (
+            <tr key={i} className="border-t border-line">
+              <td className="py-1.5 pr-3 font-semibold">Batch {i + 1}</td>
+              {markets.map((m) => <td key={m.countryId} className="px-2"><input type="number" min={0} aria-label={`Batch ${i + 1} ${m.countryCode}`} className="input w-24 tabular-nums" value={b[m.countryId] ?? 0} onChange={(e) => setSizes(sizes.map((x, j) => j === i ? { ...x, [m.countryId]: Math.max(0, Math.round(Number(e.target.value) || 0)) } : x))} /></td>)}
+              <td className="px-2 tabular-nums">{int(markets.reduce((a, m) => a + (b[m.countryId] ?? 0), 0))}</td>
+            </tr>
+          ))}
+          <tr className="border-t border-line text-xs">
+            <td className="py-1.5 pr-3 text-muted">Adds up to</td>
+            {markets.map((m) => { const ok = sum(m.countryId) === m.completes; return <td key={m.countryId} className={clsx('px-2 font-semibold tabular-nums', ok ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300')}>{int(sum(m.countryId))} / {int(m.completes)}</td>; })}
+            <td />
+          </tr>
+        </tbody>
+      </table></div>
+    </div>
+  );
+}
+
 const Q_STATUS: Record<QuoteRow['status'], [string, string]> = {
   PENDING_APPROVAL: ['Waiting for Admin approval', 'bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-200'],
   APPROVED: ['Approved, ready to launch', 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200'],
@@ -554,11 +595,13 @@ function PriceStep({ quote, tab, excluded, price, setPrice, editable, flush }: {
   const [note, setNote] = useState('');
   const [type, setType] = useState<'full' | 'soft' | 'batch'>('soft');
   const [softPct, setSoftPct] = useState(10);
-  const [batches, setBatches] = useState(3);
+  const [sizes, setSizes] = useState<Record<string, number>[]>([]);
   const [party, setParty] = useState(false);
   const load = useCallback(() => get<{ canApprove: boolean; quotes: QuoteRow[] }>(`/projects/${tab.project.id}/marketplace/quotes`).then(setRows).catch(setErr), [tab.project.id]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (quote?.launchSettings) setSoftPct(quote.launchSettings.softDefaultPct); }, [quote?.launchSettings]);
+  const approvedQuote = rows?.quotes[0]?.status === 'APPROVED' ? rows.quotes[0] : null;
+  useEffect(() => { if (approvedQuote && quote?.launchSettings) setSizes(splitBatches(approvedQuote.markets, Math.min(3, quote.launchSettings.maxBatches), quote.launchSettings.minBatch)); }, [approvedQuote?.id, quote?.launchSettings]); // eslint-disable-line react-hooks/exhaustive-deps
   const act = async (label: string, f: () => Promise<unknown>) => { setBusy(label); setErr(null); try { await f(); await load(); } catch (e) { setErr(e); } finally { setBusy(null); } };
   if (!quote) return <section className="mk-card p-5 text-sm text-muted">The price shows here once pricing is set up and at least one market is included.</section>;
   const cur = quote.currency;
@@ -666,6 +709,16 @@ function PriceStep({ quote, tab, excluded, price, setPrice, editable, flush }: {
                 <li key={t} className={clsx('rounded-2xl p-3', i < 2 ? 'bg-gradient-to-br from-blue-600 to-cyan-500 text-white' : 'bg-sunken')}><div className="text-[11px] font-bold opacity-80">STEP {i + 1}</div><div className="text-sm font-bold">{t}</div><div className="mt-0.5 text-[11px] opacity-85">{d}</div></li>
               ))}
             </ol>
+            {l.type !== 'full' && (
+              <div className="mt-4 flex flex-wrap gap-2" aria-label="Plan">
+                {(l.plan ?? l.waves.map((w) => ({ completes: w.completes }))).map((p, i) => (
+                  <div key={i} className={clsx('rounded-xl px-3 py-2 text-xs', i < l.released ? 'bg-gradient-to-br from-blue-600 to-cyan-500 text-white' : 'border border-line bg-sunken')}>
+                    <div className="font-bold">{l.type === 'soft' ? (i === 0 ? 'Soft part' : 'The rest') : `Batch ${i + 1}`} {i < l.released ? '· released' : ''}</div>
+                    <div className="tabular-nums opacity-90">{q.markets.map((m) => `${m.countryCode} ${int(p.completes[m.countryId] ?? 0)}`).join(' · ')}</div>
+                  </div>
+                ))}
+              </div>
+            )}
             <table className="mt-4 w-full text-sm"><tbody>
               {q.markets.map((m) => {
                 const done = l.completes[m.countryId] ?? 0, rel = released[m.countryId] ?? 0;
@@ -724,7 +777,7 @@ function PriceStep({ quote, tab, excluded, price, setPrice, editable, flush }: {
             <>
               <div className="mt-4 text-sm font-semibold">How should it start?</div>
               <div className="mt-2 grid gap-3 sm:grid-cols-3">
-                {([['full', 'Full launch', 'Everything goes to field at once. Fastest.', [70]], ['soft', 'Soft launch', `A small part first (${softPct}%). Check the data, then release the rest.`, [14, 56]], ['batch', 'Batch launch', `In ${batches} parts, one after another.`, [12, 12, 12, 12, 12]]] as const).map(([k, name, desc, bars]) => {
+                {([['full', 'Full launch', 'Everything goes to field at once. Fastest.', [70]], ['soft', 'Soft launch', `A small part first (${softPct}%). Check the data, then release the rest.`, [14, 56]], ['batch', 'Batch launch', `In ${sizes.length || 3} parts, one after another. You choose the size of each.`, [12, 12, 12, 12, 12]]] as const).map(([k, name, desc, bars]) => {
                   const blocked = k === 'full' && quote.launchSettings.requireSoftFirst;
                   return (
                     <button key={k} disabled={!editable || blocked} onClick={() => setType(k)} className={clsx('mk-tilt rounded-2xl border-2 p-4 text-left disabled:opacity-50', type === k ? 'border-blue-600 bg-blue-50/60 shadow-lg shadow-blue-500/10 dark:bg-blue-500/10' : 'border-line bg-panel')}>
@@ -736,10 +789,10 @@ function PriceStep({ quote, tab, excluded, price, setPrice, editable, flush }: {
                 })}
               </div>
               {type === 'soft' && <label className="mt-3 flex items-center gap-2 text-xs text-muted">Soft launch size <input type="number" min={1} max={100} className="input w-20" value={softPct} onChange={(e) => setSoftPct(Number(e.target.value) || 10)} />% of completes</label>}
-              {type === 'batch' && <label className="mt-3 flex items-center gap-2 text-xs text-muted">Number of batches <input type="number" min={2} max={quote.launchSettings.maxBatches} className="input w-20" value={batches} onChange={(e) => setBatches(Number(e.target.value) || 3)} /></label>}
+              {type === 'batch' && <BatchPlan markets={latest.markets} sizes={sizes} setSizes={setSizes} min={2} max={quote.launchSettings.maxBatches} minBatch={quote.launchSettings.minBatch} />}
               {editable && (
-                <button className="mt-4 flex min-h-[48px] items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 px-6 text-base font-bold text-white shadow-lg shadow-blue-500/30 transition hover:-translate-y-0.5 disabled:opacity-60" disabled={!!busy}
-                  onClick={() => act('launch', async () => { await api(`/projects/${tab.project.id}/marketplace/quotes/${latest.id}/launch`, { method: 'POST', json: { type, ...(type === 'soft' ? { softPct } : {}), ...(type === 'batch' ? { batches } : {}) } }); setParty(true); setTimeout(() => setParty(false), 6000); })}>
+                <button className="mt-4 flex min-h-[48px] items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 px-6 text-base font-bold text-white shadow-lg shadow-blue-500/30 transition hover:-translate-y-0.5 disabled:opacity-60" disabled={!!busy || (type === 'batch' && latest.markets.some((m) => sizes.reduce((a, b) => a + (b[m.countryId] ?? 0), 0) !== m.completes))}
+                  onClick={() => act('launch', async () => { await api(`/projects/${tab.project.id}/marketplace/quotes/${latest.id}/launch`, { method: 'POST', json: { type, ...(type === 'soft' ? { softPct } : {}), ...(type === 'batch' ? { plan: sizes } : {}) } }); setParty(true); setTimeout(() => setParty(false), 6000); })}>
                   {busy === 'launch' ? <Loader2 className="h-5 w-5 animate-spin" /> : <Sparkles className="h-5 w-5" />} Launch · {money(latest.totals.total, latest.currency)}
                 </button>
               )}

@@ -198,6 +198,25 @@ describe('Marketplace project tab (e2e)', () => {
     expect((await pub('/sample-requests/SR-MK1-01').expect(200)).body.status).toBe('CANCELLED');
   });
 
+  it('keeps the batch sizes the user typed, and Supply360 sees the same batches', async () => {
+    const q = (await pm.post(`/projects/${projectId}/marketplace/quotes`, {}).expect(201)).body;
+    if (q.status === 'PENDING_APPROVAL') await admin.post(`/projects/${projectId}/marketplace/quotes/${q.id}/approve`, {}).expect(201);
+    const launch = (plan: Record<string, number>[]) => pm.post(`/projects/${projectId}/marketplace/quotes/${q.id}/launch`, { type: 'batch', plan });
+    expect((await launch([{ [usId]: 50 }, { [usId]: 100 }]).expect(400)).body.code).toBe('BATCH_SIZES'); // 150, not 200
+    expect((await launch([{ [usId]: 5 }, { [usId]: 195 }]).expect(400)).body.code).toBe('BATCH_TOO_SMALL'); // rate card minimum 10
+    const sizes = [40, 60, 30, 50, 20];
+    const l = (await launch(sizes.map((n) => ({ [usId]: n }))).expect(201)).body;
+    expect(l).toMatchObject({ code: 'SR-MK1-02', type: 'batch', batches: 5, released: 1 });
+    expect(l.waves[0].completes[usId]).toBe(40);
+    for (const n of sizes.slice(1, 3)) expect((await pm.post(`/projects/${projectId}/marketplace/quotes/launches/${l.id}/release`, {}).expect(201)).body.waves.at(-1).completes[usId]).toBe(n);
+
+    const key = (await admin.post('/api-keys', { name: 'Supply360 b', scopes: ['marketplace:read'] }).expect(201)).body.key;
+    const sr = (await request(app.getHttpServer()).get('/api/v1/public/sample-requests/SR-MK1-02').set('Authorization', `Bearer ${key}`).expect(200)).body;
+    expect(sr.plan.map((p: { wave: number; released: boolean; markets: { countryCode: string; completes: number }[] }) => [p.wave, p.released, p.markets[0]!.completes])).toEqual([[1, true, 40], [2, true, 60], [3, true, 30], [4, false, 50], [5, false, 20]]);
+    expect(sr.markets[0]).toMatchObject({ countryCode: 'US', completes: 200, released: 130 });
+    await pm.post(`/projects/${projectId}/marketplace/quotes/launches/${l.id}/cancel`, {}).expect(201);
+  });
+
   it('says plainly when pricing is not set up', async () => {
     await prisma.rateCardVersion.updateMany({ data: { status: 'RETIRED' } });
     const r = await pm.post(`/projects/${projectId}/marketplace/quote`, { audience: 'cons', selections: [], excludedCountryIds: [] }).expect(409);

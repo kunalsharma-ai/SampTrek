@@ -178,7 +178,7 @@ const draftBody = z.object({
   price: z.object({ mode: z.enum(['auto', 'manual']), cpi: z.record(z.string().max(40), z.number().min(0.01).max(100_000)).default({}) }).strict().nullable().optional(),
 }).strict();
 const noteBody = z.object({ note: z.string().trim().max(500).optional() }).strict();
-const launchBody = z.object({ type: z.enum(['full', 'soft', 'batch']), softPct: z.number().int().min(1).max(100).optional(), batches: z.number().int().min(2).max(100).optional() }).strict();
+const launchBody = z.object({ type: z.enum(['full', 'soft', 'batch']), softPct: z.number().int().min(1).max(100).optional(), batches: z.number().int().min(2).max(100).optional(), plan: z.array(z.record(z.string(), z.number().int().min(0).max(1_000_000))).min(2).max(100).optional() }).strict();
 
 @Controller('marketplace')
 @Roles(...EDITORS)

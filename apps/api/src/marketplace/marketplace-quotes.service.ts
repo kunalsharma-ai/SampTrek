@@ -117,7 +117,7 @@ export class MarketplaceQuotesService {
     return row;
   }
 
-  /** Completes per market for one wave of a launch. */
+  /** Completes per market for one wave of a launch (the default split). */
   private wave(type: LaunchType, markets: SnapMarket[], wave: number, opts: { softPct: number; batches: number }, rc: RateCardData['settings']['launch'], released: Record<string, number>) {
     const out: Record<string, number> = {};
     for (const m of markets) {
@@ -130,12 +130,38 @@ export class MarketplaceQuotesService {
     return out;
   }
 
+  /** Every wave of a launch, fixed up front: the default split, or the batch sizes the user typed (checked). */
+  private plan(type: LaunchType, markets: SnapMarket[], opts: { softPct: number; batches: number }, rc: RateCardData['settings']['launch'], custom?: Record<string, number>[]): Record<string, number>[] {
+    if (type === 'batch' && custom) {
+      if (custom.length < 2 || custom.length > rc.maxBatches) throw new BadRequestException(`Choose 2 to ${rc.maxBatches} batches.`);
+      for (const m of markets) {
+        const sizes = custom.map((b) => b[m.countryId] ?? 0);
+        if (sizes.some((n) => !Number.isInteger(n) || n < 0)) throw new BadRequestException(`Batch sizes for ${m.countryCode} must be whole numbers.`);
+        const sum = sizes.reduce((a, n) => a + n, 0);
+        if (sum !== m.completes) throw new BadRequestException({ code: 'BATCH_SIZES', message: `Batches for ${m.countryCode} add up to ${sum}, not ${m.completes}.` });
+        let left = m.completes;
+        for (const n of sizes) { if (n > 0 && n < rc.minBatch && n !== left) throw new BadRequestException({ code: 'BATCH_TOO_SMALL', message: `A batch in ${m.countryCode} is smaller than ${rc.minBatch} (rate card minimum).` }); left -= n; }
+      }
+      if (custom.some((b) => markets.every((m) => !(b[m.countryId] ?? 0)))) throw new BadRequestException('Every batch needs at least one complete.');
+      return custom.map((b) => Object.fromEntries(markets.map((m) => [m.countryId, b[m.countryId] ?? 0])));
+    }
+    const waves = type === 'full' ? 1 : type === 'soft' ? 2 : opts.batches;
+    const out: Record<string, number>[] = [];
+    const released: Record<string, number> = {};
+    for (let w = 1; w <= waves; w++) {
+      const n = this.wave(type, markets, w, opts, rc, released);
+      for (const [k, v] of Object.entries(n)) released[k] = (released[k] ?? 0) + v;
+      out.push(n);
+    }
+    return out;
+  }
+
   private async launchSettings(rateCardId: string) {
     const v = await this.prisma.rateCardVersion.findUnique({ where: { id: rateCardId }, select: { data: true } });
     return (v?.data as unknown as RateCardData).settings.launch;
   }
 
-  async launch(u: AuthUser, projectId: string, quoteId: string, b: { type: LaunchType; softPct?: number; batches?: number }) {
+  async launch(u: AuthUser, projectId: string, quoteId: string, b: { type: LaunchType; softPct?: number; batches?: number; plan?: Record<string, number>[] }) {
     const p = await this.project(u, projectId);
     const q = await this.quoteRow(u, projectId, quoteId);
     if (q.status !== 'APPROVED') throw new ConflictException({ code: 'QUOTE_NOT_APPROVED', message: q.status === 'PENDING_APPROVAL' ? 'This price is waiting for an Admin’s approval.' : 'Only an approved quote can be launched.' });
@@ -144,16 +170,17 @@ export class MarketplaceQuotesService {
     const rc = await this.launchSettings(q.rateCardId);
     if (b.type === 'full' && rc.requireSoftFirst) throw new BadRequestException('The rate card asks for a soft launch first.');
     const softPct = Math.min(100, Math.max(1, Math.round(b.softPct ?? rc.softDefaultPct)));
-    const batches = Math.min(rc.maxBatches, Math.max(2, Math.round(b.batches ?? 3)));
+    const batches = b.type === 'batch' && b.plan ? b.plan.length : Math.min(rc.maxBatches, Math.max(2, Math.round(b.batches ?? 3)));
     const markets = q.markets as unknown as SnapMarket[];
-    const first = this.wave(b.type, markets, 1, { softPct, batches }, rc, {});
+    const plan = this.plan(b.type, markets, { softPct, batches }, rc, b.type === 'batch' ? b.plan : undefined);
+    const first = plan[0]!;
     const count = await this.prisma.marketplaceLaunch.count({ where: { projectId } });
     const code = `SR-${p.projectCode}-${String(count + 1).padStart(2, '0')}`;
     const row = await this.prisma.$transaction(async (tx) => {
       const l = await tx.marketplaceLaunch.create({
         data: {
           organizationId: u.organizationId, projectId, quoteId: q.id, code, type: b.type, softPct: b.type === 'soft' ? softPct : null, batches: b.type === 'batch' ? batches : null,
-          released: 1, status: 'OPEN', waves: json([{ wave: 1, completes: first, releasedAt: new Date().toISOString(), releasedById: u.id }]), createdById: u.id,
+          released: 1, status: 'OPEN', waves: json([{ wave: 1, completes: first, releasedAt: new Date().toISOString(), releasedById: u.id }]), plan: json(plan.map((completes) => ({ completes }))), createdById: u.id,
         },
       });
       await tx.marketplaceQuote.update({ where: { id: q.id }, data: { status: 'LAUNCHED' } });
@@ -175,7 +202,8 @@ export class MarketplaceQuotesService {
     const waves = l.waves as unknown as Wave[];
     const released: Record<string, number> = {};
     for (const w of waves) for (const [k, v] of Object.entries(w.completes)) released[k] = (released[k] ?? 0) + v;
-    const next = this.wave(l.type as LaunchType, l.quote.markets as unknown as SnapMarket[], l.released + 1, { softPct: l.softPct ?? 10, batches: l.batches ?? 2 }, rc, released);
+    const planned = (l.plan as { completes: Record<string, number> }[] | null)?.[l.released]?.completes;
+    const next = planned ?? this.wave(l.type as LaunchType, l.quote.markets as unknown as SnapMarket[], l.released + 1, { softPct: l.softPct ?? 10, batches: l.batches ?? 2 }, rc, released);
     const row = await this.prisma.marketplaceLaunch.update({ where: { id: l.id }, data: { released: l.released + 1, waves: json([...waves, { wave: l.released + 1, completes: next, releasedAt: new Date().toISOString(), releasedById: u.id }]) } });
     await this.audit.record({ organizationId: u.organizationId, actorId: u.id, action: 'marketplace.released', entityType: 'Project', entityId: projectId, detail: { code: l.code, wave: row.released } });
     return row;
@@ -218,10 +246,14 @@ export class MarketplaceQuotesService {
     const released: Record<string, number> = {};
     for (const w of waves) for (const [k, v] of Object.entries(w.completes)) released[k] = (released[k] ?? 0) + v;
     const sels = q.selections as unknown as DraftSelection[];
+    const planned = (l.plan as { completes: Record<string, number> }[] | null) ?? waves.map((w) => ({ completes: w.completes }));
+    const code = (countryId: string) => markets.find((m) => m.countryId === countryId)?.countryCode ?? countryId;
     const names = await this.marketplace.names(l.organizationId, q.audience as MarketplaceAudience, sels);
     const aud = MARKETPLACE_AUDIENCES[q.audience as MarketplaceAudience];
     return {
       code: l.code, status: l.status, type: l.type, softPct: l.softPct, batches: l.batches, released: l.released, waves,
+      // Every wave with its size per market, as the user planned it; Supply360 shows the same batches.
+      plan: planned.map((p, i) => ({ wave: i + 1, released: i < l.released, releasedAt: waves[i]?.releasedAt ?? null, markets: Object.entries(p.completes).map(([id, n]) => ({ countryCode: code(id), completes: n })) })),
       createdAt: l.createdAt, updatedAt: l.updatedAt,
       project: project ? { id: project.id, projectCode: project.projectCode, title: project.vendorTitle ?? `Survey ${project.projectCode}` } : null,
       // The segment and panel attribute keys exactly as the panels store them; Supply360 matches them to MADP.

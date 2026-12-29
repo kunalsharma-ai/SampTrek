@@ -85,16 +85,18 @@ note. Confirming again supersedes the older open quote. Rate card changes never 
 
 Only an approved quote launches, as **full** (everything at once), **soft** (a share first, `launch.softMin` to
 `softMax` completes per market; the rest is released later, by an Admin when `launch.softNeedsApproval` is on) or
-**batch** (2 to `launch.maxBatches` parts, at least `launch.minBatch` each). `launch.requireSoftFirst` blocks a full
+**batch** (2 to `launch.maxBatches` parts, at least `launch.minBatch` each; split equally by default, or the user
+types the size of every batch per market, and each market's batches must add up to its completes). `launch.requireSoftFirst` blocks a full
 launch. A launch is a `MarketplaceLaunch` with code `SR-<project code>-01`; a project has at most one open launch, so
-the same sample request is never sent twice. It can be stopped.
+the same sample request is never sent twice. It can be stopped. The whole plan (every wave and its size per market) is
+fixed at launch in `MarketplaceLaunch.plan`, and "Release" sends exactly the next planned wave.
 
 Supply360 reads launches with an API key that has the **marketplace:read** permission:
 
 | Method | Path | What |
 |---|---|---|
 | GET | `/api/v1/public/sample-requests?status=&updatedSince=&limit=&cursor=` | Sample requests, latest change first |
-| GET | `/api/v1/public/sample-requests/:code` | One: audience segment, panel attribute keys and saved values, quotas, markets with released completes and CPI |
+| GET | `/api/v1/public/sample-requests/:code` | One: audience segment, panel attribute keys and saved values, quotas, markets with released completes and CPI, and `plan` (every wave with its size per market and whether it is released), so Supply360 shows the same batches |
 
 The payload uses the vendor title of the project, never its internal name. Supply360 matches the attributes to MADP
 and sends the invitations; completes arrive in the project as usual.
