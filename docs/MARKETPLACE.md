@@ -91,12 +91,25 @@ launch. A launch is a `MarketplaceLaunch` with code `SR-<project code>-01`; a pr
 the same sample request is never sent twice. It can be stopped. The whole plan (every wave and its size per market) is
 fixed at launch in `MarketplaceLaunch.plan`, and "Release" sends exactly the next planned wave.
 
+**Next batch by itself** (`autoRelease` on launch, soft and batch only): `manual` (a person presses Release),
+`interval` (`minutes`, at least 5, after the last release) or `percent` (`pct` of the last batch complete in every
+country, counted on the market's completes). A job checks every minute; a release is claimed with a guarded update,
+so two API instances never release the same wave twice. A soft launch whose rate card asks an Admin to release the
+rest cannot go by itself. How invitations go out within a batch (time zones, pacing) stays with Supply360.
+
 Supply360 reads launches with an API key that has the **marketplace:read** permission:
 
 | Method | Path | What |
 |---|---|---|
 | GET | `/api/v1/public/sample-requests?status=&updatedSince=&limit=&cursor=` | Sample requests, latest change first |
 | GET | `/api/v1/public/sample-requests/:code` | One: audience segment, panel attribute keys and saved values, quotas, markets with released completes and CPI, and `plan` (every wave with its size per market and whether it is released), so Supply360 shows the same batches |
+
+Also for Supply360: `GET /public/projects/:ref?vendor=<code>` adds `entryLink` (the live link) to that vendor's own
+links only, never to other vendors' links, and not when the link needs a signature or unique links.
+`GET /public/projects/:ref/quotas` adds the exact quotas of the open launch as cells (`mk-…` ids, one per answer,
+conditions `{ source: 'marketplace', panel, key, values }`, targets split from the market's completes).
+A country put on hold, paused, closed or live again (by a person, the API or auto-pause) fires the
+`country.status_changed` webhook, so Supply360 stops or resumes sending in that country at once.
 
 The payload uses the vendor title of the project, never its internal name. Supply360 matches the attributes to MADP
 and sends the invitations; completes arrive in the project as usual.

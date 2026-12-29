@@ -191,7 +191,7 @@ export class MonitorService {
     // Auto-pause checkpoints first: they change market and link statuses the rules below look at.
     const pauseActions: string[] = [];
     for (const p of await this.prisma.project.findMany({ where: { organizationId: org, status: 'LIVE' }, select: { id: true, autopilot: true } })) {
-      if (autopilotOf(p.autopilot).autoPause.enabled) pauseActions.push(...(await runAutoPause(this.prisma, p.id, now)).actions);
+      if (autopilotOf(p.autopilot).autoPause.enabled) pauseActions.push(...(await runAutoPause(this.prisma, p.id, now, (m) => this.webhooks.emit(m.organizationId, 'country.status_changed', { project: m.project, country: m.country, from: 'LIVE', to: 'HOLD', changedBy: { name: 'Auto-pause', email: null } }))).actions);
     }
     let markets = await this.markets(org, undefined, now);
     // Vendor auto-routing (projects set to "auto"): it changes vendor targets, so read the markets again after it.

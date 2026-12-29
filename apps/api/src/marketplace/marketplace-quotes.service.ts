@@ -10,7 +10,9 @@
  * scope marketplace:read). A project has at most one open launch, so a sample request is never sent twice.
  */
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Interval } from '@nestjs/schedule';
 import { Prisma } from '@prisma/client';
+import { createHash } from 'node:crypto';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser } from '../auth/auth.types';
 import { MailService } from '../mail/mail.service';
@@ -22,6 +24,7 @@ import { RateCardData } from './rate-card-import';
 const json = (v: unknown) => v as Prisma.InputJsonValue;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 type LaunchType = 'full' | 'soft' | 'batch';
+export interface AutoRelease { mode: 'manual' | 'interval' | 'percent'; minutes?: number; pct?: number }
 interface SnapMarket { countryId: string; countryCode: string; completes: number; loi: number; ir: number; recommendedCpi: number; minimumCpi: number; cpi: number; belowMinimum: boolean; feasible: number; status: string; fieldDays: number | null; cells: unknown[]; error?: string | null }
 interface Wave { wave: number; completes: Record<string, number>; releasedAt: string; releasedById: string }
 
@@ -161,7 +164,7 @@ export class MarketplaceQuotesService {
     return (v?.data as unknown as RateCardData).settings.launch;
   }
 
-  async launch(u: AuthUser, projectId: string, quoteId: string, b: { type: LaunchType; softPct?: number; batches?: number; plan?: Record<string, number>[] }) {
+  async launch(u: AuthUser, projectId: string, quoteId: string, b: { type: LaunchType; softPct?: number; batches?: number; plan?: Record<string, number>[]; autoRelease?: AutoRelease }) {
     const p = await this.project(u, projectId);
     const q = await this.quoteRow(u, projectId, quoteId);
     if (q.status !== 'APPROVED') throw new ConflictException({ code: 'QUOTE_NOT_APPROVED', message: q.status === 'PENDING_APPROVAL' ? 'This price is waiting for an Admin’s approval.' : 'Only an approved quote can be launched.' });
@@ -170,6 +173,10 @@ export class MarketplaceQuotesService {
     const rc = await this.launchSettings(q.rateCardId);
     if (b.type === 'full' && rc.requireSoftFirst) throw new BadRequestException('The rate card asks for a soft launch first.');
     const softPct = Math.min(100, Math.max(1, Math.round(b.softPct ?? rc.softDefaultPct)));
+    const auto = b.autoRelease && b.autoRelease.mode !== 'manual' && b.type !== 'full' ? b.autoRelease : null;
+    if (auto && b.type === 'soft' && rc.softNeedsApproval) throw new BadRequestException('Your rate card asks an Admin to release the rest after a soft launch, so it cannot go by itself.');
+    if (auto?.mode === 'interval' && !(auto.minutes && auto.minutes >= 5)) throw new BadRequestException('Choose at least 5 minutes between batches.');
+    if (auto?.mode === 'percent' && !(auto.pct && auto.pct >= 1 && auto.pct <= 100)) throw new BadRequestException('Choose 1 to 100% of the last batch.');
     const batches = b.type === 'batch' && b.plan ? b.plan.length : Math.min(rc.maxBatches, Math.max(2, Math.round(b.batches ?? 3)));
     const markets = q.markets as unknown as SnapMarket[];
     const plan = this.plan(b.type, markets, { softPct, batches }, rc, b.type === 'batch' ? b.plan : undefined);
@@ -180,7 +187,7 @@ export class MarketplaceQuotesService {
       const l = await tx.marketplaceLaunch.create({
         data: {
           organizationId: u.organizationId, projectId, quoteId: q.id, code, type: b.type, softPct: b.type === 'soft' ? softPct : null, batches: b.type === 'batch' ? batches : null,
-          released: 1, status: 'OPEN', waves: json([{ wave: 1, completes: first, releasedAt: new Date().toISOString(), releasedById: u.id }]), plan: json(plan.map((completes) => ({ completes }))), createdById: u.id,
+          released: 1, status: 'OPEN', waves: json([{ wave: 1, completes: first, releasedAt: new Date().toISOString(), releasedById: u.id }]), plan: json(plan.map((completes) => ({ completes }))), autoRelease: auto ? json(auto) : undefined, createdById: u.id,
         },
       });
       await tx.marketplaceQuote.update({ where: { id: q.id }, data: { status: 'LAUNCHED' } });
@@ -195,18 +202,70 @@ export class MarketplaceQuotesService {
     const l = await this.prisma.marketplaceLaunch.findFirst({ where: { id: launchId, projectId, organizationId: u.organizationId }, include: { quote: true } });
     if (!l) throw new NotFoundException('Launch not found');
     if (l.status !== 'OPEN') throw new ConflictException('This sample request is closed.');
-    const last = l.type === 'full' ? 1 : l.type === 'soft' ? 2 : l.batches!;
-    if (l.released >= last) throw new ConflictException('Everything is already released.');
     const rc = await this.launchSettings(l.quote.rateCardId);
     if (l.type === 'soft' && rc.softNeedsApproval && u.role !== 'ADMIN') throw new ForbiddenException('An Admin releases the rest after a soft launch (rate card setting).');
+    const row = await this.releaseNext(l, rc, u.id);
+    if (!row) throw new ConflictException('Everything is already released.');
+    return row;
+  }
+
+  /** Releases the next planned wave; null when nothing is left or someone else just released it. */
+  private async releaseNext(l: Prisma.MarketplaceLaunchGetPayload<{ include: { quote: true } }>, rc: RateCardData['settings']['launch'], actorId: string | null) {
+    const last = l.type === 'full' ? 1 : l.type === 'soft' ? 2 : l.batches!;
+    if (l.released >= last) return null;
     const waves = l.waves as unknown as Wave[];
     const released: Record<string, number> = {};
     for (const w of waves) for (const [k, v] of Object.entries(w.completes)) released[k] = (released[k] ?? 0) + v;
     const planned = (l.plan as { completes: Record<string, number> }[] | null)?.[l.released]?.completes;
     const next = planned ?? this.wave(l.type as LaunchType, l.quote.markets as unknown as SnapMarket[], l.released + 1, { softPct: l.softPct ?? 10, batches: l.batches ?? 2 }, rc, released);
-    const row = await this.prisma.marketplaceLaunch.update({ where: { id: l.id }, data: { released: l.released + 1, waves: json([...waves, { wave: l.released + 1, completes: next, releasedAt: new Date().toISOString(), releasedById: u.id }]) } });
-    await this.audit.record({ organizationId: u.organizationId, actorId: u.id, action: 'marketplace.released', entityType: 'Project', entityId: projectId, detail: { code: l.code, wave: row.released } });
-    return row;
+    const claimed = await this.prisma.marketplaceLaunch.updateMany({
+      where: { id: l.id, status: 'OPEN', released: l.released },
+      data: { released: l.released + 1, waves: json([...waves, { wave: l.released + 1, completes: next, releasedAt: new Date().toISOString(), releasedById: actorId ?? 'automatic' }]) },
+    });
+    if (!claimed.count) return null;
+    await this.audit.record({ organizationId: l.organizationId, actorId, action: 'marketplace.released', entityType: 'Project', entityId: l.projectId, detail: { code: l.code, wave: l.released + 1, automatic: !actorId } });
+    return this.prisma.marketplaceLaunch.findUniqueOrThrow({ where: { id: l.id } });
+  }
+
+  /** Every minute: releases the next wave of launches whose rule says it is time (interval, or % of the last wave complete). */
+  @Interval(60_000)
+  async tick() {
+    if (this.ticking) return;
+    this.ticking = true;
+    try {
+      await this.releaseDue();
+    } catch (e) {
+      this.log.error(`Automatic batch release failed: ${(e as Error).message}`);
+    } finally {
+      this.ticking = false;
+    }
+  }
+  private ticking = false;
+
+  async releaseDue(now = new Date()): Promise<string[]> {
+    const open = await this.prisma.marketplaceLaunch.findMany({ where: { status: 'OPEN' }, include: { quote: true }, take: 500 });
+    const out: string[] = [];
+    for (const l of open) {
+      const rule = l.autoRelease as AutoRelease | null;
+      if (!rule || rule.mode === 'manual') continue;
+      const waves = l.waves as unknown as Wave[];
+      const lastWave = waves[waves.length - 1];
+      if (!lastWave) continue;
+      let due = false;
+      if (rule.mode === 'interval') due = now.getTime() - Date.parse(lastWave.releasedAt) >= (rule.minutes ?? 60) * 60_000;
+      if (rule.mode === 'percent') {
+        const before: Record<string, number> = {};
+        for (const w of waves.slice(0, -1)) for (const [k, v] of Object.entries(w.completes)) before[k] = (before[k] ?? 0) + v;
+        const ids = Object.keys(lastWave.completes).filter((k) => lastWave.completes[k]! > 0);
+        const done = new Map((await this.prisma.projectCountry.findMany({ where: { id: { in: ids } }, select: { id: true, completes: true } })).map((c) => [c.id, c.completes]));
+        due = ids.length > 0 && ids.every((k) => (done.get(k) ?? 0) - (before[k] ?? 0) >= Math.ceil((lastWave.completes[k]! * (rule.pct ?? 100)) / 100));
+      }
+      if (!due) continue;
+      const rc = await this.launchSettings(l.quote.rateCardId);
+      if (l.type === 'soft' && rc.softNeedsApproval) continue;
+      if (await this.releaseNext(l, rc, null)) out.push(l.code);
+    }
+    return out;
   }
 
   async cancel(u: AuthUser, projectId: string, launchId: string) {
@@ -219,6 +278,41 @@ export class MarketplaceQuotesService {
   }
 
   // ─── For Supply360 (public API) ───
+
+  /**
+   * Exact quotas of the project's open Marketplace launch as quota cells per market (`GET /projects/:ref/quotas`):
+   * one cell per chosen answer, its target that share of the market's completes. Conditions carry the panel key and
+   * saved value, so Supply360 gives each cell its own MADP filter.
+   */
+  async quotaCells(organizationId: string, projectId: string) {
+    type Cell = { id: string; group: string; name: string; conditions: unknown; target: number; completes: number; isOpen: boolean };
+    const out = new Map<string, Cell[]>();
+    const l = await this.prisma.marketplaceLaunch.findFirst({ where: { organizationId, projectId, status: 'OPEN' }, include: { quote: true } });
+    if (!l) return out;
+    const sels = (l.quote.selections as unknown as DraftSelection[]).filter((x) => x.mode === 'hard' && x.targets && x.chosen.length);
+    if (!sels.length) return out;
+    const names = await this.marketplace.names(organizationId, l.quote.audience as MarketplaceAudience, sels);
+    const cellId = (key: string, value: string) => `mk-${createHash('sha1').update(`${key}\u0000${value}`).digest('hex').slice(0, 20)}`;
+    for (const m of l.quote.markets as unknown as SnapMarket[]) {
+      const cells: Cell[] = [];
+      for (const s of sels) {
+        const shares = s.chosen.map((v) => s.targets![v] ?? 0);
+        const sum = shares.reduce((a, b) => a + b, 0) || 1;
+        // Largest remainder, so the cells add up to the market.
+        const raw = shares.map((x) => (m.completes * x) / sum);
+        const base = raw.map(Math.floor);
+        let left = m.completes - base.reduce((a, b) => a + b, 0);
+        raw.map((r, i) => [r - Math.floor(r), i] as const).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { if (left-- > 0) base[i]!++; });
+        s.chosen.forEach((v, i) => cells.push({
+          id: cellId(s.key, v), group: names[s.key] ?? s.key, name: v,
+          conditions: [{ source: 'marketplace', sampleRequest: l.code, panel: s.panel, key: s.key, values: [v] }],
+          target: base[i]!, completes: 0, isOpen: true,
+        }));
+      }
+      out.set(m.countryId, cells);
+    }
+    return out;
+  }
 
   /** Sample requests for an organisation, newest change first; what Supply360 needs to find and invite the audience. */
   async sampleRequests(organizationId: string, q: { updatedSince?: Date; status?: string; limit: number; cursor?: string }) {

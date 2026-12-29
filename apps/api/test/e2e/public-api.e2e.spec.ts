@@ -223,6 +223,20 @@ describe('Public API keys and event webhooks (e2e)', () => {
     expect(all.last7d).toEqual({ delivered: 3, pending: 0, failed: 0 });
   });
 
+  it('a country put on hold or live again fires country.status_changed, so Supply360 acts at once', async () => {
+    const ep = (await admin.post('/webhooks', { url: 'https://hooks.example.com/country', events: ['country.status_changed'] }).expect(201)).body;
+    const c = (await pm.get(`/projects/${projectId}`).expect(200)).body.countries[0];
+    await pm.patch(`/projects/${projectId}/countries/${c.id}`, { status: 'HOLD' }).expect(200);
+    await pm.patch(`/projects/${projectId}/countries/${c.id}`, { targetCompletes: c.targetCompletes }).expect(200); // no status change: no event
+    await pm.patch(`/projects/${projectId}/countries/${c.id}`, { status: 'LIVE' }).expect(200);
+    const q = await prisma.webhookDelivery.findMany({ where: { endpointId: ep.id }, orderBy: { createdAt: 'asc' } });
+    expect(q.map((d) => [(d.payload as { data: { from: string; to: string } }).data.from, (d.payload as { data: { to: string } }).data.to])).toEqual([
+      ['LIVE', 'HOLD'],
+      ['HOLD', 'LIVE'],
+    ]);
+    expect((q[0].payload as { data: object }).data).toMatchObject({ project: { id: projectId, projectCode }, country: { id: c.id, countryCode: 'US' } });
+  });
+
   it('test pings, rotates secrets and keeps endpoints per organization', async () => {
     const ep = (await admin.get('/webhooks').expect(200)).body.endpoints[0];
     sent.length = 0;

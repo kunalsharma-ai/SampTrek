@@ -4,6 +4,7 @@ import { PrismaClient } from '../../src/prisma/client';
 import { mhoWorkbook, t2oWorkbook } from './catalogue-fixture';
 import { api, createApp, login, makeOrg, resetDb } from './helpers';
 import { rateCardHtml } from './rate-card-fixture';
+import { MarketplaceQuotesService } from '../../src/marketplace/marketplace-quotes.service';
 
 /**
  * Marketplace tab of a project (docs/MARKETPLACE.md): works on the project's own markets, shows short names and
@@ -215,6 +216,58 @@ describe('Marketplace project tab (e2e)', () => {
     expect(sr.plan.map((p: { wave: number; released: boolean; markets: { countryCode: string; completes: number }[] }) => [p.wave, p.released, p.markets[0]!.completes])).toEqual([[1, true, 40], [2, true, 60], [3, true, 30], [4, false, 50], [5, false, 20]]);
     expect(sr.markets[0]).toMatchObject({ countryCode: 'US', completes: 200, released: 130 });
     await pm.post(`/projects/${projectId}/marketplace/quotes/launches/${l.id}/cancel`, {}).expect(201);
+  });
+
+  it('releases the next batch by itself: after a time, or once a share of the last batch is complete', async () => {
+    const svc = app.get(MarketplaceQuotesService);
+    const q = (await pm.post(`/projects/${projectId}/marketplace/quotes`, {}).expect(201)).body;
+    if (q.status === 'PENDING_APPROVAL') await admin.post(`/projects/${projectId}/marketplace/quotes/${q.id}/approve`, {}).expect(201);
+    const launch = (autoRelease: unknown) => pm.post(`/projects/${projectId}/marketplace/quotes/${q.id}/launch`, { type: 'batch', plan: [{ [usId]: 50 }, { [usId]: 50 }, { [usId]: 100 }], autoRelease });
+    await launch({ mode: 'interval', minutes: 2 }).expect(400); // at least 5 minutes
+    const l = (await launch({ mode: 'interval', minutes: 120 }).expect(201)).body;
+    expect(await svc.releaseDue(new Date(Date.now() + 60 * 60_000))).toEqual([]); // 1 hour: not yet
+    expect(await svc.releaseDue(new Date(Date.now() + 121 * 60_000))).toEqual([l.code]);
+    await prisma.marketplaceLaunch.update({ where: { id: l.id }, data: { autoRelease: { mode: 'percent', pct: 50 } } });
+    await prisma.projectCountry.update({ where: { id: usId }, data: { completes: 50 + 20 } }); // 20 of batch 2's 50: 40%
+    expect(await svc.releaseDue()).toEqual([]);
+    await prisma.projectCountry.update({ where: { id: usId }, data: { completes: 50 + 25 } }); // 50%
+    expect(await svc.releaseDue()).toEqual([l.code]);
+    const row = await prisma.marketplaceLaunch.findUniqueOrThrow({ where: { id: l.id } });
+    expect(row.released).toBe(3);
+    expect((row.waves as { completes: Record<string, number>; releasedById: string }[]).map((w) => [w.completes[usId], w.releasedById === 'automatic'])).toEqual([[50, false], [50, true], [100, true]]);
+    expect(await svc.releaseDue(new Date(Date.now() + 999 * 60_000))).toEqual([]); // nothing left
+    await prisma.projectCountry.update({ where: { id: usId }, data: { completes: 0 } });
+    await pm.post(`/projects/${projectId}/marketplace/quotes/launches/${l.id}/cancel`, {}).expect(201);
+  });
+
+  it("gives Supply360 its own live entry link, only when it asks by its vendor code", async () => {
+    const v = await prisma.vendor.create({ data: { organizationId: tenant.org.id, name: 'Supply360', code: 'S360', callbackSecret: 'y'.repeat(32) } });
+    const o = await prisma.vendor.create({ data: { organizationId: tenant.org.id, name: 'Other', code: 'OTH', callbackSecret: 'z'.repeat(32) } });
+    await prisma.vendorAllocation.create({ data: { projectCountryId: usId, vendorId: v.id, cpi: 3, targetCompletes: 200, entryCode: 'S360ENTRY', testEntryCode: 'S360TEST' } });
+    await prisma.vendorAllocation.create({ data: { projectCountryId: usId, vendorId: o.id, cpi: 3, targetCompletes: 10, entryCode: 'OTHENTRY', testEntryCode: 'OTHTEST' } });
+    const key = (await admin.post('/api-keys', { name: 'S360 projects', scopes: ['projects:read'] }).expect(201)).body.key;
+    const get = (q: string) => request(app.getHttpServer()).get(`/api/v1/public/projects/MK1${q}`).set('Authorization', `Bearer ${key}`).expect(200);
+    const links = (b: { markets: { countryCode: string; vendorLinks: { vendor: { code: string }; entryLink?: string | null }[] }[] }) => b.markets.find((m) => m.countryCode === 'US')!.vendorLinks.map((x) => [x.vendor.code, x.entryLink]);
+    expect(links((await get('')).body)).toEqual([['S360', undefined], ['OTH', undefined]]);
+    const own = links((await get('?vendor=S360')).body);
+    expect(own[0]![1]).toMatch(/\/s\/S360ENTRY\?uid=\[UID\]$/);
+    expect(own[1]![1]).toBeUndefined();
+    expect(JSON.stringify((await get('?vendor=S360')).body)).not.toContain('OTHENTRY');
+
+    // Exact quotas of the open launch are quota cells Supply360 reads, one per answer.
+    const hard = { panel: 't2o', key: 'gender', chosen: ['Male', 'Female'], mode: 'hard', targets: { Male: 60, Female: 40 } };
+    await pm.put(`/projects/${projectId}/marketplace`, { audience: 'cons', selections: [hard], excludedCountryIds: [inId], price: { mode: 'auto', cpi: {} } }).expect(200);
+    const q = (await pm.post(`/projects/${projectId}/marketplace/quotes`, {}).expect(201)).body;
+    if (q.status === 'PENDING_APPROVAL') await admin.post(`/projects/${projectId}/marketplace/quotes/${q.id}/approve`, {}).expect(201);
+    await pm.post(`/projects/${projectId}/marketplace/quotes/${q.id}/launch`, { type: 'full' }).expect(201);
+    const qkey = (await admin.post('/api-keys', { name: 'S360 quotas', scopes: ['quotas:read'] }).expect(201)).body.key;
+    const quotas = (await request(app.getHttpServer()).get('/api/v1/public/projects/MK1/quotas').set('Authorization', `Bearer ${qkey}`).expect(200)).body;
+    const us = quotas.markets.find((m: { countryCode: string }) => m.countryCode === 'US');
+    expect(us.cells.map((c: { group: string; name: string; target: number; conditions: { key: string; values: string[] }[] }) => [c.group, c.name, c.target, c.conditions[0]!.key, c.conditions[0]!.values])).toEqual([
+      ['Gender', 'Male', 120, 'gender', ['Male']],
+      ['Gender', 'Female', 80, 'gender', ['Female']],
+    ]);
+    expect(us.cells[0].id).toMatch(/^mk-[0-9a-f]{20}$/);
   });
 
   it('says plainly when pricing is not set up', async () => {
