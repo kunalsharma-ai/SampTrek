@@ -10,6 +10,7 @@
  * - Every number is the model's estimate (pricing-engine.ts). SampTrek takes no live counts from anyone.
  */
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser } from '../auth/auth.types';
 import { PrismaService } from '../prisma/prisma.service';
@@ -20,14 +21,24 @@ import { settingErrors } from './catalogue.service';
 import { EngineError, EngineResult, EngineSelection, estimate, MARKETPLACE_AUDIENCES, MarketplaceAudience } from './pricing-engine';
 import { RateCardService } from './rate-card.service';
 
-export interface DraftSelection { panel: Panel; key: string; chosen: string[] }
-export interface DraftBody { audience: MarketplaceAudience; selections: DraftSelection[]; excludedCountryIds: string[] }
+/** mode: target = any mix; soft = at least / at most (min, max); hard = exact numbers (targets). All in % of completes. */
+export interface DraftSelection { panel: Panel; key: string; chosen: string[]; mode?: 'target' | 'soft' | 'hard'; targets?: Record<string, number>; min?: Record<string, number>; max?: Record<string, number> }
+export interface DraftPrice { mode: 'auto' | 'manual'; cpi: Record<string, number> }
+export interface DraftBody { audience: MarketplaceAudience; selections: DraftSelection[]; excludedCountryIds: string[]; price?: DraftPrice | null }
 
 /** What each audience card says. */
 export const AUDIENCE_CARDS: Record<MarketplaceAudience, string> = {
   cons: 'General population', b2b: 'Job role, company size, industry', teen: 'Ages 13–17, with parent consent',
   hcp: 'Doctors, nurses, specialists', pt: 'By condition and treatment', cg: 'Caring for a family member', tpt: 'Teens with a condition',
 };
+
+/** Only the fields a selection may carry, quota numbers only for chosen answers. */
+export function cleanSelection(s: DraftSelection): DraftSelection {
+  const chosen = [...new Set(s.chosen)];
+  const pick = (m?: Record<string, number>) => (m ? Object.fromEntries(Object.entries(m).filter(([k, v]) => chosen.includes(k) && Number.isFinite(v))) : undefined);
+  const mode = s.mode && s.mode !== 'target' ? s.mode : undefined;
+  return { panel: s.panel, key: s.key, chosen, ...(mode ? { mode } : {}), ...(mode === 'hard' ? { targets: pick(s.targets) } : {}), ...(mode === 'soft' ? { min: pick(s.min), max: pick(s.max) } : {}) };
+}
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const round = (v: number) => Math.round(v * 100) / 100;
@@ -88,6 +99,21 @@ export class MarketplaceService {
       keys.set(r.sourceKey, { name: s?.displayName || r.shortLabel || r.sourceKey, category: r.presentationCategory, answerType: r.answerType, optionCount: r.optionCount, restricted, rowOrder: r.rowOrder });
     }
     return { ...src, keys };
+  }
+
+  /** Short names of attributes (for Supply360 and emails): the Console Admin's name, else the automatic one. Never the question. */
+  async names(_organizationId: string, audience: MarketplaceAudience, sels: { panel: string; key: string }[]): Promise<Record<string, string>> {
+    const src = await this.panelFor(audience);
+    if (!src || !sels.length) return {};
+    const keys = sels.map((s) => s.key);
+    const [rows, settings] = await Promise.all([
+      this.prisma.catalogueAttribute.findMany({ where: { importId: src.importId, sourceKey: { in: keys } }, select: { sourceKey: true, shortLabel: true }, orderBy: { rowOrder: 'asc' } }),
+      this.prisma.attributeSetting.findMany({ where: { panel: src.panel, sourceKey: { in: keys } }, select: { sourceKey: true, displayName: true } }),
+    ]);
+    const out: Record<string, string> = {};
+    for (const r of rows) if (!out[r.sourceKey]) out[r.sourceKey] = r.shortLabel || r.sourceKey;
+    for (const x of settings) if (x.displayName) out[x.sourceKey] = x.displayName;
+    return out;
   }
 
   async audiences() {
@@ -172,6 +198,7 @@ export class MarketplaceService {
         // A selection whose attribute was switched off since is shown as gone, not silently dropped.
         selections: selections.map((s) => ({ ...s, name: o?.panel === s.panel ? o.keys.get(s.key)?.name ?? null : null, offered: o?.panel === s.panel && o.keys.has(s.key) })),
         excludedCountryIds: d?.excludedCountryIds ?? [],
+        price: (d?.price as unknown as DraftPrice | null) ?? { mode: 'auto', cpi: {} },
         updatedAt: d?.updatedAt ?? null,
       },
     };
@@ -195,7 +222,7 @@ export class MarketplaceService {
   async save(u: AuthUser, projectId: string, b: DraftBody) {
     const p = await this.project(u, projectId);
     await this.check(u, p, b);
-    const data = { audience: b.audience, selections: b.selections.map((s) => ({ panel: s.panel, key: s.key, chosen: [...new Set(s.chosen)] })), excludedCountryIds: b.excludedCountryIds, updatedById: u.id };
+    const data = { audience: b.audience, selections: b.selections.map(cleanSelection) as unknown as Prisma.InputJsonValue, excludedCountryIds: b.excludedCountryIds, price: (b.price ?? { mode: 'auto', cpi: {} }) as unknown as Prisma.InputJsonValue, updatedById: u.id };
     const first = !p.marketplaceDraft;
     await this.prisma.marketplaceDraft.upsert({ where: { projectId }, create: { organizationId: u.organizationId, projectId, ...data }, update: data });
     if (first || p.marketplaceDraft!.audience !== b.audience) {
@@ -222,13 +249,21 @@ export class MarketplaceService {
 
     const rows: { market: (typeof markets)[number]; resolved: EngineSelection[]; r: EngineResult | null; error: string | null }[] = [];
     for (const c of markets) {
-      const resolved = await this.rateCards.resolveSelections(b.audience, c.countryCode, sels.map((s) => ({ panel: s.panel, key: s.key, chosen: s.chosen })));
+      const resolved = await this.rateCards.resolveSelections(b.audience, c.countryCode, sels.map(cleanSelection));
       try { rows.push({ market: c, resolved, r: run(resolved, c), error: null }); }
       catch (e) { if (e instanceof EngineError) rows.push({ market: c, resolved, r: null, error: e.message }); else throw e; }
     }
     const priced = rows.filter((x) => x.r);
+    const own = b.price?.mode === 'manual' ? b.price.cpi : {};
+    const cpiOf = (x: (typeof rows)[number]) => (own[x.market.id] != null ? round(own[x.market.id]!) : x.r!.recommendedCpi);
     const n = priced.reduce((a, x) => a + x.market.targetCompletes, 0);
-    const total = priced.reduce((a, x) => a + x.r!.recommendedCpi * x.market.targetCompletes, 0);
+    const total = priced.reduce((a, x) => a + cpiOf(x) * x.market.targetCompletes, 0);
+    const recTotal = priced.reduce((a, x) => a + x.r!.recommendedCpi * x.market.targetCompletes, 0);
+    const below = priced.filter((x) => cpiOf(x) < x.r!.minimumCpi).map((x) => x.market.id);
+    const hardQuotas = sels.some((s) => s.mode === 'hard');
+    const approval: string[] = [];
+    if (below.length) approval.push('An own price is below the minimum.');
+    if (hardQuotas && rc.data.settings.launch.hardNeedsApproval) approval.push('Exact-number quotas need an Admin’s approval (rate card setting).');
     const minTotal = priced.reduce((a, x) => a + x.r!.minimumCpi * x.market.targetCompletes, 0);
 
     // Funnel and suggestions for the market that most needs help (else the first one).
@@ -261,14 +296,19 @@ export class MarketplaceService {
     return {
       basis: 'estimate', currency: rc.data.currency, rateCardVersion: rc.version, rateCardDataVersion: rc.data.dataVersion,
       totals: {
-        completes: n, total: round(total), minimumTotal: round(minTotal), averageCpi: n ? round(total / n) : 0, averageMinimumCpi: n ? round(minTotal / n) : 0,
+        completes: n, total: round(total), recommendedTotal: round(recTotal), minimumTotal: round(minTotal), averageCpi: n ? round(total / n) : 0, averageRecommendedCpi: n ? round(recTotal / n) : 0, averageMinimumCpi: n ? round(minTotal / n) : 0,
         feasible: priced.reduce((a, x) => a + x.r!.feasible, 0), fieldDays: priced.reduce<number | null>((a, x) => (x.r!.fieldDays == null ? a : Math.max(a ?? 0, x.r!.fieldDays)), null),
         short: priced.filter((x) => x.r!.status !== 'ok').map((x) => x.market.id),
       },
+      priceMode: b.price?.mode === 'manual' ? 'manual' : 'auto',
+      approval: { needed: approval.length > 0, reasons: approval, belowMinimum: below },
+      launchSettings: rc.data.settings.launch,
+      rateCardId: rc.id,
       markets: rows.map((x) => ({
         id: x.market.id, countryCode: x.market.countryCode, completes: x.market.targetCompletes, loi: x.market.loiMinutes, ir: x.market.irPercent, error: x.error,
         ...(x.r ? {
-          market: x.r.market, recommendedCpi: x.r.recommendedCpi, minimumCpi: x.r.minimumCpi, feasible: x.r.feasible, status: x.r.status, fieldDays: x.r.fieldDays,
+          market: x.r.market, recommendedCpi: x.r.recommendedCpi, minimumCpi: x.r.minimumCpi, cpi: cpiOf(x), belowMinimum: below.includes(x.market.id),
+          cells: x.r.cells, feasible: x.r.feasible, status: x.r.status, fieldDays: x.r.fieldDays,
           targeting: x.r.targeting.map((t) => ({ key: t.sourceKey, name: t.label, incidencePct: t.incidencePct })),
           // Answers picked for another country are expected with country-specific answers; an attribute with no answer
           // for this market is named instead, because it then does not narrow this market at all.

@@ -436,7 +436,7 @@ export const HELP: Record<string, HelpEntry> = {
   },
   'tab:Marketplace': {
     what: 'Build this project\'s audience from the panel attributes and see SampTrek\'s estimated CPI, feasibility and field time for each market.',
-    how: 'Pick an audience, untick markets to leave out, add filters and their answers. The price and reach update as you go; your choices save on their own.',
+    how: 'Pick an audience and filters, set quotas and your price, then confirm. Below the minimum an Admin approves. Then launch full, soft or batch.',
     where: 'Countries, completes, LOI and IR come from Overview. Numbers are SampTrek estimates, not live panel counts.',
   },
   'tab:History': {

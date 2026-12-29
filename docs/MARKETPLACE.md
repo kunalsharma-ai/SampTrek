@@ -1,10 +1,9 @@
 # Marketplace tab (project)
 
 The Marketplace lets a project manager build the audience of an existing project and see SampTrek's estimated
-CPI, feasibility and field time for each of the project's markets while they work. It is PR C of the Marketplace
-plan: the catalogue ([MARKETPLACE_CATALOGUE.md](MARKETPLACE_CATALOGUE.md)) and the rate card and model
-([MARKETPLACE_RATE_CARD.md](MARKETPLACE_RATE_CARD.md)) come first. Quotas, own price with approval (approval
-snapshot) and launch to Supply360 follow in later updates.
+CPI, feasibility and field time for each of the project's markets while they work. It is It builds on the catalogue ([MARKETPLACE_CATALOGUE.md](MARKETPLACE_CATALOGUE.md)) and the rate card and model
+([MARKETPLACE_RATE_CARD.md](MARKETPLACE_RATE_CARD.md)). Quotas, own price with Admin approval, the approval snapshot
+and full / soft / batch launch to Supply360 are below.
 
 ## Where people see it
 
@@ -61,5 +60,48 @@ not target.
 Royal-blue hero with live numbers that count up, glass tiles, a colour per attribute category, cards that lift on
 hover, bars that grow, and a bottom bar that stays in view with the total and the next step. All motion follows the
 app's motion setting and the system's reduced-motion choice.
+
+## Quotas
+
+With two or more answers chosen, the user picks how the completes split: **Any mix** (no quota), **At least / at
+most** (soft quota, % per answer) or **Exact numbers** (hard quota, % per answer, must add up to 100). Quotas add the
+rate card's quota uplift to the price and lower feasibility by its efficiency; each cell shows the completes needed and
+about how many are available.
+
+## Own price and approval
+
+The user keeps SampTrek's recommended price or sets their own per market. A quote is **confirmed** with the saved
+draft: it is priced on the active rate card and frozen as a `MarketplaceQuote` (the approval snapshot: rate card
+version, audience, attributes, quotas, every market's completes, recommended / minimum / agreed CPI). It is approved at
+once unless
+
+- an own price is below the market's minimum, or
+- it has exact-number quotas and the rate card's `launch.hardNeedsApproval` is on.
+
+Then it waits for an **Admin** of the organisation (emailed when email is set up), who approves or does not, with a
+note. Confirming again supersedes the older open quote. Rate card changes never touch a confirmed quote.
+
+## Launch and Supply360
+
+Only an approved quote launches, as **full** (everything at once), **soft** (a share first, `launch.softMin` to
+`softMax` completes per market; the rest is released later, by an Admin when `launch.softNeedsApproval` is on) or
+**batch** (2 to `launch.maxBatches` parts, at least `launch.minBatch` each; split equally by default, or the user
+types the size of every batch per market, and each market's batches must add up to its completes). `launch.requireSoftFirst` blocks a full
+launch. A launch is a `MarketplaceLaunch` with code `SR-<project code>-01`; a project has at most one open launch, so
+the same sample request is never sent twice. It can be stopped. The whole plan (every wave and its size per market) is
+fixed at launch in `MarketplaceLaunch.plan`, and "Release" sends exactly the next planned wave.
+
+Supply360 reads launches with an API key that has the **marketplace:read** permission:
+
+| Method | Path | What |
+|---|---|---|
+| GET | `/api/v1/public/sample-requests?status=&updatedSince=&limit=&cursor=` | Sample requests, latest change first |
+| GET | `/api/v1/public/sample-requests/:code` | One: audience segment, panel attribute keys and saved values, quotas, markets with released completes and CPI, and `plan` (every wave with its size per market and whether it is released), so Supply360 shows the same batches |
+
+The payload uses the vendor title of the project, never its internal name. Supply360 matches the attributes to MADP
+and sends the invitations; completes arrive in the project as usual.
+
+Project API: `GET|POST /projects/:id/marketplace/quotes`, `POST …/quotes/:quoteId/approve|reject|launch`,
+`POST …/quotes/launches/:launchId/release|cancel`.
 
 Tests: `apps/api/test/e2e/marketplace-project.e2e.spec.ts`.

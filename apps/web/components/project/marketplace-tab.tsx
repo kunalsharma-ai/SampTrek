@@ -6,10 +6,11 @@
  * - Countries, completes, LOI and IR are the project's own markets (Overview tab); nothing is copied here.
  * - Attributes show their short name and answers only. The original panel question is never sent to this page.
  * - Every number is an estimate from SampTrek's own model; nothing here is a live count.
- * - The audience and targeting are saved as you go. Quotas, own price with approval and launch follow in later updates.
+ * - The audience, quotas and own price are saved as you go. A confirmed price is frozen (approval snapshot); below the
+ *   minimum it waits for an Admin. An approved price launches full, soft or batch as one sample request for Supply360.
  */
 import clsx from 'clsx';
-import { ArrowLeft, ArrowRight, Check, ChevronDown, Loader2, Lock, Plus, Search, Sparkles, Users, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, ChevronDown, Loader2, Plus, Search, Sparkles, Users, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ErrorBox, Loading } from '@/components/ui';
 import { api, get } from '@/lib/api';
@@ -17,17 +18,21 @@ import { countryName, flag } from '@/lib/countries';
 
 type Panel = 't2o' | 'mfr' | 'mho';
 type Audience = 'cons' | 'b2b' | 'teen' | 'hcp' | 'pt' | 'cg' | 'tpt';
-interface Sel { panel: Panel; key: string; chosen: string[]; name?: string | null; offered?: boolean }
+type QMode = 'target' | 'soft' | 'hard';
+interface Sel { panel: Panel; key: string; chosen: string[]; name?: string | null; offered?: boolean; mode?: QMode; targets?: Record<string, number>; min?: Record<string, number>; max?: Record<string, number> }
+interface Price { mode: 'auto' | 'manual'; cpi: Record<string, number> }
 interface Market { id: string; countryCode: string; language: string; targetGroup: string | null; status: string; loi: number; ir: number; completes: number; included: boolean }
-interface Tab { project: { id: string; name: string; projectCode: string; status: string }; markets: Market[]; draft: { audience: Audience; selections: Sel[]; excludedCountryIds: string[]; updatedAt: string | null } }
+interface Tab { project: { id: string; name: string; projectCode: string; status: string }; markets: Market[]; draft: { audience: Audience; selections: Sel[]; excludedCountryIds: string[]; price: Price; updatedAt: string | null } }
 interface AttrRow { panel: Panel; key: string; name: string; category: string; multiple: boolean; optionCount: number; restricted: boolean }
 interface Answers { panel: Panel; key: string; name: string; category: string; multiple: boolean; list: boolean; total: number; byCountry: boolean; options: { label: string; value: string; sharePct: number }[] }
 interface Line { label: string; amount: number }
-interface QMarket { id: string; countryCode: string; completes: number; loi: number; ir: number; error: string | null; market?: string; recommendedCpi?: number; minimumCpi?: number; feasible?: number; status?: 'ok' | 'edge' | 'over' | 'none'; fieldDays?: number | null; targeting?: { key: string; name: string; incidencePct: number }[]; missing?: string[]; lines?: Line[]; warnings?: string[] }
+interface QMarket { id: string; countryCode: string; completes: number; loi: number; ir: number; error: string | null; market?: string; recommendedCpi?: number; minimumCpi?: number; feasible?: number; status?: 'ok' | 'edge' | 'over' | 'none'; fieldDays?: number | null; targeting?: { key: string; name: string; incidencePct: number }[]; missing?: string[]; lines?: Line[]; warnings?: string[]; cpi?: number; belowMinimum?: boolean; cells?: { key: string; kind: 'hard' | 'soft'; label: string; target: number | null; capacity: number; ok: boolean }[] }
 type Change = { kind: 'add_answer'; panel: Panel; key: string; value: string } | { kind: 'remove'; panel: Panel; key: string };
 interface Quote {
   currency: string; rateCardVersion: number;
-  totals: { completes: number; total: number; minimumTotal: number; averageCpi: number; averageMinimumCpi: number; feasible: number; fieldDays: number | null; short: string[] };
+  totals: { completes: number; total: number; recommendedTotal: number; minimumTotal: number; averageCpi: number; averageRecommendedCpi: number; averageMinimumCpi: number; feasible: number; fieldDays: number | null; short: string[] };
+  priceMode: 'auto' | 'manual'; approval: { needed: boolean; reasons: string[]; belowMinimum: string[] };
+  launchSettings: { softDefaultPct: number; softNeedsApproval: boolean; requireSoftFirst: boolean; maxBatches: number; minBatch: number };
   markets: QMarket[];
   focus: { countryId: string; countryCode: string; funnel: { label: string; feasible: number }[]; tips: { text: string; gain: number; change: Change }[] } | null;
 }
@@ -104,6 +109,7 @@ export function MarketplaceTab({ projectId, editable, openOverview }: { projectI
   const [audience, setAudience] = useState<Audience>('cons');
   const [sels, setSels] = useState<Sel[]>([]);
   const [excluded, setExcluded] = useState<string[]>([]);
+  const [price, setPrice] = useState<Price>({ mode: 'auto', cpi: {} });
   const [answers, setAnswers] = useState<Record<string, Answers>>({});
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quoting, setQuoting] = useState(false);
@@ -118,13 +124,13 @@ export function MarketplaceTab({ projectId, editable, openOverview }: { projectI
     Promise.all([get<Tab>(`/projects/${projectId}/marketplace`), get<{ audiences: typeof audiences; rateCard: boolean }>('/marketplace/audiences')])
       .then(([t, a]) => {
         setTab(t); setAudiences(a.audiences); setRateCard(a.rateCard);
-        setAudience(t.draft.audience); setSels(t.draft.selections.filter((s) => s.offered !== false)); setExcluded(t.draft.excludedCountryIds);
+        setAudience(t.draft.audience); setSels(t.draft.selections.filter((s) => s.offered !== false)); setExcluded(t.draft.excludedCountryIds); setPrice(t.draft.price ?? { mode: 'auto', cpi: {} });
         loaded.current = true;
       })
       .catch(setError);
   }, [projectId]);
 
-  const body = useMemo(() => ({ audience, selections: sels.map(({ panel, key, chosen }) => ({ panel, key, chosen })), excludedCountryIds: excluded }), [audience, sels, excluded]);
+  const body = useMemo(() => ({ audience, selections: sels.map(({ panel, key, chosen, mode, targets, min, max }) => ({ panel, key, chosen, mode, targets, min, max })), excludedCountryIds: excluded, price }), [audience, sels, excluded, price]);
   const included = tab?.markets.filter((m) => !excluded.includes(m.id)) ?? [];
   const firstCountry = included[0]?.countryCode;
 
@@ -274,13 +280,13 @@ export function MarketplaceTab({ projectId, editable, openOverview }: { projectI
                   <div className="mt-1 text-[15px] leading-relaxed">{summary}</div>
                 </div>
 
-                {sels.map((s) => <Chosen key={s.key} s={s} answers={answers} countries={[...new Set(included.map((m) => m.countryCode))]} editable={editable} toggle={toggle} remove={remove} load={loadAnswers} reach={quote?.markets.find((m) => m.countryCode === firstCountry)?.targeting?.find((t) => t.key === s.key)?.incidencePct} />)}
+                {sels.map((s) => <Chosen key={s.key} s={s} update={(next) => setSels((all) => all.map((x) => (x.key === s.key ? next : x)))} answers={answers} countries={[...new Set(included.map((m) => m.countryCode))]} editable={editable} toggle={toggle} remove={remove} load={loadAnswers} reach={quote?.markets.find((m) => m.countryCode === firstCountry)?.targeting?.find((t) => t.key === s.key)?.incidencePct} />)}
 
                 {editable && <Browser audience={audience} chosen={sels.map((s) => s.key)} add={add} />}
               </section>
             </>
           ) : (
-            <PriceStep quote={quote} tab={tab} excluded={excluded} />
+            <PriceStep quote={quote} tab={tab} excluded={excluded} price={price} setPrice={setPrice} editable={editable} flush={() => api(`/projects/${projectId}/marketplace`, { method: 'PUT', json: body })} />
           )}
 
           {/* Always in view: the total, the state of the audience and the next step. */}
@@ -292,7 +298,7 @@ export function MarketplaceTab({ projectId, editable, openOverview }: { projectI
             </div>
             {step === 'audience'
               ? <button onClick={() => setStep('price')} className="flex min-h-[44px] items-center gap-2 rounded-xl bg-white px-5 text-sm font-bold text-blue-900 shadow-lg transition hover:-translate-y-0.5">Next: Price &amp; launch <ArrowRight className="h-4 w-4" /></button>
-              : <button disabled title="Launching from the Marketplace comes in the next update" className="flex min-h-[44px] cursor-not-allowed items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 px-5 text-sm font-bold opacity-60"><Lock className="h-4 w-4" /> Launch (coming soon)</button>}
+              : <span className="text-xs text-slate-300">Confirm the price and launch below</span>}
           </div>
         </div>
 
@@ -320,7 +326,7 @@ export function MarketplaceTab({ projectId, editable, openOverview }: { projectI
 }
 
 /** One chosen attribute: its answers as pills with the share of people giving each. */
-function Chosen({ s, answers, countries, editable, toggle, remove, load, reach }: { s: Sel; answers: Record<string, Answers>; countries: string[]; editable: boolean; toggle: (s: Sel, v: string) => void; remove: (k: string) => void; load: (s: { panel: Panel; key: string }, country?: string, q?: string) => Promise<Answers>; reach?: number }) {
+function Chosen({ s, update, answers, countries, editable, toggle, remove, load, reach }: { s: Sel; update: (s: Sel) => void; answers: Record<string, Answers>; countries: string[]; editable: boolean; toggle: (s: Sel, v: string) => void; remove: (k: string) => void; load: (s: { panel: Panel; key: string }, country?: string, q?: string) => Promise<Answers>; reach?: number }) {
   const [q, setQ] = useState('');
   const [found, setFound] = useState<Answers['options'] | null>(null);
   const [country, setCountry] = useState<string | undefined>(countries[0]);
@@ -387,6 +393,45 @@ function Chosen({ s, answers, countries, editable, toggle, remove, load, reach }
           );
         })}
       </div>
+      {s.chosen.length > 1 && <Quota s={s} update={update} editable={editable} labelOf={(v) => [...shown, ...Object.values(answers).flatMap((x) => x.options)].find((o) => o.value === v)?.label ?? v} />}
+    </div>
+  );
+}
+
+/** How the completes split over the chosen answers, in plain words. */
+function Quota({ s, update, editable, labelOf }: { s: Sel; update: (s: Sel) => void; editable: boolean; labelOf: (v: string) => string }) {
+  const mode = s.mode ?? 'target';
+  const even = Math.round(100 / s.chosen.length);
+  const set = (m: QMode) => update({ ...s, mode: m, targets: m === 'hard' ? Object.fromEntries(s.chosen.map((v, i) => [v, s.targets?.[v] ?? (i === s.chosen.length - 1 ? 100 - even * (s.chosen.length - 1) : even)])) : s.targets, min: m === 'soft' ? s.min ?? {} : s.min, max: m === 'soft' ? s.max ?? {} : s.max });
+  const sum = s.chosen.reduce((a, v) => a + (+(s.targets?.[v] ?? 0)), 0);
+  const MODES: [QMode, string, string][] = [['target', 'Any mix', 'Anyone who matches counts. Fastest and cheapest.'], ['soft', 'At least / at most', 'A range per answer.'], ['hard', 'Exact numbers', 'Fixed share per answer. Adds to the price.']];
+  return (
+    <div className="mt-3 rounded-2xl bg-sunken/70 p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs font-semibold text-muted">How should the completes split?</span>
+        <div role="radiogroup" aria-label={`Quota for ${s.name}`} className="flex overflow-hidden rounded-xl border border-line">
+          {MODES.map(([k, l, d]) => <button key={k} role="radio" aria-checked={mode === k} title={d} disabled={!editable} onClick={() => set(k)} className={clsx('min-h-[36px] px-3 text-xs font-semibold', mode === k ? 'bg-blue-600 text-white' : 'bg-panel text-ink hover:bg-sunken')}>{l}</button>)}
+        </div>
+        <span className="text-xs text-muted">{MODES.find((m) => m[0] === mode)?.[2]}</span>
+      </div>
+      {mode === 'hard' && (
+        <div className="mt-3 flex flex-wrap items-end gap-3">
+          {s.chosen.map((v) => <label key={v} className="w-36 text-xs text-muted">{labelOf(v)} (%)<input type="number" min={0} max={100} className="input mt-1" disabled={!editable} value={s.targets?.[v] ?? ''} onChange={(e) => update({ ...s, targets: { ...s.targets, [v]: Number(e.target.value) } })} /></label>)}
+          <span className={clsx('pb-2 text-xs font-bold', Math.round(sum) === 100 ? 'text-emerald-600' : 'text-rose-600')}>Total {Math.round(sum)}%{Math.round(sum) === 100 ? ' ✓' : ' (must be 100%)'}</span>
+        </div>
+      )}
+      {mode === 'soft' && (
+        <div className="mt-3 flex flex-wrap gap-3">
+          {s.chosen.map((v) => (
+            <div key={v} className="text-xs text-muted"><div className="mb-1 font-semibold text-ink">{labelOf(v)}</div>
+              <div className="flex gap-1.5">
+                <input type="number" min={0} max={100} placeholder="at least %" aria-label={`${labelOf(v)} at least %`} className="input w-24" disabled={!editable} value={s.min?.[v] ?? ''} onChange={(e) => update({ ...s, min: { ...s.min, [v]: Number(e.target.value) } })} />
+                <input type="number" min={0} max={100} placeholder="at most %" aria-label={`${labelOf(v)} at most %`} className="input w-24" disabled={!editable} value={s.max?.[v] ?? ''} onChange={(e) => update({ ...s, max: { ...s.max, [v]: Number(e.target.value) } })} />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -487,39 +532,137 @@ function PriceBuild({ m, currency }: { m?: QMarket; currency: string }) {
   );
 }
 
-function PriceStep({ quote, tab, excluded }: { quote: Quote | null; tab: Tab; excluded: string[] }) {
+interface QuoteRow {
+  id: string; number: number; status: 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'SUPERSEDED' | 'LAUNCHED'; currency: string; rateCardVersion: number; priceMode: string; needsApproval: boolean;
+  markets: { countryId: string; countryCode: string; completes: number; cpi: number; recommendedCpi: number; minimumCpi: number; belowMinimum: boolean }[];
+  totals: { completes: number; total: number; averageCpi: number; approvalReasons?: string[] };
+  requestedBy: string | null; decidedBy: string | null; requestNote: string | null; decisionNote: string | null; createdAt: string; decidedAt: string | null;
+  launches: { id: string; code: string; type: 'full' | 'soft' | 'batch'; softPct: number | null; batches: number | null; released: number; status: string; waves: { wave: number; completes: Record<string, number>; releasedAt: string }[]; plan: { completes: Record<string, number> }[] | null; createdBy: string | null; createdAt: string; completes: Record<string, number> }[];
+}
+/** The default batch split, the same as SampTrek's API: equal parts (at least the rate card minimum), the rest last. */
+function splitBatches(markets: { countryId: string; completes: number }[], n: number, minBatch: number) {
+  const left = Object.fromEntries(markets.map((m) => [m.countryId, m.completes]));
+  return Array.from({ length: n }, (_, i) => Object.fromEntries(markets.map((m) => {
+    const v = i < n - 1 ? Math.min(left[m.countryId]!, Math.max(minBatch, Math.ceil(m.completes / n))) : left[m.countryId]!;
+    left[m.countryId] = left[m.countryId]! - v;
+    return [m.countryId, Math.max(0, v)];
+  })));
+}
+
+/** Batch sizes per market, typed by the user; each market's batches must add up to its completes. */
+function BatchPlan({ markets, sizes, setSizes, min, max, minBatch }: { markets: { countryId: string; countryCode: string; completes: number }[]; sizes: Record<string, number>[]; setSizes: (s: Record<string, number>[]) => void; min: number; max: number; minBatch: number }) {
+  const sum = (id: string) => sizes.reduce((a, b) => a + (b[id] ?? 0), 0);
+  return (
+    <div className="mt-3 rounded-2xl border border-line p-4">
+      <div className="flex flex-wrap items-center gap-3 text-xs text-muted">
+        <label className="flex items-center gap-2">Number of batches <input type="number" min={min} max={max} className="input w-20" value={sizes.length} onChange={(e) => { const n = Math.min(max, Math.max(min, Number(e.target.value) || min)); setSizes(splitBatches(markets, n, minBatch)); }} /></label>
+        <button type="button" className="btn-ghost" onClick={() => setSizes(splitBatches(markets, sizes.length, minBatch))}>Split equally</button>
+        <span>Type your own size for any batch. Supply360 shows exactly these batches.</span>
+      </div>
+      <div className="mt-3 overflow-x-auto"><table className="w-full text-sm">
+        <thead><tr className="text-left text-xs text-muted"><th className="py-1.5 pr-3">Batch</th>{markets.map((m) => <th key={m.countryId} className="px-2"><span className="flag mr-1" aria-hidden>{flag(m.countryCode)}</span>{m.countryCode}</th>)}<th className="px-2">Total</th></tr></thead>
+        <tbody>
+          {sizes.map((b, i) => (
+            <tr key={i} className="border-t border-line">
+              <td className="py-1.5 pr-3 font-semibold">Batch {i + 1}</td>
+              {markets.map((m) => <td key={m.countryId} className="px-2"><input type="number" min={0} aria-label={`Batch ${i + 1} ${m.countryCode}`} className="input w-24 tabular-nums" value={b[m.countryId] ?? 0} onChange={(e) => setSizes(sizes.map((x, j) => j === i ? { ...x, [m.countryId]: Math.max(0, Math.round(Number(e.target.value) || 0)) } : x))} /></td>)}
+              <td className="px-2 tabular-nums">{int(markets.reduce((a, m) => a + (b[m.countryId] ?? 0), 0))}</td>
+            </tr>
+          ))}
+          <tr className="border-t border-line text-xs">
+            <td className="py-1.5 pr-3 text-muted">Adds up to</td>
+            {markets.map((m) => { const ok = sum(m.countryId) === m.completes; return <td key={m.countryId} className={clsx('px-2 font-semibold tabular-nums', ok ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300')}>{int(sum(m.countryId))} / {int(m.completes)}</td>; })}
+            <td />
+          </tr>
+        </tbody>
+      </table></div>
+    </div>
+  );
+}
+
+const Q_STATUS: Record<QuoteRow['status'], [string, string]> = {
+  PENDING_APPROVAL: ['Waiting for Admin approval', 'bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-200'],
+  APPROVED: ['Approved, ready to launch', 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200'],
+  REJECTED: ['Not approved', 'bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-200'],
+  SUPERSEDED: ['Replaced by a newer quote', 'bg-slate-100 text-slate-700 dark:bg-slate-500/20 dark:text-slate-300'],
+  LAUNCHED: ['Launched', 'bg-blue-100 text-blue-800 dark:bg-blue-500/20 dark:text-blue-200'],
+};
+
+function PriceStep({ quote, tab, excluded, price, setPrice, editable, flush }: { quote: Quote | null; tab: Tab; excluded: string[]; price: Price; setPrice: (p: Price) => void; editable: boolean; flush: () => Promise<unknown> }) {
+  const [rows, setRows] = useState<{ canApprove: boolean; quotes: QuoteRow[] } | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [err, setErr] = useState<unknown>(null);
+  const [note, setNote] = useState('');
+  const [type, setType] = useState<'full' | 'soft' | 'batch'>('soft');
+  const [softPct, setSoftPct] = useState(10);
+  const [sizes, setSizes] = useState<Record<string, number>[]>([]);
+  const [party, setParty] = useState(false);
+  const load = useCallback(() => get<{ canApprove: boolean; quotes: QuoteRow[] }>(`/projects/${tab.project.id}/marketplace/quotes`).then(setRows).catch(setErr), [tab.project.id]);
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (quote?.launchSettings) setSoftPct(quote.launchSettings.softDefaultPct); }, [quote?.launchSettings]);
+  const approvedQuote = rows?.quotes[0]?.status === 'APPROVED' ? rows.quotes[0] : null;
+  useEffect(() => { if (approvedQuote && quote?.launchSettings) setSizes(splitBatches(approvedQuote.markets, Math.min(3, quote.launchSettings.maxBatches), quote.launchSettings.minBatch)); }, [approvedQuote?.id, quote?.launchSettings]); // eslint-disable-line react-hooks/exhaustive-deps
+  const act = async (label: string, f: () => Promise<unknown>) => { setBusy(label); setErr(null); try { await f(); await load(); } catch (e) { setErr(e); } finally { setBusy(null); } };
   if (!quote) return <section className="mk-card p-5 text-sm text-muted">The price shows here once pricing is set up and at least one market is included.</section>;
+  const cur = quote.currency;
+  const markets = tab.markets.filter((m) => !excluded.includes(m.id));
+  const latest = rows?.quotes[0];
+  const open = rows?.quotes.flatMap((q) => q.launches.map((l) => ({ q, l }))).filter((x) => x.l.status === 'OPEN') ?? [];
+  const setAll = (v: number) => setPrice({ mode: 'manual', cpi: Object.fromEntries(markets.map((m) => [m.id, v])) });
   return (
     <>
       <section className="mk-card mk-rise p-5">
         <h3 className="text-lg font-bold">Price per complete</h3>
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          <div className="mk-tilt rounded-2xl border-2 border-blue-600 bg-gradient-to-br from-blue-50 to-cyan-50 p-4 shadow-lg shadow-blue-500/10 dark:from-blue-500/15 dark:to-cyan-500/10">
+          <button disabled={!editable} onClick={() => setPrice({ mode: 'auto', cpi: price.cpi })} className={clsx('mk-tilt rounded-2xl border-2 p-4 text-left', price.mode === 'auto' ? 'border-blue-600 bg-gradient-to-br from-blue-50 to-cyan-50 shadow-lg shadow-blue-500/10 dark:from-blue-500/15 dark:to-cyan-500/10' : 'border-line bg-panel')}>
             <div className="flex items-center gap-2 text-sm text-muted">SampTrek price <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200">Recommended</span></div>
-            <div className="mt-1 text-3xl font-extrabold text-blue-900 dark:text-blue-200">{money(quote.totals.averageCpi, quote.currency)}</div>
-            <div className="text-xs text-muted">Average over the included markets. Launches without approval.</div>
-          </div>
-          <div className="rounded-2xl border-2 border-dashed border-line p-4">
-            <div className="flex items-center gap-2 text-sm text-muted"><Lock className="h-3.5 w-3.5" /> Your own price</div>
-            <div className="mt-1 text-3xl font-extrabold text-muted">{money(quote.totals.averageMinimumCpi, quote.currency)}<span className="text-sm font-medium"> lowest without approval</span></div>
-            <div className="text-xs text-muted">Setting your own price, with your Admin&apos;s approval below this, comes in the next update.</div>
-          </div>
+            <div className="mt-1 text-3xl font-extrabold text-blue-900 dark:text-blue-200">{money(quote.totals.averageRecommendedCpi, cur)}</div>
+            <div className="text-xs text-muted">Average over the included markets. No approval needed.</div>
+          </button>
+          <button disabled={!editable} onClick={() => setPrice({ mode: 'manual', cpi: Object.keys(price.cpi).length ? price.cpi : Object.fromEntries(quote.markets.filter((m) => !m.error).map((m) => [m.id, m.recommendedCpi!])) })} className={clsx('mk-tilt rounded-2xl border-2 p-4 text-left', price.mode === 'manual' ? 'border-blue-600 bg-gradient-to-br from-violet-50 to-blue-50 shadow-lg shadow-violet-500/10 dark:from-violet-500/15 dark:to-blue-500/10' : 'border-line bg-panel')}>
+            <div className="text-sm text-muted">I want to set my own price</div>
+            <div className="mt-1 text-3xl font-extrabold">{price.mode === 'manual' ? money(quote.totals.averageCpi, cur) : '—'}</div>
+            <div className="text-xs text-muted">Below {money(quote.totals.averageMinimumCpi, cur)} needs your Admin&apos;s approval.</div>
+          </button>
         </div>
+        {price.mode === 'manual' && (
+          <div className="mt-4 space-y-3">
+            {markets.length > 1 && <label className="flex items-center gap-2 text-xs text-muted">Same price everywhere <input type="number" min={0.01} step={0.05} className="input w-28" disabled={!editable} placeholder="e.g. 5.00" onChange={(e) => e.target.value && setAll(Number(e.target.value))} /></label>}
+            {markets.map((m) => {
+              const q = quote.markets.find((x) => x.id === m.id);
+              if (!q || q.error) return null;
+              const v = price.cpi[m.id] ?? q.recommendedCpi!;
+              const pos = Math.max(2, Math.min(98, v < q.minimumCpi! ? (v / q.minimumCpi!) * 35 : v < q.recommendedCpi! ? 35 + ((v - q.minimumCpi!) / Math.max(0.01, q.recommendedCpi! - q.minimumCpi!)) * 30 : 65 + Math.min(1, (v - q.recommendedCpi!) / q.recommendedCpi!) * 33));
+              return (
+                <div key={m.id} className="grid items-center gap-3 rounded-2xl border border-line p-3 sm:grid-cols-[180px_120px_1fr]">
+                  <div className="text-sm font-semibold"><span className="flag mr-1" aria-hidden>{flag(m.countryCode)}</span>{countryName(m.countryCode)}</div>
+                  <input type="number" min={0.01} step={0.05} className="input" aria-label={`Price per complete in ${countryName(m.countryCode)}`} disabled={!editable} value={v} onChange={(e) => setPrice({ mode: 'manual', cpi: { ...price.cpi, [m.id]: Number(e.target.value) } })} />
+                  <div>
+                    <div className="relative h-3 rounded-full bg-[linear-gradient(90deg,#fecaca_0%,#fecaca_35%,#fde68a_35%,#fde68a_65%,#bbf7d0_65%)]"><span className="mk-slide absolute -top-1 h-5 w-1 rounded bg-slate-900 dark:bg-white" style={{ left: `${pos}%` }} /></div>
+                    <div className="mt-1 flex justify-between text-[11px] text-muted"><span>Needs approval</span><span>Min {money(q.minimumCpi!, cur)}</span><span>Recommended {money(q.recommendedCpi!, cur)}</span></div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+        {quote.approval.needed && <div className="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200"><strong>Needs your Admin&apos;s approval:</strong> {quote.approval.reasons.join(' ')}</div>}
       </section>
+
       <section className="mk-card mk-rise overflow-x-auto p-5">
         <h3 className="text-lg font-bold">By market</h3>
         <table className="mt-3 w-full text-sm">
           <thead><tr className="text-left text-xs text-muted"><th className="py-2 font-medium">Market</th><th className="font-medium">Completes</th><th className="font-medium">CPI</th><th className="font-medium">Total</th><th className="font-medium">Can likely reach</th><th className="font-medium">Status</th></tr></thead>
           <tbody>
-            {tab.markets.filter((m) => !excluded.includes(m.id)).map((m) => {
+            {markets.map((m) => {
               const q = quote.markets.find((x) => x.id === m.id);
               return (
                 <tr key={m.id} className="border-t border-line">
                   <td className="py-2.5 font-semibold"><span className="flag mr-1" aria-hidden>{flag(m.countryCode)}</span>{countryName(m.countryCode)}</td>
                   <td className="tabular-nums">{int(m.completes)}</td>
                   {q?.error ? <td colSpan={4} className="text-bad">{q.error}</td> : <>
-                    <td className="font-semibold tabular-nums">{money(q?.recommendedCpi ?? 0, quote.currency)}</td>
-                    <td className="tabular-nums">{money((q?.recommendedCpi ?? 0) * m.completes, quote.currency)}</td>
+                    <td className={clsx('font-semibold tabular-nums', q?.belowMinimum && 'text-amber-600')}>{money(q?.cpi ?? 0, cur)}</td>
+                    <td className="tabular-nums">{money((q?.cpi ?? 0) * m.completes, cur)}</td>
                     <td className="tabular-nums">{int(q?.feasible ?? 0)}</td>
                     <td><span className={clsx('rounded-full px-2 py-0.5 text-xs font-semibold', STATUS[q?.status ?? 'ok']![1])}>{STATUS[q?.status ?? 'ok']![0]}</span></td>
                   </>}
@@ -527,22 +670,137 @@ function PriceStep({ quote, tab, excluded }: { quote: Quote | null; tab: Tab; ex
               );
             })}
           </tbody>
-          <tfoot><tr className="border-t-2 border-line font-bold"><td className="py-2.5">Total</td><td className="tabular-nums">{int(quote.totals.completes)}</td><td className="tabular-nums">{money(quote.totals.averageCpi, quote.currency)}</td><td className="tabular-nums">{money(quote.totals.total, quote.currency)}</td><td className="tabular-nums">{int(quote.totals.feasible)}</td><td /></tr></tfoot>
+          <tfoot><tr className="border-t-2 border-line font-bold"><td className="py-2.5">Total</td><td className="tabular-nums">{int(quote.totals.completes)}</td><td className="tabular-nums">{money(quote.totals.averageCpi, cur)}</td><td className="tabular-nums">{money(quote.totals.total, cur)}</td><td className="tabular-nums">{int(quote.totals.feasible)}</td><td /></tr></tfoot>
         </table>
-      </section>
-      <section className="mk-card mk-rise p-5">
-        <h3 className="text-lg font-bold">How should it start?</h3>
-        <div className="mt-4 grid gap-3 sm:grid-cols-3">
-          {([['Full launch', 'Everything goes to field at once. Fastest.', [70]], ['Soft launch', 'A small part first. Check the data, then release the rest.', [14, 56]], ['Batch launch', 'In parts, one after another, spread over days.', [12, 12, 12, 12, 12]]] as const).map(([name, desc, bars], i) => (
-            <div key={name} className={clsx('rounded-2xl border-2 p-4 opacity-80', i === 1 ? 'border-blue-300 bg-blue-50/50 dark:bg-blue-500/10' : 'border-line')}>
-              <div className="flex h-11 items-end gap-1" aria-hidden>{bars.map((w, j) => <span key={j} className={clsx('rounded-md', j === 0 ? 'bg-gradient-to-t from-blue-600 to-cyan-400' : 'bg-blue-200 dark:bg-blue-500/40')} style={{ width: w, height: name === 'Soft launch' && j === 0 ? 14 : 40 }} />)}</div>
-              <div className="mt-3 font-extrabold">{name} {i === 1 && <span className="ml-1 rounded-full bg-emerald-100 px-2 py-0.5 align-middle text-[11px] font-bold text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200">Recommended</span>}</div>
-              <div className="mt-1 text-xs leading-relaxed text-muted">{desc}</div>
+        {quote.markets.some((m) => m.cells?.length) && (
+          <div className="mt-4">
+            <div className="text-sm font-bold">Quota cells</div>
+            <div className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-2">
+              {quote.markets.flatMap((m) => (m.cells ?? []).map((c) => (
+                <div key={`${m.id}${c.key}`} className={clsx('rounded-xl border p-2.5 text-xs', c.ok ? 'border-line' : 'border-rose-300 bg-rose-50 dark:bg-rose-500/10')}>
+                  <div className="font-semibold">{countryName(m.countryCode)} · {c.label}</div>
+                  <div className="text-muted">{c.target != null ? `${int(c.target)} needed · ` : ''}about {int(c.capacity)} available{c.ok ? '' : ' · too few'}</div>
+                </div>
+              )))}
             </div>
-          ))}
-        </div>
-        <p className="mt-3 text-xs text-muted">Launching from the Marketplace, with the launch going to Supply360, comes in the next update.</p>
+          </div>
+        )}
       </section>
+
+      {!!err && <ErrorBox error={err} />}
+
+      {party && (
+        <div role="status" className="mk-party relative overflow-hidden rounded-3xl bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 p-5 text-white shadow-xl">
+          {Array.from({ length: 18 }).map((_, i) => <span key={i} aria-hidden className="mk-confetti" style={{ left: `${(i * 53) % 100}%`, animationDelay: `${(i % 6) * 0.12}s`, background: ['#fde047', '#f472b6', '#a78bfa', '#ffffff', '#38bdf8'][i % 5] }} />)}
+          <div className="relative flex items-center gap-3"><span className="mk-pop grid h-11 w-11 place-items-center rounded-full bg-white/25"><Check className="h-6 w-6" /></span><div><div className="text-lg font-extrabold">Launched!</div><div className="text-sm text-white/90">The sample request is in Supply360&apos;s queue. Completes arrive in this project.</div></div></div>
+        </div>
+      )}
+
+      {/* Open launches: progress per market, next wave, cancel. */}
+      {open.map(({ q, l }) => {
+        const last = l.type === 'full' ? 1 : l.type === 'soft' ? 2 : l.batches ?? 1;
+        const released: Record<string, number> = {};
+        l.waves.forEach((w) => Object.entries(w.completes).forEach(([k, v]) => { released[k] = (released[k] ?? 0) + v; }));
+        return (
+          <section key={l.id} className="mk-card mk-rise p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-lg font-bold">Live in field · {l.code}</h3><span className="text-xs text-muted">{l.type === 'full' ? 'Full launch' : l.type === 'soft' ? `Soft launch ${l.softPct}%` : `Batch launch, ${l.batches} batches`} · wave {l.released} of {last}</span></div>
+            <ol className="mt-4 grid gap-2 sm:grid-cols-4">
+              {[['Request saved', 'Audience, quotas and price saved with the project.'], ['Ready for Supply360', 'Supply360 picks it up over your API key.'], ['Matched in Supply360', 'Attributes matched to panel members.'], ['Completes arriving', 'Each complete lands in this project.']].map(([t, d], i) => (
+                <li key={t} className={clsx('rounded-2xl p-3', i < 2 ? 'bg-gradient-to-br from-blue-600 to-cyan-500 text-white' : 'bg-sunken')}><div className="text-[11px] font-bold opacity-80">STEP {i + 1}</div><div className="text-sm font-bold">{t}</div><div className="mt-0.5 text-[11px] opacity-85">{d}</div></li>
+              ))}
+            </ol>
+            {l.type !== 'full' && (
+              <div className="mt-4 flex flex-wrap gap-2" aria-label="Plan">
+                {(l.plan ?? l.waves.map((w) => ({ completes: w.completes }))).map((p, i) => (
+                  <div key={i} className={clsx('rounded-xl px-3 py-2 text-xs', i < l.released ? 'bg-gradient-to-br from-blue-600 to-cyan-500 text-white' : 'border border-line bg-sunken')}>
+                    <div className="font-bold">{l.type === 'soft' ? (i === 0 ? 'Soft part' : 'The rest') : `Batch ${i + 1}`} {i < l.released ? '· released' : ''}</div>
+                    <div className="tabular-nums opacity-90">{q.markets.map((m) => `${m.countryCode} ${int(p.completes[m.countryId] ?? 0)}`).join(' · ')}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+            <table className="mt-4 w-full text-sm"><tbody>
+              {q.markets.map((m) => {
+                const done = l.completes[m.countryId] ?? 0, rel = released[m.countryId] ?? 0;
+                return (
+                  <tr key={m.countryId} className="border-t border-line">
+                    <td className="w-40 py-2.5 font-semibold"><span className="flag mr-1" aria-hidden>{flag(m.countryCode)}</span>{countryName(m.countryCode)}</td>
+                    <td className="px-3"><div className="relative h-3 overflow-hidden rounded-full bg-sunken"><div className="absolute inset-y-0 left-0 rounded-full bg-blue-200 dark:bg-blue-500/40" style={{ width: `${Math.min(100, (rel / m.completes) * 100)}%` }} /><div className="mk-grow absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-blue-600 to-cyan-400" style={{ width: `${Math.min(100, (done / m.completes) * 100)}%` }} /></div></td>
+                    <td className="w-48 text-xs tabular-nums text-muted">{int(done)} done · {int(rel)} released of {int(m.completes)}</td>
+                  </tr>
+                );
+              })}
+            </tbody></table>
+            {editable && (
+              <div className="mt-4 flex flex-wrap gap-2">
+                {l.released < last && <button className="btn-primary" disabled={!!busy || (l.type === 'soft' && quote.launchSettings.softNeedsApproval && !rows?.canApprove)} title={l.type === 'soft' && quote.launchSettings.softNeedsApproval && !rows?.canApprove ? 'An Admin releases the rest after a soft launch' : undefined} onClick={() => act('release', () => api(`/projects/${tab.project.id}/marketplace/quotes/launches/${l.id}/release`, { method: 'POST', json: {} }))}>{l.type === 'soft' ? 'Release the rest' : `Release batch ${l.released + 1}`}</button>}
+                <button className="btn-ghost" disabled={!!busy} onClick={() => act('cancel', () => api(`/projects/${tab.project.id}/marketplace/quotes/launches/${l.id}/cancel`, { method: 'POST', json: {} }))}>Stop this sample request</button>
+              </div>
+            )}
+          </section>
+        );
+      })}
+
+      {/* Price agreement: submit, approve, launch. */}
+      {!open.length && (
+        <section className="mk-card mk-rise p-5">
+          <h3 className="text-lg font-bold">Confirm the price and launch</h3>
+          {latest && latest.status !== 'SUPERSEDED' && latest.status !== 'LAUNCHED' && (
+            <div className="mt-3 rounded-2xl border border-line p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-sm"><strong>Quote {latest.number}</strong> · {money(latest.totals.total, latest.currency)} · {int(latest.totals.completes)} completes · rate card version {latest.rateCardVersion}</div>
+                <span className={clsx('rounded-full px-2.5 py-1 text-xs font-bold', Q_STATUS[latest.status][1])}>{Q_STATUS[latest.status][0]}</span>
+              </div>
+              <div className="mt-1 text-xs text-muted">Asked by {latest.requestedBy ?? '—'}{latest.requestNote ? `: “${latest.requestNote}”` : ''}{latest.decidedBy ? ` · ${latest.status === 'REJECTED' ? 'not approved' : 'approved'} by ${latest.decidedBy}${latest.decisionNote ? `: “${latest.decisionNote}”` : ''}` : ''}. This price is frozen; later rate card changes do not touch it.</div>
+              {latest.status === 'PENDING_APPROVAL' && rows?.canApprove && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <input className="input max-w-xs" placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} aria-label="Approval note" />
+                  <button className="btn-primary" disabled={!!busy} onClick={() => act('approve', () => api(`/projects/${tab.project.id}/marketplace/quotes/${latest.id}/approve`, { method: 'POST', json: note ? { note } : {} }))}>Approve price</button>
+                  <button className="btn-ghost" disabled={!!busy} onClick={() => act('reject', () => api(`/projects/${tab.project.id}/marketplace/quotes/${latest.id}/reject`, { method: 'POST', json: note ? { note } : {} }))}>Do not approve</button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {editable && (!latest || latest.status !== 'APPROVED') && (
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              {quote.approval.needed && <input className="input max-w-sm" placeholder="Why this price? (for your Admin)" value={note} onChange={(e) => setNote(e.target.value)} aria-label="Note for your Admin" />}
+              <button className="btn-primary" disabled={!!busy || !!quote.totals.short.length} title={quote.totals.short.length ? 'Some markets may not have enough people' : undefined}
+                onClick={() => act('submit', async () => { await flush(); await api(`/projects/${tab.project.id}/marketplace/quotes`, { method: 'POST', json: note ? { note } : {} }); setNote(''); })}>
+                {busy === 'submit' && <Loader2 className="h-4 w-4 animate-spin" />}{quote.approval.needed ? 'Send to my Admin for approval' : latest?.status === 'PENDING_APPROVAL' ? 'Replace with this price' : 'Confirm this price'}
+              </button>
+              {!!quote.totals.short.length && <span className="text-xs text-amber-700 dark:text-amber-300">Widen the audience or lower the completes first: some markets may not have enough people.</span>}
+            </div>
+          )}
+
+          {latest?.status === 'APPROVED' && (
+            <>
+              <div className="mt-4 text-sm font-semibold">How should it start?</div>
+              <div className="mt-2 grid gap-3 sm:grid-cols-3">
+                {([['full', 'Full launch', 'Everything goes to field at once. Fastest.', [70]], ['soft', 'Soft launch', `A small part first (${softPct}%). Check the data, then release the rest.`, [14, 56]], ['batch', 'Batch launch', `In ${sizes.length || 3} parts, one after another. You choose the size of each.`, [12, 12, 12, 12, 12]]] as const).map(([k, name, desc, bars]) => {
+                  const blocked = k === 'full' && quote.launchSettings.requireSoftFirst;
+                  return (
+                    <button key={k} disabled={!editable || blocked} onClick={() => setType(k)} className={clsx('mk-tilt rounded-2xl border-2 p-4 text-left disabled:opacity-50', type === k ? 'border-blue-600 bg-blue-50/60 shadow-lg shadow-blue-500/10 dark:bg-blue-500/10' : 'border-line bg-panel')}>
+                      <div className="flex h-11 items-end gap-1" aria-hidden>{bars.map((w, j) => <span key={j} className={clsx('rounded-md', j === 0 ? 'bg-gradient-to-t from-blue-600 to-cyan-400' : 'bg-blue-200 dark:bg-blue-500/40')} style={{ width: w, height: k === 'soft' && j === 0 ? 14 : 40 }} />)}</div>
+                      <div className="mt-3 font-extrabold">{name} {k === 'soft' && <span className="ml-1 rounded-full bg-emerald-100 px-2 py-0.5 align-middle text-[11px] font-bold text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200">Recommended</span>}</div>
+                      <div className="mt-1 text-xs leading-relaxed text-muted">{blocked ? 'Your rate card asks for a soft launch first.' : desc}</div>
+                    </button>
+                  );
+                })}
+              </div>
+              {type === 'soft' && <label className="mt-3 flex items-center gap-2 text-xs text-muted">Soft launch size <input type="number" min={1} max={100} className="input w-20" value={softPct} onChange={(e) => setSoftPct(Number(e.target.value) || 10)} />% of completes</label>}
+              {type === 'batch' && <BatchPlan markets={latest.markets} sizes={sizes} setSizes={setSizes} min={2} max={quote.launchSettings.maxBatches} minBatch={quote.launchSettings.minBatch} />}
+              {editable && (
+                <button className="mt-4 flex min-h-[48px] items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 px-6 text-base font-bold text-white shadow-lg shadow-blue-500/30 transition hover:-translate-y-0.5 disabled:opacity-60" disabled={!!busy || (type === 'batch' && latest.markets.some((m) => sizes.reduce((a, b) => a + (b[m.countryId] ?? 0), 0) !== m.completes))}
+                  onClick={() => act('launch', async () => { await api(`/projects/${tab.project.id}/marketplace/quotes/${latest.id}/launch`, { method: 'POST', json: { type, ...(type === 'soft' ? { softPct } : {}), ...(type === 'batch' ? { plan: sizes } : {}) } }); setParty(true); setTimeout(() => setParty(false), 6000); })}>
+                  {busy === 'launch' ? <Loader2 className="h-5 w-5 animate-spin" /> : <Sparkles className="h-5 w-5" />} Launch · {money(latest.totals.total, latest.currency)}
+                </button>
+              )}
+              <p className="mt-2 text-xs text-muted">Launching sends one sample request to Supply360, which finds and invites the matching panel members.</p>
+            </>
+          )}
+        </section>
+      )}
     </>
   );
 }

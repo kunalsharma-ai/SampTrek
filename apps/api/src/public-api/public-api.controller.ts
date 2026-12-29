@@ -10,6 +10,8 @@ import { ProjectsService } from '../projects/projects.service';
 import { ApiKeyGuard, ApiRequest, Scope } from './api-key.guard';
 import { ApiKeysController, ApiKeysService } from './api-keys';
 import { openApiSpec } from './openapi';
+import { MarketplaceModule } from '../marketplace/catalogue.controller';
+import { MarketplaceQuotesService } from '../marketplace/marketplace-quotes.service';
 
 const num = (d: number | null | undefined) => (d == null ? null : Number(d));
 const iso = /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:?\d{2})?)?$/;
@@ -22,6 +24,7 @@ export const sessionsQuery = z.object({
   outcomeSince: since,
   ...page,
 });
+export const sampleRequestsQuery = z.object({ status: z.enum(['OPEN', 'CANCELLED', 'COMPLETED']).optional(), updatedSince: since, ...page });
 export const financeQuery = z.object({ status: z.string().regex(/^[A-Z]+$/).optional(), updatedSince: since, ...page });
 
 export const projectPatch = z.object({
@@ -58,7 +61,21 @@ export class PublicApiController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly projects: ProjectsService,
+    private readonly marketplace: MarketplaceQuotesService,
   ) {}
+
+  /** Marketplace launches, for Supply360 (docs/MARKETPLACE.md "Supply360"). */
+  @Get('sample-requests')
+  @Scope('marketplace:read')
+  sampleRequests(@Req() req: ApiRequest, @Query(new ZodPipe(sampleRequestsQuery)) q: z.infer<typeof sampleRequestsQuery>) {
+    return this.marketplace.sampleRequests(req.apiKey!.organizationId, q);
+  }
+
+  @Get('sample-requests/:code')
+  @Scope('marketplace:read')
+  sampleRequest(@Req() req: ApiRequest, @Param('code') code: string) {
+    return this.marketplace.sampleRequest(req.apiKey!.organizationId, code);
+  }
 
   @Get('me')
   async me(@Req() req: ApiRequest) {
@@ -250,5 +267,5 @@ export class OpenApiController {
   }
 }
 
-@Module({ imports: [ProjectsModule], controllers: [OpenApiController, PublicApiController, ApiKeysController], providers: [ApiKeysService, ApiKeyGuard] })
+@Module({ imports: [ProjectsModule, MarketplaceModule], controllers: [OpenApiController, PublicApiController, ApiKeysController], providers: [ApiKeysService, ApiKeyGuard] })
 export class PublicApiModule {}
