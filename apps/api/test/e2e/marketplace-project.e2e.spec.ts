@@ -270,6 +270,57 @@ describe('Marketplace project tab (e2e)', () => {
     expect(us.cells[0].id).toMatch(/^mk-[0-9a-f]{20}$/);
   });
 
+  it('nests exact quotas: one cell per combination, with own numbers, and Supply360 gets every combination', async () => {
+    const open = await prisma.marketplaceLaunch.findFirst({ where: { projectId, status: 'OPEN' } });
+    if (open) await pm.post(`/projects/${projectId}/marketplace/quotes/launches/${open.id}/cancel`, {}).expect(201);
+    const gender = { panel: 't2o', key: 'gender', chosen: ['Male', 'Female'], mode: 'hard', targets: { Male: 60, Female: 40 } };
+    const emp = { panel: 't2o', key: 'empstat', chosen: ['Employed full-time', 'Student'], mode: 'hard', targets: { 'Employed full-time': 75, Student: 25 } };
+    const base = { audience: 'cons', selections: [gender, emp], excludedCountryIds: [inId], price: { mode: 'auto', cpi: {} } };
+
+    const separate = (await pm.post(`/projects/${projectId}/marketplace/quote`, base).expect(201)).body;
+    expect(separate.markets[0].cells).toHaveLength(4);
+    const nestedQ = (await pm.post(`/projects/${projectId}/marketplace/quote`, { ...base, nested: { keys: ['gender', 'empstat'] } }).expect(201)).body;
+    expect(nestedQ.markets[0].cells.map((c: { label: string; target: number }) => [c.label, c.target])).toEqual([
+      ['Gender: Male × Employment status: Employed full-time', 90], ['Gender: Male × Employment status: Student', 30],
+      ['Gender: Female × Employment status: Employed full-time', 60], ['Gender: Female × Employment status: Student', 20],
+    ]);
+    expect(nestedQ.markets[0].recommendedCpi).toBeGreaterThan(separate.markets[0].recommendedCpi); // nesting is harder to fill
+
+    // Only attributes with exact numbers can be nested.
+    expect((await pm.put(`/projects/${projectId}/marketplace`, { ...base, selections: [gender, { ...emp, mode: undefined, targets: undefined }], nested: { keys: ['gender', 'empstat'] } }).expect(400)).body.code).toBe('NESTED_INVALID');
+
+    // Own numbers per combination must add up to 100% before the price is confirmed.
+    const cells = { 'gender:Male|empstat:Employed full-time': 50, 'gender:Male|empstat:Student': 10, 'gender:Female|empstat:Employed full-time': 30, 'gender:Female|empstat:Student': 5 };
+    const saved = (await pm.put(`/projects/${projectId}/marketplace`, { ...base, nested: { keys: ['gender', 'empstat'], cells } }).expect(200)).body;
+    expect(saved.draft.nested).toEqual({ keys: ['gender', 'empstat'], cells });
+    expect((await pm.post(`/projects/${projectId}/marketplace/quotes`, {}).expect(400)).body.message).toMatch(/Nested quotas must add up to 100%. They add up to 95%/);
+    const fixed = { ...cells, 'gender:Female|empstat:Student': 10 };
+    await pm.put(`/projects/${projectId}/marketplace`, { ...base, nested: { keys: ['gender', 'empstat'], cells: fixed } }).expect(200);
+    const q = (await pm.post(`/projects/${projectId}/marketplace/quotes`, {}).expect(201)).body;
+    if (q.status === 'PENDING_APPROVAL') await admin.post(`/projects/${projectId}/marketplace/quotes/${q.id}/approve`, {}).expect(201);
+    const l = (await pm.post(`/projects/${projectId}/marketplace/quotes/${q.id}/launch`, { type: 'full' }).expect(201)).body;
+
+    const key = (await admin.post('/api-keys', { name: 'S360 nested', scopes: ['quotas:read', 'marketplace:read'] }).expect(201)).body.key;
+    const pub = (path: string) => request(app.getHttpServer()).get(`/api/v1/public${path}`).set('Authorization', `Bearer ${key}`).expect(200);
+    const us = (await pub('/projects/MK1/quotas')).body.markets.find((m: { countryCode: string }) => m.countryCode === 'US');
+    expect(us.cells.map((c: { group: string; name: string; target: number; conditions: { key: string; values: string[] }[] }) => [c.group, c.name, c.target, c.conditions.map((x) => `${x.key}=${x.values[0]}`).join('&')])).toEqual([
+      ['Gender × Employment status', 'Male · Employed full-time', 100, 'gender=Male&empstat=Employed full-time'],
+      ['Gender × Employment status', 'Male · Student', 20, 'gender=Male&empstat=Student'],
+      ['Gender × Employment status', 'Female · Employed full-time', 60, 'gender=Female&empstat=Employed full-time'],
+      ['Gender × Employment status', 'Female · Student', 20, 'gender=Female&empstat=Student'],
+    ]);
+    const sr = (await pub(`/sample-requests/${l.code}`)).body;
+    expect(sr.nested).toEqual({ keys: ['gender', 'empstat'], cells: [
+      { values: { gender: 'Male', empstat: 'Employed full-time' }, pct: 50 }, { values: { gender: 'Male', empstat: 'Student' }, pct: 10 },
+      { values: { gender: 'Female', empstat: 'Employed full-time' }, pct: 30 }, { values: { gender: 'Female', empstat: 'Student' }, pct: 10 },
+    ] });
+    await pm.post(`/projects/${projectId}/marketplace/quotes/launches/${l.id}/cancel`, {}).expect(201);
+
+    // Back to "any mix" on one of them: the nesting goes away by itself.
+    const back = (await pm.put(`/projects/${projectId}/marketplace`, { ...base, selections: [gender, { ...emp, mode: 'target', targets: undefined }], nested: null }).expect(200)).body;
+    expect(back.draft.nested).toBeNull();
+  });
+
   it('says plainly when pricing is not set up', async () => {
     await prisma.rateCardVersion.updateMany({ data: { status: 'RETIRED' } });
     const r = await pm.post(`/projects/${projectId}/marketplace/quote`, { audience: 'cons', selections: [], excludedCountryIds: [] }).expect(409);

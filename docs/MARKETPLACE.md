@@ -108,6 +108,17 @@ most** (soft quota, % per answer) or **Exact numbers** (hard quota, % per answer
 rate card's quota uplift to the price and lower feasibility by its efficiency; each cell shows the completes needed and
 about how many are available.
 
+**Nested quotas.** With two or three attributes on Exact numbers, **Combine quotas (nested)** sets a number for every
+mix (Male × 18–34, Female × 35+, …) instead of filling each quota on its own. The grid starts from the single quotas
+(Male 60% × Student 25% = 15%) and every cell can be changed; the cells must add up to 100% before the price is
+confirmed. The draft keeps `nested: { keys, cells? }` (cells keyed `"gender:Male|empstat:Student"`, in `keys` order;
+without `cells` each mix is the product of the single quotas). Pricing uses the rate card's interlocked quota uplift
+and efficiency, and feasibility is checked per mix. The frozen quote keeps the nesting. Supply360 gets one quota cell
+per mix (`GET /public/projects/:ref/quotas`), with a condition for every attribute of the mix, and the sample request
+carries `nested: { keys, cells: [{ values, pct }] }`. An attribute switched back to Any mix or At least / at most
+leaves the nesting by itself; fewer than two left switches it off. `400 NESTED_INVALID` when the keys are not 2 or 3
+attributes with exact numbers.
+
 ## Own price and approval
 
 The user keeps SampTrek's recommended price or sets their own per market. A quote is **confirmed** with the saved

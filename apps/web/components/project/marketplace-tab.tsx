@@ -22,7 +22,9 @@ type QMode = 'target' | 'soft' | 'hard';
 interface Sel { panel: Panel; key: string; chosen: string[]; name?: string | null; offered?: boolean; mode?: QMode; targets?: Record<string, number>; min?: Record<string, number>; max?: Record<string, number> }
 interface Price { mode: 'auto' | 'manual'; cpi: Record<string, number> }
 interface Market { id: string; countryCode: string; language: string; targetGroup: string | null; status: string; loi: number; ir: number; completes: number; included: boolean }
-interface Tab { project: { id: string; name: string; projectCode: string; status: string }; markets: Market[]; draft: { audience: Audience; selections: Sel[]; excludedCountryIds: string[]; price: Price; updatedAt: string | null; template?: { id: string; name: string; edited: boolean } | null } }
+interface Tab { project: { id: string; name: string; projectCode: string; status: string }; markets: Market[]; draft: { audience: Audience; selections: Sel[]; excludedCountryIds: string[]; price: Price; updatedAt: string | null; nested?: Nested | null; template?: { id: string; name: string; edited: boolean } | null } }
+/** Nested quotas: 2-3 exact-number attributes combined; cells = % per combination ("a:x|b:y", in keys order). */
+interface Nested { keys: string[]; cells?: Record<string, number> }
 interface ReadyMade { id: string; name: string; blurb: string; group: 'consumer' | 'b2b' | 'teen' | 'health'; audience: Audience; audienceName: string; restricted: boolean; locked: boolean; attributes: { name: string; restricted: boolean; answers: string[]; quota: string | null }[] }
 interface AttrRow { panel: Panel; key: string; name: string; category: string; multiple: boolean; optionCount: number; restricted: boolean }
 interface Answers { panel: Panel; key: string; name: string; category: string; multiple: boolean; list: boolean; total: number; byCountry: boolean; options: { label: string; value: string; sharePct: number }[] }
@@ -111,6 +113,7 @@ export function MarketplaceTab({ projectId, editable, openOverview }: { projectI
   const [sels, setSels] = useState<Sel[]>([]);
   const [excluded, setExcluded] = useState<string[]>([]);
   const [price, setPrice] = useState<Price>({ mode: 'auto', cpi: {} });
+  const [nested, setNested] = useState<Nested | null>(null);
   const [answers, setAnswers] = useState<Record<string, Answers>>({});
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quoting, setQuoting] = useState(false);
@@ -129,6 +132,7 @@ export function MarketplaceTab({ projectId, editable, openOverview }: { projectI
       .then(([t, a]) => {
         setTab(t); setAudiences(a.audiences); setRateCard(a.rateCard);
         setAudience(t.draft.audience); setSels(t.draft.selections.filter((s) => s.offered !== false)); setExcluded(t.draft.excludedCountryIds); setPrice(t.draft.price ?? { mode: 'auto', cpi: {} });
+        setNested(t.draft.nested ?? null);
         setFromTpl(t.draft.template ?? null);
         loaded.current = true;
       })
@@ -141,12 +145,12 @@ export function MarketplaceTab({ projectId, editable, openOverview }: { projectI
     if (sels.length && !confirm(`Replace the attributes you picked with "${r.name}"? Your markets and price stay.`)) return false;
     try {
       const t = await api<Tab & { leftOut: string[] }>(`/projects/${projectId}/marketplace/template`, { method: 'POST', json: { templateId: r.id } });
-      setAudience(t.draft.audience); setSels(t.draft.selections.filter((s) => s.offered !== false)); setFromTpl(t.draft.template ?? null); setLeftOut(t.leftOut);
+      setAudience(t.draft.audience); setSels(t.draft.selections.filter((s) => s.offered !== false)); setFromTpl(t.draft.template ?? null); setLeftOut(t.leftOut); setNested(t.draft.nested ?? null);
       return true;
     } catch (e) { setError(e); return false; }
   };
 
-  const body = useMemo(() => ({ audience, selections: sels.map(({ panel, key, chosen, mode, targets, min, max }) => ({ panel, key, chosen, mode, targets, min, max })), excludedCountryIds: excluded, price }), [audience, sels, excluded, price]);
+  const body = useMemo(() => ({ audience, selections: sels.map(({ panel, key, chosen, mode, targets, min, max }) => ({ panel, key, chosen, mode, targets, min, max })), excludedCountryIds: excluded, price, nested: fitNested(sels, nested) }), [audience, sels, excluded, price, nested]);
   const included = tab?.markets.filter((m) => !excluded.includes(m.id)) ?? [];
   const firstCountry = included[0]?.countryCode;
 
@@ -305,6 +309,10 @@ export function MarketplaceTab({ projectId, editable, openOverview }: { projectI
                 </div>
 
                 {sels.map((s) => <Chosen key={s.key} s={s} update={(next) => setSels((all) => all.map((x) => (x.key === s.key ? next : x)))} answers={answers} countries={[...new Set(included.map((m) => m.countryCode))]} editable={editable} toggle={toggle} remove={remove} load={loadAnswers} reach={quote?.markets.find((m) => m.countryCode === firstCountry)?.targeting?.find((t) => t.key === s.key)?.incidencePct} />)}
+
+                {sels.filter((s) => s.mode === 'hard' && s.chosen.length).length >= 2 && (
+                  <NestedQuotas sels={sels} nested={fitNested(sels, nested)} setNested={setNested} labelOf={labelOf} editable={editable} completes={included.reduce((a, m) => a + m.completes, 0)} />
+                )}
 
                 {editable && <Browser audience={audience} chosen={sels.map((s) => s.key)} add={add} />}
               </section>
@@ -919,5 +927,103 @@ function ReadyMadePicker({ items, current, onUse }: { items: ReadyMade[]; curren
         </div>
       )}
     </section>
+  );
+}
+
+/** Every combination key, in keys order ("gender:Male|age:age:18-34"). */
+function combosOf(sels: Sel[], keys: string[]): string[] {
+  return keys.reduce<string[]>((acc, k) => {
+    const s = sels.find((x) => x.key === k);
+    return s ? acc.flatMap((a) => s.chosen.map((v) => (a ? `${a}|` : '') + `${k}:${v}`)) : acc;
+  }, ['']).filter(Boolean);
+}
+/** The nested quotas that still fit (attributes with exact numbers, chosen answers), or null. Same rule as the server. */
+function fitNested(sels: Sel[], n: Nested | null): Nested | null {
+  if (!n) return null;
+  const keys = [...new Set(n.keys)].filter((k) => sels.some((s) => s.key === k && s.mode === 'hard' && s.chosen.length)).slice(0, 3);
+  if (keys.length < 2) return null;
+  const combos = new Set(combosOf(sels, keys));
+  const cells = n.cells ? Object.fromEntries(Object.entries(n.cells).filter(([k]) => combos.has(k))) : undefined;
+  return { keys, ...(cells && Object.keys(cells).length ? { cells } : {}) };
+}
+/** Each combination's share from the single quotas (Male 60% × Student 25% = 15%), to one decimal, adding up to 100. */
+function splitBySingles(sels: Sel[], keys: string[]): Record<string, number> {
+  const combos = combosOf(sels, keys);
+  const share = (c: string) => c.split('|').reduce((a, part) => {
+    const i = part.indexOf(':'); const s = sels.find((x) => x.key === part.slice(0, i))!;
+    const t = s.chosen.reduce((y, v) => y + (s.targets?.[v] ?? 0), 0) || 1;
+    return a * ((s.targets?.[part.slice(i + 1)] ?? 0) / t);
+  }, 1);
+  const out = Object.fromEntries(combos.map((c) => [c, Math.round(share(c) * 1000) / 10]));
+  const diff = Math.round((100 - Object.values(out).reduce((a, b) => a + b, 0)) * 10) / 10;
+  if (combos.length && diff) out[combos[0]!] = Math.round((out[combos[0]!]! + diff) * 10) / 10;
+  return out;
+}
+
+/** Combine exact quotas: a number for every mix (Male 18-34, Female 35+, …) instead of each quota on its own. */
+function NestedQuotas({ sels, nested, setNested, labelOf, editable, completes }: { sels: Sel[]; nested: Nested | null; setNested: (n: Nested | null) => void; labelOf: (s: Sel, v: string) => string; editable: boolean; completes: number }) {
+  const hard = sels.filter((s) => s.mode === 'hard' && s.chosen.length);
+  const on = !!nested;
+  const keys = nested?.keys ?? [];
+  const cells = nested?.cells ?? (on ? splitBySingles(sels, keys) : {});
+  const combos = on ? combosOf(sels, keys) : [];
+  const total = Math.round(combos.reduce((a, c) => a + (cells[c] ?? 0), 0) * 10) / 10;
+  const nameOf = (k: string) => { const s = sels.find((x) => x.key === k); return s?.name ?? k; };
+  const valueLabel = (k: string, v: string) => { const s = sels.find((x) => x.key === k); return s ? labelOf(s, v) : v; };
+  const start = (ks: string[]) => setNested(ks.length >= 2 ? { keys: ks, cells: splitBySingles(sels, ks) } : null);
+  const toggleKey = (k: string) => start(keys.includes(k) ? keys.filter((x) => x !== k) : [...keys, k].slice(0, 3));
+  const setCell = (c: string, v: number) => setNested({ keys, cells: { ...cells, [c]: Math.max(0, Math.min(100, v)) } });
+  const [a, b] = keys.map((k) => sels.find((s) => s.key === k)!);
+  const input = (c: string) => (
+    <div className="flex items-center justify-center gap-1">
+      <input type="number" min={0} max={100} step={0.5} disabled={!editable} aria-label={`Share of ${c.split('|').map((x) => { const i = x.indexOf(':'); return valueLabel(x.slice(0, i), x.slice(i + 1)); }).join(' and ')}`}
+        className="w-16 rounded-lg border border-line bg-panel px-1.5 py-1 text-right text-sm tabular-nums" value={cells[c] ?? 0} onChange={(e) => setCell(c, Number(e.target.value))} />
+      <span className="text-xs text-muted">%</span>
+      {completes > 0 && <span className="w-10 text-right text-[11px] tabular-nums text-muted">{Math.round((completes * (cells[c] ?? 0)) / 100)}</span>}
+    </div>
+  );
+  return (
+    <div className="mt-4 rounded-2xl border-2 border-dashed border-violet-300 bg-violet-50/50 p-4 dark:border-violet-500/40 dark:bg-violet-500/10">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div className="text-sm font-bold">Combine quotas (nested)</div>
+          <p className="mt-0.5 max-w-xl text-xs text-muted">Off: each exact quota is filled on its own, so the mix can be anything. On: you set a number for every mix, such as {hard.slice(0, 2).map((s) => labelOf(s, s.chosen[0]!)).join(' + ')}. It costs a little more and may need more field time.</p>
+        </div>
+        <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
+          <input type="checkbox" className="h-4 w-4 accent-violet-600" disabled={!editable} checked={on} onChange={(e) => start(e.target.checked ? hard.slice(0, 2).map((s) => s.key) : [])} />Combine
+        </label>
+      </div>
+      {on && (
+        <>
+          {hard.length > 2 && (
+            <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
+              <span className="text-muted">Combine (2 or 3):</span>
+              {hard.map((s) => <button key={s.key} disabled={!editable} onClick={() => toggleKey(s.key)} className={clsx('rounded-full border px-2.5 py-1 font-semibold', keys.includes(s.key) ? 'border-violet-500 bg-violet-600 text-white' : 'border-line bg-panel')}>{nameOf(s.key)}</button>)}
+            </div>
+          )}
+          <div className="mt-3 overflow-x-auto">
+            {keys.length === 2 && a && b ? (
+              <table className="text-sm">
+                <thead><tr><th className="px-2 py-1 text-left text-xs text-muted">{nameOf(a.key)} ↓ · {nameOf(b.key)} →</th>{b.chosen.map((v) => <th key={v} className="px-2 py-1 text-center text-xs font-semibold">{labelOf(b, v)}</th>)}</tr></thead>
+                <tbody>{a.chosen.map((va) => <tr key={va} className="border-t border-line/60"><td className="px-2 py-1.5 text-xs font-semibold">{labelOf(a, va)}</td>{b.chosen.map((vb) => <td key={vb} className="px-2 py-1.5">{input(`${a.key}:${va}|${b.key}:${vb}`)}</td>)}</tr>)}</tbody>
+              </table>
+            ) : (
+              <div className="grid gap-1.5">
+                {combos.map((c) => (
+                  <div key={c} className="flex items-center justify-between gap-3 rounded-lg bg-panel/70 px-2 py-1.5 text-sm">
+                    <span>{c.split('|').map((x) => { const i = x.indexOf(':'); return valueLabel(x.slice(0, i), x.slice(i + 1)); }).join(' · ')}</span>{input(c)}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-3 text-xs">
+            <span className={clsx('rounded-full px-2 py-0.5 font-semibold', Math.round(total) === 100 ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200' : 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200')}>Total {total}%{Math.round(total) === 100 ? '' : ' (must be 100%)'}</span>
+            {editable && <button className="font-medium text-brand hover:underline" onClick={() => start(keys)}>Fill from the single quotas</button>}
+            {completes > 0 && <span className="text-muted">Grey numbers: completes across the chosen markets.</span>}
+          </div>
+        </>
+      )}
+    </div>
   );
 }

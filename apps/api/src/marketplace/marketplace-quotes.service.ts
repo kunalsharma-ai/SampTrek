@@ -17,7 +17,7 @@ import { AuditService } from '../audit/audit.service';
 import { AuthUser } from '../auth/auth.types';
 import { MailService } from '../mail/mail.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { DraftBody, DraftPrice, DraftSelection, MarketplaceService } from './marketplace.service';
+import { cleanNested, DraftBody, DraftNested, DraftPrice, DraftSelection, MarketplaceService, nestedCombos } from './marketplace.service';
 import { MARKETPLACE_AUDIENCES, MarketplaceAudience } from './pricing-engine';
 import { RateCardData } from './rate-card-import';
 
@@ -68,6 +68,7 @@ export class MarketplaceQuotesService {
     const d = p.marketplaceDraft;
     if (!d) throw new BadRequestException('Build the audience first: nothing is saved on the Marketplace tab yet.');
     const body: DraftBody = { audience: d.audience as MarketplaceAudience, selections: d.selections as unknown as DraftSelection[], excludedCountryIds: d.excludedCountryIds, price: (d.price as unknown as DraftPrice | null) ?? { mode: 'auto', cpi: {} } };
+    body.nested = cleanNested(body.selections, d.nested as unknown as DraftNested | null);
     const q = await this.marketplace.quote(u, projectId, body);
     const priced = q.markets.filter((m) => !m.error);
     if (!priced.length) throw new BadRequestException(q.markets[0]?.error ?? 'Include at least one market.');
@@ -75,6 +76,10 @@ export class MarketplaceQuotesService {
     for (const s of body.selections.filter((x) => x.mode === 'hard')) {
       const sum = s.chosen.reduce((a, v) => a + (+(s.targets?.[v] ?? 0)), 0);
       if (Math.round(sum) !== 100) throw new BadRequestException(`Exact-number quotas must add up to 100%. They add up to ${Math.round(sum)}%.`);
+    }
+    if (body.nested?.cells) {
+      const sum = Object.values(body.nested.cells).reduce((a, v) => a + v, 0);
+      if (Math.round(sum) !== 100) throw new BadRequestException(`Nested quotas must add up to 100%. They add up to ${Math.round(sum)}%.`);
     }
     if (q.totals.short.length) throw new BadRequestException({ code: 'NOT_FEASIBLE', message: 'Some markets may not have enough people. Widen the audience or lower the completes first.' });
     const needsApproval = q.approval.needed;
@@ -89,7 +94,7 @@ export class MarketplaceQuotesService {
         data: {
           organizationId: u.organizationId, projectId, number: (last?.number ?? 0) + 1, status: needsApproval ? 'PENDING_APPROVAL' : 'APPROVED',
           rateCardId: q.rateCardId, rateCardVersion: q.rateCardVersion, rateCardDataVersion: q.rateCardDataVersion, currency: q.currency,
-          audience: body.audience, selections: json(body.selections), priceMode: q.priceMode, markets: json(markets),
+          audience: body.audience, selections: json(body.selections), nested: body.nested ? json(body.nested) : undefined, priceMode: q.priceMode, markets: json(markets),
           totals: json({ completes: q.totals.completes, total: q.totals.total, averageCpi: q.totals.averageCpi, recommendedTotal: q.totals.recommendedTotal, feasible: q.totals.feasible, fieldDays: q.totals.fieldDays, approvalReasons: q.approval.reasons }),
           needsApproval, requestedById: u.id, requestNote: note ?? null,
           ...(needsApproval ? {} : { decidedAt: new Date() }),
@@ -293,16 +298,37 @@ export class MarketplaceQuotesService {
     if (!sels.length) return out;
     const names = await this.marketplace.names(organizationId, l.quote.audience as MarketplaceAudience, sels);
     const cellId = (key: string, value: string) => `mk-${createHash('sha1').update(`${key}\u0000${value}`).digest('hex').slice(0, 20)}`;
+    // Largest remainder, so the cells add up to the market.
+    const split = (total: number, shares: number[]) => {
+      const sum = shares.reduce((a, b) => a + b, 0) || 1;
+      const raw = shares.map((x) => (total * x) / sum);
+      const base = raw.map(Math.floor);
+      let left = total - base.reduce((a, b) => a + b, 0);
+      raw.map((r, i) => [r - Math.floor(r), i] as const).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { if (left-- > 0) base[i]!++; });
+      return base;
+    };
+    // Nested quotas: one cell per combination, with every attribute of it as a condition.
+    const nested = cleanNested(sels, l.quote.nested as unknown as DraftNested | null);
+    const combos = nested ? nestedCombos(sels, nested.keys) : [];
+    const parts = (combo: string) => combo.split('|').map((x) => { const i = x.indexOf(':'); return { key: x.slice(0, i), value: x.slice(i + 1) }; });
+    const comboShare = (combo: string) => nested!.cells
+      ? nested!.cells[combo] ?? 0
+      : parts(combo).reduce((a, { key, value }) => { const s = sels.find((x) => x.key === key)!; const t = s.chosen.reduce((y, v) => y + (s.targets![v] ?? 0), 0) || 1; return a * ((s.targets![value] ?? 0) / t); }, 1);
     for (const m of l.quote.markets as unknown as SnapMarket[]) {
       const cells: Cell[] = [];
-      for (const s of sels) {
-        const shares = s.chosen.map((v) => s.targets![v] ?? 0);
-        const sum = shares.reduce((a, b) => a + b, 0) || 1;
-        // Largest remainder, so the cells add up to the market.
-        const raw = shares.map((x) => (m.completes * x) / sum);
-        const base = raw.map(Math.floor);
-        let left = m.completes - base.reduce((a, b) => a + b, 0);
-        raw.map((r, i) => [r - Math.floor(r), i] as const).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { if (left-- > 0) base[i]!++; });
+      if (nested) {
+        const base = split(m.completes, combos.map(comboShare));
+        combos.forEach((combo, i) => {
+          const ps = parts(combo);
+          cells.push({
+            id: cellId(nested.keys.join('+'), combo), group: nested.keys.map((k) => names[k] ?? k).join(' × '), name: ps.map((x) => x.value).join(' · '),
+            conditions: ps.map(({ key, value }) => ({ source: 'marketplace', sampleRequest: l.code, panel: sels.find((x) => x.key === key)!.panel, key, values: [value] })),
+            target: base[i]!, completes: 0, isOpen: true,
+          });
+        });
+      }
+      for (const s of sels.filter((x) => !nested?.keys.includes(x.key))) {
+        const base = split(m.completes, s.chosen.map((v) => s.targets![v] ?? 0));
         s.chosen.forEach((v, i) => cells.push({
           id: cellId(s.key, v), group: names[s.key] ?? s.key, name: v,
           conditions: [{ source: 'marketplace', sampleRequest: l.code, panel: s.panel, key: s.key, values: [v] }],
@@ -353,6 +379,14 @@ export class MarketplaceQuotesService {
       // The segment and panel attribute keys exactly as the panels store them; Supply360 matches them to MADP.
       audience: { key: q.audience, segment: aud?.segment ?? q.audience, name: aud?.name ?? q.audience },
       attributes: sels.filter((s) => s.chosen.length).map((s) => ({ panel: s.panel, key: s.key, name: names[s.key] ?? s.key, values: s.chosen, quota: s.mode ?? 'target', targets: s.targets ?? null, min: s.min ?? null, max: s.max ?? null })),
+      // Nested quotas: the combined attributes and each combination's share (%) of every market's completes.
+      nested: (() => {
+        const n = cleanNested(sels, q.nested as unknown as DraftNested | null);
+        if (!n) return null;
+        const combos = nestedCombos(sels, n.keys);
+        const share = (c: string) => n.cells ? n.cells[c] ?? 0 : c.split('|').reduce((a, x) => { const i = x.indexOf(':'); const s = sels.find((y) => y.key === x.slice(0, i))!; const t = s.chosen.reduce((y, v) => y + (s.targets?.[v] ?? 0), 0) || 1; return a * (((s.targets?.[x.slice(i + 1)] ?? 0) / t) * 100) / 100; }, 1) * 100;
+        return { keys: n.keys, cells: combos.map((c) => ({ values: Object.fromEntries(c.split('|').map((x) => { const i = x.indexOf(':'); return [x.slice(0, i), x.slice(i + 1)]; })), pct: Math.round(share(c) * 100) / 100 })) };
+      })(),
       markets: markets.map((m) => {
         const c = project?.countries.find((x) => x.id === m.countryId);
         return { countryCode: m.countryCode, language: c?.language ?? null, targetGroup: c?.targetGroup ?? null, completes: m.completes, released: released[m.countryId] ?? 0, loi: m.loi, ir: m.ir, cpi: m.cpi, currency: q.currency };

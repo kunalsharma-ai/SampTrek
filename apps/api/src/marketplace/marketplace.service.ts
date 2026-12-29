@@ -24,7 +24,27 @@ import { RateCardService } from './rate-card.service';
 /** mode: target = any mix; soft = at least / at most (min, max); hard = exact numbers (targets). All in % of completes. */
 export interface DraftSelection { panel: Panel; key: string; chosen: string[]; mode?: 'target' | 'soft' | 'hard'; targets?: Record<string, number>; min?: Record<string, number>; max?: Record<string, number> }
 export interface DraftPrice { mode: 'auto' | 'manual'; cpi: Record<string, number> }
-export interface DraftBody { audience: MarketplaceAudience; selections: DraftSelection[]; excludedCountryIds: string[]; price?: DraftPrice | null }
+/** Nested quotas: 2-3 exact-number attributes combined; cells = own % per combination ("a:x|b:y", in keys order). */
+export interface DraftNested { keys: string[]; cells?: Record<string, number> }
+export interface DraftBody { audience: MarketplaceAudience; selections: DraftSelection[]; excludedCountryIds: string[]; price?: DraftPrice | null; nested?: DraftNested | null }
+
+export const MAX_NESTED = 3;
+/** Every combination key of nested quotas, in keys order. */
+export function nestedCombos(sels: DraftSelection[], keys: string[]): string[] {
+  return keys.reduce<string[]>((acc, k) => {
+    const s = sels.find((x) => x.key === k);
+    return s ? acc.flatMap((a) => s.chosen.map((v) => (a ? `${a}|` : '') + `${k}:${v}`)) : acc;
+  }, ['']).filter(Boolean);
+}
+/** Nested quotas that still fit the selections (exact numbers, chosen answers), or null; unknown cells dropped. */
+export function cleanNested(sels: DraftSelection[], n?: DraftNested | null): DraftNested | null {
+  if (!n) return null;
+  const keys = [...new Set(n.keys)].filter((k) => sels.some((s) => s.key === k && s.mode === 'hard' && s.chosen.length)).slice(0, MAX_NESTED);
+  if (keys.length < 2) return null;
+  const combos = new Set(nestedCombos(sels, keys));
+  const cells = n.cells ? Object.fromEntries(Object.entries(n.cells).filter(([k, v]) => combos.has(k) && Number.isFinite(v) && v >= 0)) : undefined;
+  return { keys, ...(cells && Object.keys(cells).length ? { cells } : {}) };
+}
 
 /** What each audience card says. */
 export const AUDIENCE_CARDS: Record<MarketplaceAudience, string> = {
@@ -200,6 +220,7 @@ export class MarketplaceService {
         excludedCountryIds: d?.excludedCountryIds ?? [],
         price: (d?.price as unknown as DraftPrice | null) ?? { mode: 'auto', cpi: {} },
         updatedAt: d?.updatedAt ?? null,
+        nested: cleanNested(selections, d?.nested as unknown as DraftNested | null),
         template: d?.templateId ? { id: d.templateId, name: d.templateName ?? '', edited: !!d.templateEdited } : null,
       },
     };
@@ -215,6 +236,11 @@ export class MarketplaceService {
       seen.add(s.key);
       if (s.panel !== o.panel || !o.keys.has(s.key)) throw new BadRequestException({ code: 'ATTRIBUTE_NOT_OFFERED', message: 'One of the attributes is not offered for this audience any more. Remove it and try again.' });
     }
+    if (b.nested) {
+      const keys = [...new Set(b.nested.keys)];
+      if (keys.length < 2 || keys.length > MAX_NESTED || keys.some((k) => !b.selections.some((s) => s.key === k && s.mode === 'hard' && s.chosen.length)))
+        throw new BadRequestException({ code: 'NESTED_INVALID', message: `Nested quotas combine 2 or ${MAX_NESTED} attributes that have exact numbers.` });
+    }
     const ids = new Set(p.countries.map((c) => c.id));
     if (b.excludedCountryIds.some((x) => !ids.has(x))) throw new BadRequestException('A market is not part of this project.');
     return o;
@@ -223,7 +249,7 @@ export class MarketplaceService {
   async save(u: AuthUser, projectId: string, b: DraftBody) {
     const p = await this.project(u, projectId);
     await this.check(u, p, b);
-    const data = { audience: b.audience, selections: b.selections.map(cleanSelection) as unknown as Prisma.InputJsonValue, excludedCountryIds: b.excludedCountryIds, price: (b.price ?? { mode: 'auto', cpi: {} }) as unknown as Prisma.InputJsonValue, updatedById: u.id };
+    const data = { audience: b.audience, selections: b.selections.map(cleanSelection) as unknown as Prisma.InputJsonValue, excludedCountryIds: b.excludedCountryIds, price: (b.price ?? { mode: 'auto', cpi: {} }) as unknown as Prisma.InputJsonValue, nested: (cleanNested(b.selections, b.nested) ?? null) as unknown as Prisma.InputJsonValue, updatedById: u.id };
     const first = !p.marketplaceDraft;
     // From a ready-made audience: note whether the copy still matches it ("From: X" or "From: X (edited)").
     const tplId = p.marketplaceDraft?.templateId;
@@ -252,8 +278,12 @@ export class MarketplaceService {
     });
     const sels = b.selections.filter((s) => s.chosen.length);
     const markets = p.countries.filter((c) => !b.excludedCountryIds.includes(c.id));
+    const nested = cleanNested(b.selections, b.nested);
     const run = (sel: EngineSelection[], c: (typeof markets)[number], over?: Partial<{ ir: number }>) =>
-      estimate(rc.data, { countryCode: c.countryCode, audience: b.audience, loi: c.loiMinutes, ir: over?.ir ?? c.irPercent, n: Math.max(1, c.targetCompletes), selections: sel });
+      estimate(rc.data, {
+        countryCode: c.countryCode, audience: b.audience, loi: c.loiMinutes, ir: over?.ir ?? c.irPercent, n: Math.max(1, c.targetCompletes), selections: sel,
+        ...(nested ? { interlock: true, interlockKeys: nested.keys, interlockTargets: nested.cells } : {}),
+      });
 
     const rows: { market: (typeof markets)[number]; resolved: EngineSelection[]; r: EngineResult | null; error: string | null }[] = [];
     for (const c of markets) {

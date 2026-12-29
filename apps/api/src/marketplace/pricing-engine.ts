@@ -55,6 +55,10 @@ export interface EngineInput {
   selections?: EngineSelection[];
   custom?: { name: string; sharePct: number }[];
   interlock?: boolean;
+  /** Which exact-number quotas are combined (nested), in this order; default all of them. */
+  interlockKeys?: string[];
+  /** Own share per combined cell (key "a:x|b:y" in interlockKeys order); default the product of each quota's shares. */
+  interlockTargets?: Record<string, number>;
   currency?: string;
   now?: number;
 }
@@ -263,18 +267,23 @@ export function estimate(rc: RateCardData, input: EngineInput): EngineResult {
     return t > 0 ? Math.max(0, +(p.sel.targets?.[k] ?? 0)) / t : p.natural[k]!;
   };
   const optLabel = (p: (typeof picked)[number], k: string) => p.sel.options.find((o) => o.savedValue === k)?.label ?? k;
-  const interlocked = !!input.interlock && hard.length >= 2;
+  const nest = input.interlockKeys?.length ? input.interlockKeys.map((k) => hard.find((p) => p.sel.sourceKey === k)).filter((p): p is (typeof hard)[number] => !!p) : hard;
+  const interlocked = !!input.interlock && nest.length >= 2;
   let rawCells: { kind: 'hard' | 'soft'; key: string; label: string; nat: number; tgt?: number; min?: number | null; max?: number | null }[] = [];
+  const separate = interlocked ? hard.filter((p) => !nest.includes(p)) : hard;
   if (interlocked) {
-    const combos = hard.reduce<[typeof picked[number], string][][]>((acc, p) => acc.flatMap((c) => p.chosen.map((k) => [...c, [p, k] as [typeof picked[number], string]])), [[]]);
+    const combos = nest.reduce<[typeof picked[number], string][][]>((acc, p) => acc.flatMap((c) => p.chosen.map((k) => [...c, [p, k] as [typeof picked[number], string]])), [[]]);
     if (combos.length > s.quota.maxCells) throw new EngineError(`Interlocking makes ${combos.length} cells; the limit is ${s.quota.maxCells}.`);
+    const keyOf = (c: [typeof picked[number], string][]) => c.map(([p, k]) => `${p.sel.sourceKey}:${k}`).join('|');
+    const own = input.interlockTargets ?? null;
+    const ownSum = own ? combos.reduce((a, c) => a + Math.max(0, +(own[keyOf(c)] ?? 0)), 0) : 0;
     rawCells = combos.map((c) => ({
-      kind: 'hard', key: c.map(([p, k]) => `${p.sel.sourceKey}:${k}`).join('|'), label: c.map(([p, k]) => `${p.sel.label}: ${optLabel(p, k)}`).join(' × '),
-      nat: c.reduce((a, [p, k]) => a * p.natural[k]!, 1), tgt: c.reduce((a, [p, k]) => a * targetShare(p, k), 1),
+      kind: 'hard', key: keyOf(c), label: c.map(([p, k]) => `${p.sel.label}: ${optLabel(p, k)}`).join(' × '),
+      nat: c.reduce((a, [p, k]) => a * p.natural[k]!, 1),
+      tgt: own && ownSum > 0 ? Math.max(0, +(own[keyOf(c)] ?? 0)) / ownSum : c.reduce((a, [p, k]) => a * targetShare(p, k), 1),
     }));
-  } else {
-    rawCells = hard.flatMap((p) => p.chosen.map((k) => ({ kind: 'hard' as const, key: `${p.sel.sourceKey}:${k}`, label: `${p.sel.label}: ${optLabel(p, k)}`, nat: p.natural[k]!, tgt: targetShare(p, k) })));
   }
+  rawCells.push(...separate.flatMap((p) => p.chosen.map((k) => ({ kind: 'hard' as const, key: `${p.sel.sourceKey}:${k}`, label: `${p.sel.label}: ${optLabel(p, k)}`, nat: p.natural[k]!, tgt: targetShare(p, k) }))));
   rawCells.push(...soft.flatMap((p) => p.chosen.map((k) => ({ kind: 'soft' as const, key: `${p.sel.sourceKey}:${k}`, label: `${p.sel.label}: ${optLabel(p, k)}`, nat: p.natural[k]!, min: p.sel.min?.[k] ?? null, max: p.sel.max?.[k] ?? null }))));
   const efficiency = interlocked ? s.quota.interlockEfficiency : hard.length ? s.quota.hardEfficiency : soft.length ? s.quota.softEfficiency : 1;
   let limit = universe;
