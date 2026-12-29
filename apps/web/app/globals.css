@@ -386,3 +386,7 @@ body:has(.sc-launcher) .dock-aware { bottom: calc(136px + env(safe-area-inset-bo
 .mk-pill-on { border-color: #2453e6; background: linear-gradient(135deg, rgba(36, 83, 230, .10), rgba(11, 197, 255, .10)); box-shadow: inset 0 0 0 1px #2453e6, 0 6px 16px rgba(36, 83, 230, .15); color: rgb(30 58 138); }
 [data-mode='dark'] .mk-pill-on { color: rgb(191 219 254); }
 .mk-pill-on small { color: #2453e6; }
+.mk-confetti { position: absolute; top: -12px; width: 8px; height: 14px; border-radius: 2px; animation: mk-fall 1.6s cubic-bezier(.2,.7,.4,1) both; }
+@keyframes mk-fall { from { transform: translateY(0) rotate(0); opacity: 1; } to { transform: translateY(140px) rotate(540deg); opacity: 0; } }
+.mk-pop { animation: mk-pop var(--dur-slow) cubic-bezier(.2, 1.6, .4, 1) both; }
+@keyframes mk-pop { from { transform: scale(.4); } to { transform: scale(1); } }

@@ -71,6 +71,8 @@ export function openApiSpec() {
       },
       '/projects/{ref}/quotas': { get: op('Quota cells per market', 'quotas:read', { parameters: [projectRef] }, { type: 'object' }) },
       '/invoices': { get: op('Client invoices, newest first', 'finance:read', { parameters: [{ name: 'status', in: 'query', schema: { type: 'string', enum: ['DRAFT', 'SENT', 'PAID', 'VOID'] } }, date('updatedSince', 'Only invoices changed at or after this time.'), limit, cursor] }, pageOf('Invoice')) },
+      '/sample-requests': { get: op('Marketplace sample requests (launches) for Supply360, latest change first', 'marketplace:read', { parameters: [{ name: 'status', in: 'query', schema: { type: 'string', enum: ['OPEN', 'CANCELLED', 'COMPLETED'] } }, date('updatedSince', 'Only sample requests changed at or after this time.'), limit, cursor] }, { type: 'object' }) },
+      '/sample-requests/{code}': { get: op('One sample request: audience segment, panel attribute keys and saved values, quotas, markets with released completes', 'marketplace:read', { parameters: [{ name: 'code', in: 'path', required: true, schema: { type: 'string' } }] }, { type: 'object' }) },
       '/sampbidx/health': { get: op('SampBidx connection test: checks the key and lists its permissions', null, {}, { type: 'object', properties: { ok: { type: 'boolean' }, organisation: { type: 'string' }, permissions: { type: 'array', items: { type: 'string' } }, missing_permissions: { type: 'array', items: { type: 'string' } } } }) },
       '/sampbidx/projects': {
         get: op('SampBidx: all projects, oldest first (order stays the same while paging)', 'projects:read', { parameters: [sbxLimit, sbxCursor] }, sbxPage),

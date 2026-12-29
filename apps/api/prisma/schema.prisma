@@ -697,6 +697,7 @@ model Project {
   countries         ProjectCountry[]
   /// The Marketplace tab's audience and targeting (docs/MARKETPLACE.md). Markets, LOI, IR and completes stay on ProjectCountry.
   marketplaceDraft  MarketplaceDraft?
+  marketplaceQuotes MarketplaceQuote[]
   redirectVersions  RedirectPolicyVersion[]   @relation("ProjectRedirectVersions")
   uniqueLinks       UniqueLink[]
   uniqueLinkBatches UniqueLinkBatch[]
@@ -2996,13 +2997,85 @@ model MarketplaceDraft {
   project            Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
   /// cons | b2b | teen | hcp | pt | cg | tpt (MARKETPLACE_AUDIENCES in src/marketplace/pricing-engine.ts).
   audience           String
-  /// [{ panel, key, chosen: [savedValue] }]: the panel's original attribute keys and saved values, never labels.
+  /// [{ panel, key, chosen: [savedValue], mode?: target|soft|hard, targets?, min?, max? }]: the panel's original attribute
+  /// keys and saved values, never labels. targets / min / max are % of completes per saved value (quotas).
   selections         Json
   /// Project markets left out of the Marketplace quote (ProjectCountry ids).
   excludedCountryIds String[] @default([])
+  /// { mode: 'auto' | 'manual', cpi: { <ProjectCountry id>: number } }: the user's own price per complete, if any.
+  price              Json?
   updatedById        String?
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
   @@index([organizationId])
+}
+
+/// A priced Marketplace quote, frozen when submitted (the approval snapshot): rate card version, audience, targeting,
+/// quotas and every market's numbers. A later rate card or a change to the draft never alters it. A quote below the
+/// minimum price waits for an Admin; otherwise it is approved at once. Only an approved quote can be launched.
+model MarketplaceQuote {
+  id                  String    @id @default(cuid()) @map("_id")
+  organizationId      String
+  projectId           String
+  project             Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  /// 1, 2, 3 … per project.
+  number              Int
+  /// PENDING_APPROVAL | APPROVED | REJECTED | SUPERSEDED | LAUNCHED
+  status              String
+  rateCardId          String
+  rateCardVersion     Int
+  rateCardDataVersion String
+  currency            String
+  audience            String
+  selections          Json
+  /// auto (SampTrek recommended) | manual (own price per market)
+  priceMode           String
+  /// [{ countryId, countryCode, completes, loi, ir, recommendedCpi, minimumCpi, cpi, belowMinimum, feasible, status, fieldDays, cells }]
+  markets             Json
+  /// { completes, total, averageCpi, feasible, fieldDays }
+  totals              Json
+  needsApproval       Boolean
+  requestedById       String
+  requestNote         String?
+  decidedById         String?
+  decidedAt           DateTime?
+  decisionNote        String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  launches            MarketplaceLaunch[]
+
+  @@unique([projectId, number])
+  @@index([organizationId, status])
+}
+
+/// A launch of an approved quote: the sample request Supply360 reads (public API, scope marketplace:read). One open
+/// launch per quote, so a sample request is never sent twice. Soft and batch launches release the rest in waves.
+model MarketplaceLaunch {
+  id             String           @id @default(cuid()) @map("_id")
+  organizationId String
+  projectId      String
+  quoteId        String
+  quote          MarketplaceQuote @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  /// SR-<project code>-01, unique in the organisation.
+  code           String
+  /// full | soft | batch
+  type           String
+  softPct        Int?
+  batches        Int?
+  /// Waves released so far: full 1/1; soft 1 = soft part, 2 = the rest; batch n of batches.
+  released       Int              @default(1)
+  /// OPEN | CANCELLED | COMPLETED
+  status         String           @default("OPEN")
+  /// [{ wave, completes: { <countryId>: n }, releasedAt, releasedById }]
+  waves          Json
+  createdById    String
+  cancelledById  String?
+  cancelledAt    DateTime?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  @@unique([organizationId, code])
+  @@index([quoteId, status])
+  @@index([organizationId, updatedAt])
 }

@@ -16,6 +16,7 @@ export const API_SCOPES = {
   'sessions:read': 'Respondent sessions and their outcomes.',
   'quotas:read': 'Quota cells and their fill.',
   'finance:read': 'Client invoices and vendor bills.',
+  'marketplace:read': 'Marketplace sample requests (launches) for Supply360: audience, panel attributes, markets.',
 } as const;
 export type ApiScope = keyof typeof API_SCOPES;
 export const SCOPE_NAMES = Object.keys(API_SCOPES) as ApiScope[];

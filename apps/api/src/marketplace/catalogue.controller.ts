@@ -9,6 +9,7 @@ import { CatalogueService, MAX_WORKBOOK_BYTES } from './catalogue.service';
 import { AUDIENCE_KEYS, MarketplaceAudience } from './pricing-engine';
 import { AudienceModelService } from './audience-model.service';
 import { MarketplaceService } from './marketplace.service';
+import { MarketplaceQuotesService } from './marketplace-quotes.service';
 import { MAX_RATE_CARD_BYTES, RateCardPatch, RateCardService, SimulateInput } from './rate-card.service';
 
 const page = { page: z.coerce.number().int().min(1).max(100_000).default(1), pageSize: z.coerce.number().int().min(1).max(200).default(50) };
@@ -166,11 +167,18 @@ const browseQuery = z.object({
 const answersQuery = z.object({
   audience: audienceEnum, country: z.string().trim().regex(/^[A-Za-z]{2}$/).transform((v) => v.toUpperCase()).optional(), q: z.string().trim().max(100).optional(),
 });
+const pctMap = z.record(z.string().max(200), z.number().min(0).max(100)).optional();
 const draftBody = z.object({
   audience: audienceEnum,
-  selections: z.array(z.object({ panel: z.enum(PANELS), key: z.string().trim().min(1).max(120), chosen: z.array(z.string().max(200)).max(500) }).strict()).max(30),
+  selections: z.array(z.object({
+    panel: z.enum(PANELS), key: z.string().trim().min(1).max(120), chosen: z.array(z.string().max(200)).max(500),
+    mode: z.enum(['target', 'soft', 'hard']).optional(), targets: pctMap, min: pctMap, max: pctMap,
+  }).strict()).max(30),
   excludedCountryIds: z.array(z.string().max(40)).max(200).default([]),
+  price: z.object({ mode: z.enum(['auto', 'manual']), cpi: z.record(z.string().max(40), z.number().min(0.01).max(100_000)).default({}) }).strict().nullable().optional(),
 }).strict();
+const noteBody = z.object({ note: z.string().trim().max(500).optional() }).strict();
+const launchBody = z.object({ type: z.enum(['full', 'soft', 'batch']), softPct: z.number().int().min(1).max(100).optional(), batches: z.number().int().min(2).max(100).optional() }).strict();
 
 @Controller('marketplace')
 @Roles(...EDITORS)
@@ -195,9 +203,25 @@ export class ProjectMarketplaceController {
   @Post('quote') quote(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body(new ZodPipe(draftBody)) b: z.infer<typeof draftBody>) { return this.svc.quote(u, id, b); }
 }
 
+/** Approval snapshots and launches (docs/MARKETPLACE.md "Approval and launch"). */
+@Controller('projects/:id/marketplace/quotes')
+@Roles(...EDITORS)
+export class MarketplaceQuotesController {
+  constructor(private readonly svc: MarketplaceQuotesService) {}
+
+  @Get() list(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.svc.list(u, id); }
+  /** Prices the saved draft and freezes it as a quote. */
+  @Post() submit(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body(new ZodPipe(noteBody)) b: z.infer<typeof noteBody>) { return this.svc.submit(u, id, b.note); }
+  @Post(':quoteId/approve') approve(@CurrentUser() u: AuthUser, @Param('id') id: string, @Param('quoteId') q: string, @Body(new ZodPipe(noteBody)) b: z.infer<typeof noteBody>) { return this.svc.decide(u, id, q, true, b.note); }
+  @Post(':quoteId/reject') reject(@CurrentUser() u: AuthUser, @Param('id') id: string, @Param('quoteId') q: string, @Body(new ZodPipe(noteBody)) b: z.infer<typeof noteBody>) { return this.svc.decide(u, id, q, false, b.note); }
+  @Post(':quoteId/launch') launch(@CurrentUser() u: AuthUser, @Param('id') id: string, @Param('quoteId') q: string, @Body(new ZodPipe(launchBody)) b: z.infer<typeof launchBody>) { return this.svc.launch(u, id, q, b); }
+  @Post('launches/:launchId/release') release(@CurrentUser() u: AuthUser, @Param('id') id: string, @Param('launchId') l: string) { return this.svc.release(u, id, l); }
+  @Post('launches/:launchId/cancel') cancel(@CurrentUser() u: AuthUser, @Param('id') id: string, @Param('launchId') l: string) { return this.svc.cancel(u, id, l); }
+}
+
 @Module({
-  controllers: [CatalogueController, RateCardController, AudienceModelController, MarketplaceController, ProjectMarketplaceController],
-  providers: [CatalogueService, RateCardService, AudienceModelService, MarketplaceService],
-  exports: [CatalogueService, RateCardService, AudienceModelService, MarketplaceService],
+  controllers: [CatalogueController, RateCardController, AudienceModelController, MarketplaceController, ProjectMarketplaceController, MarketplaceQuotesController],
+  providers: [CatalogueService, RateCardService, AudienceModelService, MarketplaceService, MarketplaceQuotesService],
+  exports: [CatalogueService, RateCardService, AudienceModelService, MarketplaceService, MarketplaceQuotesService],
 })
 export class MarketplaceModule {}

@@ -138,6 +138,66 @@ describe('Marketplace project tab (e2e)', () => {
     await admin.post(`/projects/${projectId}/marketplace/quote`, { audience: 'hcp', selections: [{ panel: 't2o', key: 'gender', chosen: ['Male'] }], excludedCountryIds: [] }).expect(400);
   });
 
+  it('quotas change price and feasibility; own price below the minimum waits for an Admin', async () => {
+    const hard = { panel: 't2o', key: 'gender', chosen: ['Male', 'Female'], mode: 'hard', targets: { Male: 50, Female: 50 } };
+    const q = (await pm.post(`/projects/${projectId}/marketplace/quote`, { audience: 'cons', selections: [hard], excludedCountryIds: [inId] }).expect(201)).body;
+    expect(q.markets[0].cells.map((c: { label: string }) => c.label)).toEqual(['Gender: Male', 'Gender: Female']);
+    expect(q.approval.needed).toBe(true); // the invented rate card asks an Admin to approve exact-number quotas
+    const plain = (await pm.post(`/projects/${projectId}/marketplace/quote`, { audience: 'cons', selections: [], excludedCountryIds: [inId] }).expect(201)).body;
+    expect(q.markets[0].recommendedCpi).toBeGreaterThan(plain.markets[0].recommendedCpi);
+
+    // Own price at the recommended price: approved at once, frozen as quote 1.
+    const rec = plain.markets[0].recommendedCpi;
+    await pm.put(`/projects/${projectId}/marketplace`, { audience: 'cons', selections: [], excludedCountryIds: [inId], price: { mode: 'manual', cpi: { [usId]: rec } } }).expect(200);
+    const q1 = (await pm.post(`/projects/${projectId}/marketplace/quotes`, {}).expect(201)).body;
+    expect(q1).toMatchObject({ number: 1, status: 'APPROVED', needsApproval: false, rateCardVersion: 1, priceMode: 'manual' });
+
+    // Below the minimum: waits; the project manager cannot approve it; quote 1 is superseded.
+    await pm.put(`/projects/${projectId}/marketplace`, { audience: 'cons', selections: [], excludedCountryIds: [inId], price: { mode: 'manual', cpi: { [usId]: 0.5 } } }).expect(200);
+    const q2 = (await pm.post(`/projects/${projectId}/marketplace/quotes`, { note: 'Key client' }).expect(201)).body;
+    expect(q2).toMatchObject({ number: 2, status: 'PENDING_APPROVAL', needsApproval: true });
+    expect(q2.markets[0]).toMatchObject({ cpi: 0.5, belowMinimum: true });
+    await pm.post(`/projects/${projectId}/marketplace/quotes/${q2.id}/approve`, {}).expect(403);
+    await pm.post(`/projects/${projectId}/marketplace/quotes/${q2.id}/launch`, { type: 'full' }).expect(409);
+    const list = (await pm.get(`/projects/${projectId}/marketplace/quotes`).expect(200)).body;
+    expect(list.quotes.map((x: { number: number; status: string }) => [x.number, x.status])).toEqual([[2, 'PENDING_APPROVAL'], [1, 'SUPERSEDED']]);
+    expect(list.canApprove).toBe(false);
+
+    // A new rate card does not change the frozen quote.
+    await prisma.marketplaceQuote.findUniqueOrThrow({ where: { id: q2.id } }).then((r) => expect(r.rateCardVersion).toBe(1));
+    const ok = (await admin.post(`/projects/${projectId}/marketplace/quotes/${q2.id}/approve`, { note: 'Fine' }).expect(201)).body;
+    expect(ok).toMatchObject({ status: 'APPROVED', decisionNote: 'Fine' });
+  });
+
+  it('launches an approved quote once, releases soft-launch waves, and Supply360 reads it', async () => {
+    const quotes = (await pm.get(`/projects/${projectId}/marketplace/quotes`).expect(200)).body.quotes;
+    const q = quotes.find((x: { status: string }) => x.status === 'APPROVED');
+    const l = (await pm.post(`/projects/${projectId}/marketplace/quotes/${q.id}/launch`, { type: 'soft', softPct: 10 }).expect(201)).body;
+    expect(l).toMatchObject({ code: 'SR-MK1-01', type: 'soft', softPct: 10, released: 1, status: 'OPEN' });
+    expect(l.waves[0].completes[usId]).toBe(20); // 10% of 200, within the rate card's soft-launch limits
+    await pm.post(`/projects/${projectId}/marketplace/quotes/${q.id}/launch`, { type: 'full' }).expect(409);
+    // The rate card says an Admin releases the rest after a soft launch.
+    await pm.post(`/projects/${projectId}/marketplace/quotes/launches/${l.id}/release`, {}).expect(403);
+    const r = (await admin.post(`/projects/${projectId}/marketplace/quotes/launches/${l.id}/release`, {}).expect(201)).body;
+    expect(r.released).toBe(2);
+    expect(r.waves[1].completes[usId]).toBe(180);
+    await admin.post(`/projects/${projectId}/marketplace/quotes/launches/${l.id}/release`, {}).expect(409);
+
+    const key = (await admin.post('/api-keys', { name: 'Supply360', scopes: ['marketplace:read'] }).expect(201)).body.key;
+    const pub = (p: string) => request(app.getHttpServer()).get(`/api/v1/public${p}`).set('Authorization', `Bearer ${key}`);
+    const list = (await pub('/sample-requests').expect(200)).body;
+    expect(list.data).toHaveLength(1);
+    const sr = (await pub('/sample-requests/SR-MK1-01').expect(200)).body;
+    expect(sr).toMatchObject({ code: 'SR-MK1-01', status: 'OPEN', type: 'soft', audience: { key: 'cons', segment: 'consumer' }, project: { projectCode: 'MK1', title: 'Survey MK1' } });
+    expect(sr.markets).toEqual([expect.objectContaining({ countryCode: 'US', completes: 200, released: 200, cpi: 0.5, currency: 'USD' })]);
+    expect(JSON.stringify(sr)).not.toMatch(/Pet food study/); // vendors' title, not the internal name
+    const otherKey = (await admin.post('/api-keys', { name: 'x', scopes: ['projects:read'] }).expect(201)).body.key;
+    await request(app.getHttpServer()).get('/api/v1/public/sample-requests').set('Authorization', `Bearer ${otherKey}`).expect(403);
+
+    await pm.post(`/projects/${projectId}/marketplace/quotes/launches/${l.id}/cancel`, {}).expect(201);
+    expect((await pub('/sample-requests/SR-MK1-01').expect(200)).body.status).toBe('CANCELLED');
+  });
+
   it('says plainly when pricing is not set up', async () => {
     await prisma.rateCardVersion.updateMany({ data: { status: 'RETIRED' } });
     const r = await pm.post(`/projects/${projectId}/marketplace/quote`, { audience: 'cons', selections: [], excludedCountryIds: [] }).expect(409);
