@@ -3004,11 +3004,47 @@ model MarketplaceDraft {
   excludedCountryIds String[] @default([])
   /// { mode: 'auto' | 'manual', cpi: { <ProjectCountry id>: number } }: the user's own price per complete, if any.
   price              Json?
+  /// The ready-made audience this draft was copied from (MarketplaceTemplate id), its name at the time, and whether
+  /// the user has changed the copy since. The project keeps its own copy: a later change to the template never alters it.
+  templateId         String?
+  templateName       String?
+  templateEdited     Boolean?
   updatedById        String?
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
   @@index([organizationId])
+}
+
+/// A ready-made audience (docs/MARKETPLACE.md "Ready-made audiences"): made by the Super Admin from the Marketplace's
+/// own offered attributes (original panel keys and saved values, never labels), shown to the companies it is for.
+/// Using one copies its audience, targeting and quotas into the project's MarketplaceDraft. No price is stored: the
+/// CPI always comes from the active rate card.
+model MarketplaceTemplate {
+  id              String   @id @default(cuid()) @map("_id")
+  name            String
+  /// The name in lower case, to keep names unique.
+  nameKey         String   @unique
+  /// One line under the name on the card.
+  blurb           String   @default("")
+  /// consumer | b2b | teen | health: the filter chip it shows under.
+  group           String
+  /// cons | b2b | teen | hcp | pt | cg | tpt
+  audience        String
+  /// Same shape as MarketplaceDraft.selections.
+  selections      Json
+  /// all = every company with the Marketplace; plans = companies on planIds; orgs = organizationIds only.
+  visibility      String   @default("all")
+  planIds         String[] @default([])
+  organizationIds String[] @default([])
+  /// DRAFT (only the Super Admin sees it) | LIVE | OFF (hidden again, kept for the projects that used it).
+  status          String   @default("DRAFT")
+  createdById     String?
+  updatedById     String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([status])
 }
 
 /// A priced Marketplace quote, frozen when submitted (the approval snapshot): rate card version, audience, targeting,

@@ -10,6 +10,7 @@ import { AUDIENCE_KEYS, MarketplaceAudience } from './pricing-engine';
 import { AudienceModelService } from './audience-model.service';
 import { MarketplaceService } from './marketplace.service';
 import { MarketplaceQuotesService } from './marketplace-quotes.service';
+import { MarketplaceTemplatesService, TEMPLATE_GROUPS, TEMPLATE_STATUS, TEMPLATE_VISIBILITY } from './marketplace-templates.service';
 import { MAX_RATE_CARD_BYTES, RateCardPatch, RateCardService, SimulateInput } from './rate-card.service';
 
 const page = { page: z.coerce.number().int().min(1).max(100_000).default(1), pageSize: z.coerce.number().int().min(1).max(200).default(50) };
@@ -180,12 +181,39 @@ const draftBody = z.object({
 const noteBody = z.object({ note: z.string().trim().max(500).optional() }).strict();
 const launchBody = z.object({ type: z.enum(['full', 'soft', 'batch']), softPct: z.number().int().min(1).max(100).optional(), batches: z.number().int().min(2).max(100).optional(), plan: z.array(z.record(z.string(), z.number().int().min(0).max(1_000_000))).min(2).max(100).optional(), autoRelease: z.object({ mode: z.enum(['manual', 'interval', 'percent']), minutes: z.number().int().min(5).max(43_200).optional(), pct: z.number().int().min(1).max(100).optional() }).strict().optional() }).strict();
 
+const templateBody = z.object({
+  name: z.string().trim().min(2).max(80), blurb: z.string().trim().max(160).optional(), group: z.enum(TEMPLATE_GROUPS), audience: audienceEnum,
+  selections: z.array(z.object({
+    panel: z.enum(PANELS), key: z.string().trim().min(1).max(120), chosen: z.array(z.string().max(200)).min(1).max(500),
+    mode: z.enum(['target', 'soft', 'hard']).optional(), targets: pctMap, min: pctMap, max: pctMap,
+  }).strict()).min(1).max(30),
+  visibility: z.enum(TEMPLATE_VISIBILITY), planIds: z.array(z.string().max(40)).max(50).optional(), organizationIds: z.array(z.string().max(40)).max(500).optional(),
+}).strict();
+const templateCreate = templateBody.extend({ status: z.enum(['DRAFT', 'LIVE']).optional() });
+
+/** Console Admin → Marketplace → Ready-made audiences (docs/MARKETPLACE.md "Ready-made audiences"). Super Admin only. */
+@Controller('super-admin/marketplace/templates')
+@Roles('ADMIN')
+export class TemplatesAdminController {
+  constructor(private readonly svc: MarketplaceTemplatesService) {}
+
+  @Get() list() { return this.svc.list(); }
+  @Get(':tid') get(@Param('tid') id: string) { return this.svc.get(id); }
+  @Post() create(@CurrentUser() u: AuthUser, @Body(new ZodPipe(templateCreate)) b: z.infer<typeof templateCreate>) { const { status, ...rest } = b; return this.svc.create(u, rest, status); }
+  @Put(':tid') update(@CurrentUser() u: AuthUser, @Param('tid') id: string, @Body(new ZodPipe(templateBody)) b: z.infer<typeof templateBody>) { return this.svc.update(u, id, b); }
+  @Post(':tid/status') status(@CurrentUser() u: AuthUser, @Param('tid') id: string, @Body(new ZodPipe(z.object({ status: z.enum(TEMPLATE_STATUS) }).strict())) b: { status: (typeof TEMPLATE_STATUS)[number] }) { return this.svc.setStatus(u, id, b.status); }
+  @Post(':tid/copy') copy(@CurrentUser() u: AuthUser, @Param('tid') id: string) { return this.svc.copy(u, id); }
+  @Delete(':tid') remove(@CurrentUser() u: AuthUser, @Param('tid') id: string) { return this.svc.remove(u, id); }
+}
+
 @Controller('marketplace')
 @Roles(...EDITORS)
 export class MarketplaceController {
-  constructor(private readonly svc: MarketplaceService) {}
+  constructor(private readonly svc: MarketplaceService, private readonly templates: MarketplaceTemplatesService) {}
 
   @Get('audiences') audiences() { return this.svc.audiences(); }
+  /** Ready-made audiences this company may use. */
+  @Get('templates') templateList(@CurrentUser() u: AuthUser) { return this.templates.forUser(u); }
   @Get('attributes') attributes(@CurrentUser() u: AuthUser, @Query(new ZodPipe(browseQuery)) q: z.infer<typeof browseQuery>) { return this.svc.attributes(u, q); }
   @Get('attributes/:panel/:key') answers(@CurrentUser() u: AuthUser, @Param('panel', new ZodPipe(z.enum(PANELS))) panel: (typeof PANELS)[number], @Param('key') key: string, @Query(new ZodPipe(answersQuery)) q: z.infer<typeof answersQuery>) {
     return this.svc.options(u, { ...q, panel, key });
@@ -195,10 +223,12 @@ export class MarketplaceController {
 @Controller('projects/:id/marketplace')
 @Roles(...EDITORS)
 export class ProjectMarketplaceController {
-  constructor(private readonly svc: MarketplaceService) {}
+  constructor(private readonly svc: MarketplaceService, private readonly templates: MarketplaceTemplatesService) {}
 
   @Get() get(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.svc.get(u, id); }
   @Put() save(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body(new ZodPipe(draftBody)) b: z.infer<typeof draftBody>) { return this.svc.save(u, id, b); }
+  /** Copies a ready-made audience into this project's draft (its own copy). */
+  @Post('template') useTemplate(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body(new ZodPipe(z.object({ templateId: z.string().min(1).max(40) }).strict())) b: { templateId: string }) { return this.templates.apply(u, id, b.templateId); }
   /** Prices the given (possibly unsaved) audience; saves nothing. */
   @Post('quote') quote(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body(new ZodPipe(draftBody)) b: z.infer<typeof draftBody>) { return this.svc.quote(u, id, b); }
 }
@@ -220,8 +250,8 @@ export class MarketplaceQuotesController {
 }
 
 @Module({
-  controllers: [CatalogueController, RateCardController, AudienceModelController, MarketplaceController, ProjectMarketplaceController, MarketplaceQuotesController],
-  providers: [CatalogueService, RateCardService, AudienceModelService, MarketplaceService, MarketplaceQuotesService],
+  controllers: [CatalogueController, RateCardController, AudienceModelController, TemplatesAdminController, MarketplaceController, ProjectMarketplaceController, MarketplaceQuotesController],
+  providers: [CatalogueService, RateCardService, AudienceModelService, MarketplaceService, MarketplaceQuotesService, MarketplaceTemplatesService],
   exports: [CatalogueService, RateCardService, AudienceModelService, MarketplaceService, MarketplaceQuotesService],
 })
 export class MarketplaceModule {}

@@ -22,7 +22,8 @@ type QMode = 'target' | 'soft' | 'hard';
 interface Sel { panel: Panel; key: string; chosen: string[]; name?: string | null; offered?: boolean; mode?: QMode; targets?: Record<string, number>; min?: Record<string, number>; max?: Record<string, number> }
 interface Price { mode: 'auto' | 'manual'; cpi: Record<string, number> }
 interface Market { id: string; countryCode: string; language: string; targetGroup: string | null; status: string; loi: number; ir: number; completes: number; included: boolean }
-interface Tab { project: { id: string; name: string; projectCode: string; status: string }; markets: Market[]; draft: { audience: Audience; selections: Sel[]; excludedCountryIds: string[]; price: Price; updatedAt: string | null } }
+interface Tab { project: { id: string; name: string; projectCode: string; status: string }; markets: Market[]; draft: { audience: Audience; selections: Sel[]; excludedCountryIds: string[]; price: Price; updatedAt: string | null; template?: { id: string; name: string; edited: boolean } | null } }
+interface ReadyMade { id: string; name: string; blurb: string; group: 'consumer' | 'b2b' | 'teen' | 'health'; audience: Audience; audienceName: string; restricted: boolean; locked: boolean; attributes: { name: string; restricted: boolean; answers: string[]; quota: string | null }[] }
 interface AttrRow { panel: Panel; key: string; name: string; category: string; multiple: boolean; optionCount: number; restricted: boolean }
 interface Answers { panel: Panel; key: string; name: string; category: string; multiple: boolean; list: boolean; total: number; byCountry: boolean; options: { label: string; value: string; sharePct: number }[] }
 interface Line { label: string; amount: number }
@@ -119,16 +120,31 @@ export function MarketplaceTab({ projectId, editable, openOverview }: { projectI
   const [quoteError, setQuoteError] = useState<unknown>(null);
   const loaded = useRef(false);
   const asking = useRef(new Set<string>());
+  const [ready, setReady] = useState<ReadyMade[]>([]);
+  const [fromTpl, setFromTpl] = useState<{ id: string; name: string; edited: boolean } | null>(null);
+  const [leftOut, setLeftOut] = useState<string[]>([]);
 
   useEffect(() => {
     Promise.all([get<Tab>(`/projects/${projectId}/marketplace`), get<{ audiences: typeof audiences; rateCard: boolean }>('/marketplace/audiences')])
       .then(([t, a]) => {
         setTab(t); setAudiences(a.audiences); setRateCard(a.rateCard);
         setAudience(t.draft.audience); setSels(t.draft.selections.filter((s) => s.offered !== false)); setExcluded(t.draft.excludedCountryIds); setPrice(t.draft.price ?? { mode: 'auto', cpi: {} });
+        setFromTpl(t.draft.template ?? null);
         loaded.current = true;
       })
       .catch(setError);
+    get<{ items: ReadyMade[] }>('/marketplace/templates').then((x) => setReady(x.items)).catch(() => setReady([]));
   }, [projectId]);
+
+  /** "Use this audience": the server copies the ready-made audience into this project's draft; the page takes the copy. */
+  const applyReady = async (r: ReadyMade) => {
+    if (sels.length && !confirm(`Replace the attributes you picked with "${r.name}"? Your markets and price stay.`)) return false;
+    try {
+      const t = await api<Tab & { leftOut: string[] }>(`/projects/${projectId}/marketplace/template`, { method: 'POST', json: { templateId: r.id } });
+      setAudience(t.draft.audience); setSels(t.draft.selections.filter((s) => s.offered !== false)); setFromTpl(t.draft.template ?? null); setLeftOut(t.leftOut);
+      return true;
+    } catch (e) { setError(e); return false; }
+  };
 
   const body = useMemo(() => ({ audience, selections: sels.map(({ panel, key, chosen, mode, targets, min, max }) => ({ panel, key, chosen, mode, targets, min, max })), excludedCountryIds: excluded, price }), [audience, sels, excluded, price]);
   const included = tab?.markets.filter((m) => !excluded.includes(m.id)) ?? [];
@@ -164,7 +180,7 @@ export function MarketplaceTab({ projectId, editable, openOverview }: { projectI
     if (!loaded.current || !editable) return;
     setSaving('saving');
     const t = setTimeout(() => {
-      api(`/projects/${projectId}/marketplace`, { method: 'PUT', json: body }).then(() => setSaving('saved')).catch((e) => { setSaving('idle'); setError(e); });
+      api<Tab>(`/projects/${projectId}/marketplace`, { method: 'PUT', json: body }).then((t) => { setSaving('saved'); setFromTpl(t.draft.template ?? null); }).catch((e) => { setSaving('idle'); setError(e); });
     }, 800);
     return () => clearTimeout(t);
   }, [body, projectId, editable]);
@@ -225,6 +241,14 @@ export function MarketplaceTab({ projectId, editable, openOverview }: { projectI
         <div className="min-w-0 flex-[999_1_560px] space-y-5">
           {step === 'audience' ? (
             <>
+              {editable && !!ready.length && <ReadyMadePicker items={ready} current={fromTpl} onUse={applyReady} />}
+              {fromTpl && (
+                <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-violet-200 bg-violet-50 px-4 py-2.5 text-sm text-violet-900 dark:border-violet-500/30 dark:bg-violet-500/10 dark:text-violet-200">
+                  <Sparkles className="h-4 w-4" /> From: <strong>{fromTpl.name}</strong>{fromTpl.edited && <span className="rounded-full bg-white/70 px-2 py-0.5 text-xs font-semibold dark:bg-white/10">edited</span>}
+                  <span className="text-xs opacity-80">This project has its own copy. Change anything below.</span>
+                  {!!leftOut.length && <span className="w-full text-xs text-amber-800 dark:text-amber-300">Not offered any more, so left out: {leftOut.join(', ')}</span>}
+                </div>
+              )}
               <section className="mk-card mk-rise p-5">
                 <h3 className="flex items-center text-lg font-bold"><StepNo n={1} />Who do you want to reach?</h3>
                 <div className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-2.5">
@@ -274,7 +298,7 @@ export function MarketplaceTab({ projectId, editable, openOverview }: { projectI
               </section>
 
               <section className="mk-card mk-rise p-5">
-                <h3 className="flex items-center text-lg font-bold"><StepNo n={3} />Who exactly? <span className="ml-2 text-sm font-normal text-muted">(optional)</span></h3>
+                <h3 id="mk-who-exactly" className="flex scroll-mt-4 items-center text-lg font-bold"><StepNo n={3} />Who exactly? <span className="ml-2 text-sm font-normal text-muted">(optional)</span></h3>
                 <div className="mt-4 rounded-2xl border border-blue-200 bg-gradient-to-r from-blue-50 via-indigo-50 to-cyan-50 p-4 dark:border-blue-500/30 dark:from-blue-500/10 dark:via-indigo-500/10 dark:to-cyan-500/10">
                   <div className="text-[11px] font-bold uppercase tracking-wider text-blue-800 dark:text-blue-300">In simple words</div>
                   <div className="mt-1 text-[15px] leading-relaxed">{summary}</div>
@@ -821,5 +845,79 @@ function PriceStep({ quote, tab, excluded, price, setPrice, editable, flush }: {
         </section>
       )}
     </>
+  );
+}
+
+const READY_GROUPS: ['all' | ReadyMade['group'], string][] = [['all', 'All'], ['consumer', 'Consumer'], ['b2b', 'B2B'], ['teen', 'Teen'], ['health', 'Health']];
+const READY_TINT: Record<ReadyMade['group'], string> = {
+  consumer: 'from-blue-500 to-cyan-400', b2b: 'from-violet-500 to-fuchsia-400', teen: 'from-lime-500 to-emerald-400', health: 'from-rose-500 to-pink-400',
+};
+
+/** Ready-made audiences made by the Super Admin: pick one, see what is inside, use it as it is or as a start. */
+function ReadyMadePicker({ items, current, onUse }: { items: ReadyMade[]; current: { id: string } | null; onUse: (r: ReadyMade) => Promise<boolean> }) {
+  const [group, setGroup] = useState<'all' | ReadyMade['group']>('all');
+  const [open, setOpen] = useState<ReadyMade | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [hidden, setHidden] = useState(false);
+  const groups = READY_GROUPS.filter(([k]) => k === 'all' || items.some((i) => i.group === k));
+  const shown = items.filter((i) => group === 'all' || i.group === group);
+  const go = async (r: ReadyMade, scroll: boolean) => {
+    setBusy(true);
+    const ok = await onUse(r);
+    setBusy(false);
+    if (ok) { setOpen(null); if (scroll) setTimeout(() => document.getElementById('mk-who-exactly')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); }
+  };
+  if (hidden) return <button className="text-sm font-medium text-brand hover:underline" onClick={() => setHidden(false)}>Show ready-made audiences ({items.length})</button>;
+  return (
+    <section className="mk-card mk-rise p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="flex items-center gap-2 text-lg font-bold"><Sparkles className="h-5 w-5 text-violet-500" />Start from a ready-made audience <span className="text-sm font-normal text-muted">(optional)</span></h3>
+        <button className="text-xs text-muted hover:underline" onClick={() => setHidden(true)}>Hide</button>
+      </div>
+      <div className="mt-3 flex flex-wrap gap-1.5" role="tablist" aria-label="Ready-made groups">
+        {groups.map(([k, l]) => <button key={k} role="tab" aria-selected={group === k} onClick={() => setGroup(k)} className={clsx('rounded-full px-3 py-1 text-xs font-semibold transition', group === k ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'bg-sunken text-muted hover:text-ink')}>{l}</button>)}
+      </div>
+      <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-3">
+        {shown.map((r) => (
+          <button key={r.id} onClick={() => setOpen(open?.id === r.id ? null : r)} aria-expanded={open?.id === r.id}
+            className={clsx('mk-tilt group relative overflow-hidden rounded-2xl border-2 p-3 text-left transition', open?.id === r.id ? 'border-violet-500 shadow-lg shadow-violet-500/15' : current?.id === r.id ? 'border-violet-300' : 'border-line hover:border-violet-400', r.locked && 'opacity-70')}>
+            <span aria-hidden className={clsx('absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r', READY_TINT[r.group])} />
+            <div className="mt-1 flex items-start gap-2"><span className="text-sm font-bold leading-snug">{r.name}</span>{current?.id === r.id && <Check className="ml-auto h-4 w-4 shrink-0 text-violet-600" />}</div>
+            <div className="mt-0.5 line-clamp-2 text-xs text-muted">{r.blurb || r.audienceName}</div>
+            <div className="mt-2 flex flex-wrap gap-1 text-[11px]">
+              <span className="rounded-full bg-sunken px-2 py-0.5">{r.audienceName}</span>
+              <span className="rounded-full bg-sunken px-2 py-0.5">{r.attributes.length} {r.attributes.length === 1 ? 'filter' : 'filters'}</span>
+              {r.locked && <span className="rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-800 dark:bg-amber-500/20 dark:text-amber-200">Needs permission</span>}
+            </div>
+          </button>
+        ))}
+      </div>
+      {open && (
+        <div className="mt-4 rounded-2xl border border-violet-200 bg-gradient-to-br from-violet-50 to-blue-50 p-4 dark:border-violet-500/30 dark:from-violet-500/10 dark:to-blue-500/10">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div><div className="text-[11px] font-bold uppercase tracking-wider text-violet-700 dark:text-violet-300">What&apos;s inside</div><div className="text-base font-bold">{open.name}</div></div>
+            <button className="text-muted hover:text-ink" onClick={() => setOpen(null)} aria-label="Close"><X className="h-4 w-4" /></button>
+          </div>
+          <ul className="mt-3 space-y-2">
+            {open.attributes.map((a) => (
+              <li key={a.name} className="rounded-xl bg-panel/80 p-2.5 text-sm">
+                <div className="font-semibold">{a.name}</div>
+                <div className="mt-1 flex flex-wrap gap-1">{a.answers.map((x) => <span key={x} className="rounded-full bg-violet-100 px-2 py-0.5 text-xs text-violet-800 dark:bg-violet-500/20 dark:text-violet-200">{x}</span>)}</div>
+                {a.quota && <div className="mt-1 text-xs text-muted">Quota: {a.quota}</div>}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-xs text-muted">Your project&apos;s countries, completes, LOI and IR stay as they are. The price comes from SampTrek&apos;s rate card, as for any audience.</p>
+          {open.locked ? (
+            <div className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">This audience uses sensitive answers. Ask your Admin for &quot;Marketplace: sensitive attributes&quot; to use it.</div>
+          ) : (
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button disabled={busy} onClick={() => go(open, false)} className="flex min-h-[40px] items-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-blue-600 px-4 text-sm font-bold text-white shadow-lg shadow-violet-500/25 transition hover:-translate-y-0.5 disabled:opacity-60">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Use this audience</button>
+              <button disabled={busy} onClick={() => go(open, true)} className="min-h-[40px] rounded-xl border border-violet-300 bg-panel px-4 text-sm font-semibold text-violet-800 hover:bg-violet-50 dark:text-violet-200 dark:hover:bg-violet-500/10">Use it and change a few things</button>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
   );
 }

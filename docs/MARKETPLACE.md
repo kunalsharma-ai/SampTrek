@@ -33,6 +33,46 @@ Some answers depend on the country (income bands). The answer list is then shown
 answers in each. A market where such an attribute has no answer picked is named on its card ("No answer picked
 here for Household income"), because the attribute then does not narrow that market.
 
+## Ready-made audiences
+
+The Super Admin builds audiences once, and users start a project's audience from one in a click.
+
+- **Where.** Console Admin → Marketplace → **Ready-made audiences** (make, edit, copy, publish, turn off). Users see
+  them at the top of the project's Marketplace tab: filter chips (All, Consumer, B2B, Teen, Health), a card per
+  audience, **What's inside** (short names, answers and ready quotas), then **Use this audience** or **Use it and
+  change a few things**.
+- **Built from the Marketplace's own attributes.** A template stores `{ audience, selections }` in the same shape as a
+  project draft: original panel keys and saved values. Only attributes the Marketplace offers for that audience, and
+  answers they really have, are accepted. Contact details and typed text are never accepted. Names are unique.
+- **No price.** A template has no CPI: the project is priced on the active rate card like any audience.
+- **Who sees it.** All companies with the Marketplace, some plans (the company's subscription plan), or some companies.
+  Only LIVE templates are shown. DRAFT is seen by the Super Admin only. OFF hides it again but keeps it for the projects
+  that used it. Only a draft that no project used can be deleted.
+- **Sensitive answers.** A template with sensitive answers (health, ethnicity, religion) shows as locked ("Needs
+  permission") to people without **Marketplace: sensitive attributes**, and the server refuses it for them
+  (`403 SENSITIVE_NOT_ALLOWED`).
+- **The project keeps its own copy.** Using a template replaces the draft's audience and attributes. The project's
+  markets, completes, LOI, IR, left-out markets and own price stay as they are. The draft remembers the template's
+  name ("From: Working women") and shows **edited** once the user changes the copy. A later change to the template
+  never alters a project.
+- **New catalogue versions.** When the catalogue drops an attribute or an answer, the template keeps the rest. The
+  Super Admin sees "N not offered any more" and cannot publish it again until it is saved without them. Users get the
+  rest, and are told what was left out. Nothing is swapped for something else.
+
+| Method | Path | What |
+|---|---|---|
+| GET | `/super-admin/marketplace/templates` | All templates, with attributes, `missing`, `uses` (projects) |
+| GET | `/super-admin/marketplace/templates/:id` | One, with its `selections` |
+| POST | `/super-admin/marketplace/templates` | `{ name, blurb, group, audience, selections, visibility: all\|plans\|orgs, planIds, organizationIds, status? }` |
+| PUT | `/super-admin/marketplace/templates/:id` | Same body without `status` |
+| POST | `/super-admin/marketplace/templates/:id/status` | `{ status: DRAFT\|LIVE\|OFF }` (`400 TEMPLATE_OUTDATED` to publish one with missing attributes) |
+| POST | `/super-admin/marketplace/templates/:id/copy` | A draft copy |
+| DELETE | `/super-admin/marketplace/templates/:id` | Unused drafts only (`409 TEMPLATE_IN_USE`) |
+| GET | `/marketplace/templates` | The cards this company may use: short names, answers, quota in words, `locked` |
+| POST | `/projects/:id/marketplace/template` | `{ templateId }`: copy into this project's draft; returns the tab and `leftOut` |
+
+Audit log: `marketplace.template_created`, `_edited`, `_published`, `_turned_off`, `_unpublished`, `_deleted`, `_used`.
+
 ## Help for the user
 
 - **How many people match:** feasible completes with no filters, then after each filter, for the market that most
@@ -49,7 +89,7 @@ here for Household income"), because the attribute then does not narrow that mar
 | GET | `/marketplace/attributes?audience=&category=&q=&page=&pageSize=` | Attributes for the audience (short names), category counts |
 | GET | `/marketplace/attributes/:panel/:key?audience=&country=&q=` | Answers with the share of people giving each (%), `byCountry` |
 | GET | `/projects/:id/marketplace` | The project's markets and the saved audience and targeting |
-| PUT | `/projects/:id/marketplace` | Save `{ audience, selections: [{ panel, key, chosen }], excludedCountryIds }` |
+| PUT | `/projects/:id/marketplace` | Save `{ audience, selections: [{ panel, key, chosen }], excludedCountryIds }`; the answer's `draft.template` is `{ id, name, edited }` when it came from a ready-made audience |
 | POST | `/projects/:id/marketplace/quote` | Price the same body per market (saves nothing): totals, markets, funnel, tips |
 
 `409 NO_ACTIVE_RATE_CARD` when no rate card is active; `400 ATTRIBUTE_NOT_OFFERED` for an attribute the person may
