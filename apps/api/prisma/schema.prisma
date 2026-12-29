@@ -3004,6 +3004,9 @@ model MarketplaceDraft {
   excludedCountryIds String[] @default([])
   /// { mode: 'auto' | 'manual', cpi: { <ProjectCountry id>: number } }: the user's own price per complete, if any.
   price              Json?
+  /// Nested (interlocked) quotas: { keys: [2-3 attribute keys with exact numbers], cells?: { "a:x|b:y": % } }. Without
+  /// cells each combination gets the product of the quotas' shares.
+  nested             Json?
   /// The ready-made audience this draft was copied from (MarketplaceTemplate id), its name at the time, and whether
   /// the user has changed the copy since. The project keeps its own copy: a later change to the template never alters it.
   templateId         String?
@@ -3065,6 +3068,8 @@ model MarketplaceQuote {
   currency            String
   audience            String
   selections          Json
+  /// The draft's nested quotas when frozen (MarketplaceDraft.nested), or null.
+  nested              Json?
   /// auto (SampTrek recommended) | manual (own price per market)
   priceMode           String
   /// [{ countryId, countryCode, completes, loi, ir, recommendedCpi, minimumCpi, cpi, belowMinimum, feasible, status, fieldDays, cells }]
