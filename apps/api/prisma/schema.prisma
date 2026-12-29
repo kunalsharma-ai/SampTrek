@@ -695,6 +695,8 @@ model Project {
   updatedAt               DateTime               @updatedAt
 
   countries         ProjectCountry[]
+  /// The Marketplace tab's audience and targeting (docs/MARKETPLACE.md). Markets, LOI, IR and completes stay on ProjectCountry.
+  marketplaceDraft  MarketplaceDraft?
   redirectVersions  RedirectPolicyVersion[]   @relation("ProjectRedirectVersions")
   uniqueLinks       UniqueLink[]
   uniqueLinkBatches UniqueLinkBatch[]
@@ -2979,4 +2981,28 @@ model AudienceModelOption {
 
   @@unique([panel, sourceKey, savedValue])
   @@index([panel, sourceKey])
+}
+
+// ───────────────────────────── Marketplace: project tab ─────────────────────────────
+// docs/MARKETPLACE.md. The Marketplace works on the existing project: countries, completes, LOI and IR are the
+// project's own markets (ProjectCountry). Only what the project record has no place for is kept here.
+
+/// The audience and targeting chosen on a project's Marketplace tab, saved as the user works. A price is not kept
+/// here: it is worked out live from the active rate card until the quote is approved (approval snapshot, PR D).
+model MarketplaceDraft {
+  id                 String   @id @default(cuid()) @map("_id")
+  organizationId     String
+  projectId          String   @unique
+  project            Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  /// cons | b2b | teen | hcp | pt | cg | tpt (MARKETPLACE_AUDIENCES in src/marketplace/pricing-engine.ts).
+  audience           String
+  /// [{ panel, key, chosen: [savedValue] }]: the panel's original attribute keys and saved values, never labels.
+  selections         Json
+  /// Project markets left out of the Marketplace quote (ProjectCountry ids).
+  excludedCountryIds String[] @default([])
+  updatedById        String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([organizationId])
 }

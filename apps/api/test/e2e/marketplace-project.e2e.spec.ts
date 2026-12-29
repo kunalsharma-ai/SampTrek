@@ -1,0 +1,146 @@
+import { INestApplication } from '@nestjs/common';
+import request from 'supertest';
+import { PrismaClient } from '../../src/prisma/client';
+import { mhoWorkbook, t2oWorkbook } from './catalogue-fixture';
+import { api, createApp, login, makeOrg, resetDb } from './helpers';
+import { rateCardHtml } from './rate-card-fixture';
+
+/**
+ * Marketplace tab of a project (docs/MARKETPLACE.md): works on the project's own markets, shows short names and
+ * answers only, keeps sensitive attributes for people allowed to target them, and prices every market as an estimate.
+ */
+describe('Marketplace project tab (e2e)', () => {
+  let app: INestApplication;
+  let prisma: PrismaClient;
+  let admin: ReturnType<typeof api>;
+  let pm: ReturnType<typeof api>;
+  let other: ReturnType<typeof api>;
+  let projectId: string;
+  let usId: string;
+  let inId: string;
+  let tenant: Awaited<ReturnType<typeof makeOrg>>;
+
+  beforeAll(async () => {
+    ({ app, prisma } = await createApp());
+    await resetDb(prisma);
+    await Promise.all([prisma.marketplaceDraft.deleteMany(), prisma.rateCardVersion.deleteMany(), prisma.audienceModelAttribute.deleteMany(), prisma.audienceModelOption.deleteMany(), prisma.catalogueOption.deleteMany(), prisma.catalogueAttribute.deleteMany(), prisma.catalogueImport.deleteMany(), prisma.attributeSetting.deleteMany()]);
+    const owner = await makeOrg(prisma, 'mk-owner');
+    tenant = await makeOrg(prisma, 'mk-tenant');
+    const stranger = await makeOrg(prisma, 'mk-other');
+    await prisma.organization.update({ where: { id: owner.org.id }, data: { platformOwner: true } });
+    await prisma.user.update({ where: { id: owner.users.ADMIN.id }, data: { superAdmin: true } });
+    const saToken = await login(app, owner.users.ADMIN.email);
+    const up = (path: string, buf: Buffer, name: string) => request(app.getHttpServer()).post(`/api/v1/super-admin/marketplace/${path}`).set('Authorization', `Bearer ${saToken}`).attach('file', buf, name);
+    await up('catalogue/import', t2oWorkbook(), 'Turn2Opinion attributes and options.xlsx').expect(201);
+    await up('catalogue/import', mhoWorkbook(), 'MyHealthOpinions attributes and options.xlsx').expect(201);
+    const rc = await up('rate-cards/import', Buffer.from(rateCardHtml()), 'Rate_Card_PREVIEW.html').expect(201);
+    await api(app, saToken).post(`/super-admin/marketplace/rate-cards/${rc.body.version.id}/activate`).expect(201);
+
+    admin = api(app, await login(app, tenant.users.ADMIN.email));
+    pm = api(app, await login(app, tenant.users.PROJECT_MANAGER.email));
+    other = api(app, await login(app, stranger.users.ADMIN.email));
+    const client = await prisma.client.create({ data: { organizationId: tenant.org.id, name: 'Northfield', code: 'NF', s2sSecret: 'x'.repeat(32) } });
+    const p = await prisma.project.create({
+      data: {
+        organizationId: tenant.org.id, projectCode: 'MK1', name: 'Pet food study', category: 'B2C', clientId: client.id, projectManagerId: tenant.users.PROJECT_MANAGER.id, devices: {}, security: {},
+        countries: { create: [
+          { countryCode: 'US', language: 'en', loiMinutes: 15, irPercent: 30, cpi: 4, targetCompletes: 200 },
+          { countryCode: 'IN', language: 'en', loiMinutes: 15, irPercent: 30, cpi: 2, targetCompletes: 100 },
+        ] },
+      },
+      include: { countries: true },
+    });
+    projectId = p.id;
+    usId = p.countries.find((c) => c.countryCode === 'US')!.id;
+    inId = p.countries.find((c) => c.countryCode === 'IN')!.id;
+  });
+  afterAll(() => app.close());
+
+  it('is for admins until the Admin gives it to others, and never crosses organisations', async () => {
+    const a = (await admin.get('/marketplace/audiences').expect(200)).body;
+    expect(a.rateCard).toBe(true);
+    expect(a.audiences.find((x: { key: string }) => x.key === 'cons')).toMatchObject({ name: 'Consumers 18+', available: true });
+    // New features start admins-only (docs/FEATURE_ACCESS.md).
+    expect((await pm.get('/marketplace/audiences').expect(403)).body.code).toBe('FEATURE_DISABLED');
+    await prisma.organization.update({ where: { id: tenant.org.id }, data: { featureAccess: { marketplace: { mode: 'everyone', people: [] } } } });
+    await pm.get('/marketplace/audiences').expect(200);
+    await other.get(`/projects/${projectId}/marketplace`).expect(404);
+  });
+
+  it('lists short names, never the question or contact details, and keeps sensitive answers for people allowed', async () => {
+    const r = (await admin.get('/marketplace/attributes?audience=cons&pageSize=100').expect(200)).body;
+    const names = r.items.map((x: { name: string }) => x.name);
+    expect(names).toEqual(expect.arrayContaining(['Gender', 'Household income', 'Employment status', 'Ethnicity']));
+    const body = JSON.stringify(r);
+    expect(body).not.toMatch(/What is your current household income\?/);
+    expect(names).not.toEqual(expect.arrayContaining(['First Name', 'Email']));
+    expect(r.items.every((x: Record<string, unknown>) => !('label' in x))).toBe(true);
+    expect(r.categories.length).toBeGreaterThan(0);
+
+    // The project manager has the Marketplace but not sensitive attributes (the Admin did not give them).
+    const pmList = (await pm.get('/marketplace/attributes?audience=cons&pageSize=100').expect(200)).body;
+    expect(pmList.items.map((x: { name: string }) => x.name)).not.toContain('Ethnicity');
+    await pm.get('/marketplace/attributes/t2o/ethnicity?audience=cons').expect(404);
+
+    const search = (await admin.get('/marketplace/attributes?audience=cons&q=income').expect(200)).body;
+    expect(search.items[0].name).toBe('Household income');
+
+    const ans = (await admin.get('/marketplace/attributes/t2o/gender?audience=cons&country=US').expect(200)).body;
+    expect(ans).toMatchObject({ name: 'Gender', multiple: false });
+    expect(ans.options.map((o: { value: string }) => o.value)).toEqual(['Male', 'Female', 'Other']);
+    expect(ans.options.reduce((s: number, o: { sharePct: number }) => s + o.sharePct, 0)).toBeCloseTo(100, 0);
+    expect(JSON.stringify(ans)).not.toMatch(/self-reported/);
+  });
+
+  it('uses the project’s own markets and saves only the audience and targeting', async () => {
+    const t = (await pm.get(`/projects/${projectId}/marketplace`).expect(200)).body;
+    expect(t.markets.map((m: { countryCode: string; completes: number; loi: number; ir: number }) => [m.countryCode, m.completes, m.loi, m.ir])).toEqual([['IN', 100, 15, 30], ['US', 200, 15, 30]]);
+    expect(t.draft).toMatchObject({ audience: 'cons', selections: [] });
+
+    const draft = { audience: 'cons', selections: [{ panel: 't2o', key: 'gender', chosen: ['Female'] }], excludedCountryIds: [inId] };
+    const saved = (await pm.put(`/projects/${projectId}/marketplace`, draft).expect(200)).body;
+    expect(saved.draft.selections).toEqual([{ panel: 't2o', key: 'gender', chosen: ['Female'], name: 'Gender', offered: true }]);
+    expect(saved.markets.find((m: { id: string }) => m.id === inId).included).toBe(false);
+    // Nothing about the project is copied: the markets are still the project's own.
+    expect(await prisma.projectCountry.count({ where: { projectId } })).toBe(2);
+
+    await pm.put(`/projects/${projectId}/marketplace`, { ...draft, selections: [{ panel: 't2o', key: 'mail', chosen: ['x'] }] }).expect(400);
+    await pm.put(`/projects/${projectId}/marketplace`, { ...draft, selections: [{ panel: 't2o', key: 'ethnicity', chosen: ['White'] }] }).expect(400);
+    await pm.put(`/projects/${projectId}/marketplace`, { ...draft, excludedCountryIds: ['nope'] }).expect(400);
+    await pm.put(`/projects/${projectId}/marketplace`, { ...draft, selections: [{ panel: 't2o', key: 'gender', chosen: [], label: 'x' }] }).expect(400);
+  });
+
+  it('prices each market as an estimate, shows how the audience narrows and what reaches more people', async () => {
+    const q = (await pm.post(`/projects/${projectId}/marketplace/quote`, { audience: 'cons', selections: [{ panel: 't2o', key: 'gender', chosen: ['Female'] }, { panel: 't2o', key: 'empstat', chosen: ['Student'] }], excludedCountryIds: [] }).expect(201)).body;
+    expect(q).toMatchObject({ basis: 'estimate', currency: 'USD', rateCardVersion: 1 });
+    expect(q.markets).toHaveLength(2);
+    const us = q.markets.find((m: { countryCode: string }) => m.countryCode === 'US');
+    expect(us).toMatchObject({ completes: 200, error: null, market: 'United States' });
+    expect(us.recommendedCpi).toBeGreaterThan(2.34);
+    expect(us.targeting.map((t: { name: string }) => t.name)).toEqual(['Gender', 'Employment status']);
+    expect(q.totals.completes).toBe(300);
+    expect(q.totals.total).toBeCloseTo(q.markets.reduce((s: number, m: { recommendedCpi: number; completes: number }) => s + m.recommendedCpi * m.completes, 0), 1);
+    expect(q.focus.funnel.map((f: { label: string }) => f.label)).toEqual(['All consumers 18+', 'Gender', 'Employment status']);
+    const f = q.focus.funnel.map((x: { feasible: number }) => x.feasible);
+    expect(f[0]).toBeGreaterThanOrEqual(f[1]);
+    expect(f[1]).toBeGreaterThanOrEqual(f[2]);
+    expect(q.focus.tips.length).toBeGreaterThan(0);
+    expect(q.focus.tips[0].gain).toBeGreaterThan(0);
+
+    // Leaving a market out prices only the rest; nothing is saved by a quote.
+    const one = (await pm.post(`/projects/${projectId}/marketplace/quote`, { audience: 'cons', selections: [], excludedCountryIds: [inId] }).expect(201)).body;
+    expect(one.markets.map((m: { id: string }) => m.id)).toEqual([usId]);
+    expect((await prisma.marketplaceDraft.findUniqueOrThrow({ where: { projectId } })).selections).toEqual([{ panel: 't2o', key: 'gender', chosen: ['Female'] }]);
+
+    // Healthcare audiences come from the MHO catalogue.
+    const hcp = (await admin.post(`/projects/${projectId}/marketplace/quote`, { audience: 'hcp', selections: [{ panel: 'mho', key: 'specialty', chosen: ['cardiology'] }], excludedCountryIds: [inId] }).expect(201)).body;
+    expect(hcp.markets[0].targeting[0].name).toBeTruthy();
+    await admin.post(`/projects/${projectId}/marketplace/quote`, { audience: 'hcp', selections: [{ panel: 't2o', key: 'gender', chosen: ['Male'] }], excludedCountryIds: [] }).expect(400);
+  });
+
+  it('says plainly when pricing is not set up', async () => {
+    await prisma.rateCardVersion.updateMany({ data: { status: 'RETIRED' } });
+    const r = await pm.post(`/projects/${projectId}/marketplace/quote`, { audience: 'cons', selections: [], excludedCountryIds: [] }).expect(409);
+    expect(r.body.code).toBe('NO_ACTIVE_RATE_CARD');
+  });
+});
