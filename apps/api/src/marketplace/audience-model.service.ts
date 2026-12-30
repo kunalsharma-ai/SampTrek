@@ -111,13 +111,13 @@ export class AudienceModelService {
   }
 
   /** Attributes with their uplift (prebuilt or set) and how many option shares were changed. */
-  async listAttributes(q: { panel: Panel; q?: string; changed?: boolean; page: number; pageSize: number }) {
+  async listAttributes(q: { panel: Panel; q?: string; category?: string; changed?: boolean; page: number; pageSize: number }) {
     const imp = await this.activeImport(q.panel);
     if (!imp) return { items: [], total: 0, page: q.page, pageSize: q.pageSize };
     const [attrOverrides, optCounts, settings, cat] = await Promise.all([
       this.prisma.audienceModelAttribute.findMany({ where: { panel: q.panel } }),
       this.prisma.audienceModelOption.groupBy({ by: ['sourceKey'], where: { panel: q.panel }, _count: { _all: true } }),
-      this.prisma.attributeSetting.findMany({ where: { panel: q.panel }, select: { sourceKey: true, displayName: true, validationErrors: true, marketplaceEnabled: true, restricted: true } }),
+      this.prisma.attributeSetting.findMany({ where: { panel: q.panel }, select: { id: true, sourceKey: true, displayName: true, validationErrors: true, marketplaceEnabled: true, restricted: true } }),
       this.categoryUplift(),
     ]);
     const changedKeys = new Set([...attrOverrides.filter((a) => a.upliftPct != null).map((a) => a.sourceKey), ...optCounts.map((o) => o.sourceKey)]);
@@ -125,6 +125,7 @@ export class AudienceModelService {
     const matching = q.q ? settings.filter((s) => s.displayName?.toLowerCase().includes(q.q!.toLowerCase())).map((s) => s.sourceKey) : [];
     const where = {
       importId: imp.id, directIdentifier: false, sourceKey: { notIn: blocked, ...(q.changed ? { in: [...changedKeys] } : {}) },
+      ...(q.category ? { presentationCategory: q.category } : {}),
       ...(q.q ? { OR: [{ shortLabel: { contains: q.q, mode: 'insensitive' as const } }, { sourceKey: { contains: q.q, mode: 'insensitive' as const } }, { sourceKey: { in: matching } }] } : {}),
     };
     let keys = await this.prisma.catalogueAttribute.findMany({ where, select: { sourceKey: true, shortLabel: true }, distinct: ['sourceKey'], orderBy: { rowOrder: 'asc' } });
@@ -153,7 +154,7 @@ export class AudienceModelService {
         const own = byAttr.get(k)?.upliftPct ?? null;
         const prebuiltUplift = cat[a.presentationCategory] ?? cat.Other ?? 1.5;
         return {
-          panel: q.panel, sourceKey: k, name: set?.displayName || a.shortLabel || k, category: a.presentationCategory, answerType: a.answerType,
+          panel: q.panel, settingId: set?.id ?? null, sourceKey: k, name: set?.displayName || a.shortLabel || k, category: a.presentationCategory, answerType: a.answerType,
           optionCount: a.optionCount, listName: a.listName, audiences: [...audiences.get(k)!], offered: set?.marketplaceEnabled !== false, restricted: !!set?.restricted,
           uplift: { prebuilt: prebuiltUplift, value: own ?? prebuiltUplift, changed: own != null },
           changedShares: byOpt.get(k) ?? 0,

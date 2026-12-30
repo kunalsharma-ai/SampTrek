@@ -7,6 +7,7 @@ import { api, get } from '@/lib/api';
 import { downloadFile } from '@/lib/download';
 import { ModelTab } from './model';
 import { RateCardTab, SimulatorTab } from './rate-card';
+import { SimpleMarketplace } from './simple';
 import { TemplatesTab } from './templates';
 
 type Panel = 't2o' | 'mfr' | 'mho';
@@ -68,6 +69,7 @@ function useDebounced<T>(v: T, ms = 300) {
  * has no MADP connection: Supply360 matches the launched attributes to MADP itself.
  */
 export default function MarketplaceAdminPage() {
+  const [mode, setMode] = useState<'simple' | 'expert'>('simple');
   const [tab, setTab] = useState<'catalogue' | 'targeting' | 'rate-card' | 'model' | 'simulator' | 'templates'>('catalogue');
   const [summary, setSummary] = useState<Summary | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -76,7 +78,18 @@ export default function MarketplaceAdminPage() {
   if (!summary) return error ? <ErrorBox error={error} /> : <Loading />;
   return (
     <>
-      <PageHeader title="Marketplace" subtitle="The attributes and segments of Turn2Opinion, MyFrequentRewards and MyHealthOpinions, which of them the Marketplace offers for targeting, and the rate card that prices them." />
+      <PageHeader
+        title="Marketplace"
+        subtitle={mode === 'simple' ? 'Prices, what users can target and how many people we can reach, in plain words.' : 'Every setting of the catalogues and the rate card, for experts.'}
+        actions={
+          <div className="flex rounded-full bg-slate-100 p-1 text-sm">
+            {([['simple', 'Simple view'], ['expert', 'Expert view']] as const).map(([k, l]) => (
+              <button key={k} onClick={() => setMode(k)} className={clsx('rounded-full px-4 py-1.5', mode === k ? 'bg-white font-medium text-ink shadow-sm' : 'text-muted hover:text-ink')}>{l}</button>
+            ))}
+          </div>
+        }
+      />
+      {mode === 'simple' ? <SimpleMarketplace onExpert={(t) => { setTab(t); setMode('expert'); }} /> : (<>
       <div className="mb-5 flex flex-wrap gap-1 rounded-lg bg-slate-100 p-1 text-sm sm:w-max">
         {([['catalogue', 'Attribute catalogue'], ['targeting', 'Targeting availability'], ['rate-card', 'Rate card'], ['model', 'CPI & feasibility model'], ['simulator', 'Simulator'], ['templates', 'Ready-made audiences']] as const).map(([k, l]) => (
           <button key={k} onClick={() => setTab(k)} className={clsx('rounded-md px-4 py-1.5', tab === k ? 'bg-white font-medium text-ink shadow-sm' : 'text-muted hover:text-ink')}>{l}</button>
@@ -84,6 +97,7 @@ export default function MarketplaceAdminPage() {
       </div>
       <ErrorBox error={error} />
       {tab === 'catalogue' ? <Catalogue summary={summary} reload={load} /> : tab === 'targeting' ? <Targeting summary={summary} reload={load} /> : tab === 'rate-card' ? <RateCardTab /> : tab === 'model' ? <ModelTab /> : tab === 'templates' ? <TemplatesTab /> : <SimulatorTab />}
+      </>)}
     </>
   );
 }
