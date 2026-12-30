@@ -1,4 +1,10 @@
-import { Body, Controller, Delete, Get, Module, Param, Post, Put, Query, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Module, Param, Post, Put, Query, Res, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
+import type { Response } from 'express';
+import { AiModule } from '../ai/ai.controller';
+import { StarterPackService } from './starter-pack.service';
+import { readFirstTable } from './catalogue-files';
+import { writeXlsx } from './rate-card-tables';
+import { XlsxError } from './xlsx';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { z } from 'zod';
 import { AuthUser } from '../auth/auth.types';
@@ -13,6 +19,15 @@ import { MarketplaceQuotesService } from './marketplace-quotes.service';
 import { MarketplaceTemplatesService, TEMPLATE_GROUPS, TEMPLATE_STATUS, TEMPLATE_VISIBILITY } from './marketplace-templates.service';
 import { MAX_RATE_CARD_BYTES, RateCardPatch, RateCardService, SimulateInput } from './rate-card.service';
 
+const catalogueExportQuery = z.object({ format: z.enum(['xlsx', 'csv', 'docx', 'html']).default('xlsx') });
+const bulkPatch = z.object({
+  ids: z.array(z.string().min(1).max(40)).min(1).max(5000).optional(),
+  filter: z.object({ panel: z.enum(PANELS).optional(), state: z.enum(['on', 'off', 'blocked']).optional(), q: z.string().trim().max(100).optional() }).strict().optional(),
+  marketplaceEnabled: z.boolean(),
+}).strict().refine((b) => !!b.ids !== !!b.filter, 'Send either ids or filter.');
+const batchPatch = z.object({ items: z.array(z.object({ id: z.string().min(1).max(40), marketplaceEnabled: z.boolean().optional(), displayName: z.string().trim().max(80).nullable().optional() }).strict()).min(1).max(500) }).strict();
+const sheetQuery = z.object({ panel: z.enum(PANELS).optional(), format: z.enum(['xlsx', 'csv']).default('xlsx') });
+const exportQuery = z.object({ format: z.enum(['json', 'xlsx', 'csv', 'docx']).default('json') });
 const page = { page: z.coerce.number().int().min(1).max(100_000).default(1), pageSize: z.coerce.number().int().min(1).max(200).default(50) };
 const flag = z.enum(['true', 'false']).optional().transform((v) => (v === undefined ? undefined : v === 'true'));
 const attributesQuery = z.object({
@@ -41,7 +56,7 @@ const settingsPatch = z.object({
   }).partial().strict(),
   loi: z.object({ min: z.number().int().min(1), max: z.number().int().max(120), default: z.number().int() }).partial().strict(),
   ir: z.object({ min: z.number().min(0.1), max: z.number().max(100), default: z.number() }).partial().strict(),
-  feasibility: z.object({ edgeRatio: z.number().min(1).max(5), belowOnePctUplift: z.number().min(1).max(5), pressureAt: pct, pressureUplift: pct, overUplift: pct, maxDays: z.number().int().min(1).max(365), lowWarnBelow: n0 }).partial().strict(),
+  feasibility: z.object({ edgeRatio: z.number().min(1).max(5), belowOnePctUplift: z.number().min(1).max(5), pressureAt: pct, pressureUplift: pct, overUplift: pct, maxDays: z.number().int().min(1).max(365), lowWarnBelow: n0, minDays: z.number().int().min(1).max(365), setupDays: z.number().min(0).max(60), daysToReachAll: z.number().min(0).max(365), lowIrBelow: pct, lowIrExtraDays: z.number().min(0).max(60) }).partial().strict(),
   launch: z.object({
     softMin: n0, softMax: n0, softDefaultPct: pct, softNeedsApproval: z.boolean(), hardNeedsApproval: z.boolean(), requireSoftFirst: z.boolean(),
     maxBatches: z.number().int().min(1).max(100), minBatch: n0, autoReleasePct: pct,
@@ -97,10 +112,41 @@ export class CatalogueController {
   import(@CurrentUser() u: AuthUser, @UploadedFile() file?: { originalname: string; mimetype: string; size: number; buffer: Buffer }) {
     return this.svc.importWorkbook(u, file);
   }
+  /** The active catalogue as Excel, CSV, Word or HTML, in the layout the import reads back. */
+  @Get('catalogue/:panel/export')
+  async exportCatalogue(@Param('panel', new ZodPipe(z.enum(PANELS))) panel: (typeof PANELS)[number], @Query(new ZodPipe(catalogueExportQuery)) q: z.infer<typeof catalogueExportQuery>, @Res({ passthrough: true }) res: Response) {
+    const f = await this.svc.exportFile(panel, q.format);
+    res.setHeader('Content-Type', f.type);
+    res.setHeader('Content-Disposition', `attachment; filename="${f.name}"`);
+    return new StreamableFile(f.body);
+  }
 
   @Get('catalogue/attributes') attributes(@Query(new ZodPipe(attributesQuery)) q: z.infer<typeof attributesQuery>) { return this.svc.attributes(q); }
   @Get('catalogue/options') options(@Query(new ZodPipe(optionsQuery)) q: z.infer<typeof optionsQuery>) { return this.svc.options(q); }
 
+  /** Many at once: ticked ids, or everything matching the table's filter. */
+  /** Several typed edits at once (names and switches), from the editable table. */
+  @Put('attributes/batch') batch(@CurrentUser() u: AuthUser, @Body(new ZodPipe(batchPatch)) b: z.infer<typeof batchPatch>) { return this.svc.batchUpdate(u, b.items); }
+  @Put('attributes') bulk(@CurrentUser() u: AuthUser, @Body(new ZodPipe(bulkPatch)) b: z.infer<typeof bulkPatch>) { return this.svc.bulkUpdate(u, b); }
+  /** Targeting availability as one sheet: ?format=xlsx|csv, optional ?panel=. */
+  @Get('attributes/export')
+  exportSettings(@Query(new ZodPipe(sheetQuery)) q: z.infer<typeof sheetQuery>, @Res({ passthrough: true }) res: Response) {
+    return this.svc.settingsSheet(q.panel).then((rows) => {
+      const t = [{ name: 'Targeting availability', rows }];
+      const body = q.format === 'csv' ? Buffer.from(`\uFEFF${rows.map((r) => r.map((c) => (/[",\n\r]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)).join(',')).join('\r\n')}\r\n`, 'utf8') : writeXlsx(t);
+      res.setHeader('Content-Type', q.format === 'csv' ? 'text/csv; charset=utf-8' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.setHeader('Content-Disposition', `attachment; filename="targeting-availability${q.panel ? `-${q.panel}` : ''}.${q.format}"`);
+      return new StreamableFile(body);
+    });
+  }
+  @Post('attributes/import')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024, files: 1 } }))
+  importSettings(@CurrentUser() u: AuthUser, @UploadedFile() file?: { originalname: string; size: number; buffer: Buffer }) {
+    if (!file?.buffer?.length) throw new BadRequestException('Choose the edited Targeting availability sheet.');
+    let rows: string[][];
+    try { rows = readFirstTable(file.originalname || 'sheet', file.buffer); } catch (e) { if (e instanceof XlsxError) throw new BadRequestException(e.message); throw e; }
+    return this.svc.applySettingsSheet(u, rows);
+  }
   @Get('attributes') settings(@Query(new ZodPipe(settingsQuery)) q: z.infer<typeof settingsQuery>) { return this.svc.settings(q); }
   @Put('attributes/:id') setEnabled(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body(new ZodPipe(settingPatch)) b: z.infer<typeof settingPatch>) {
     return this.svc.updateSetting(u, id, b);
@@ -111,7 +157,7 @@ export class CatalogueController {
 @Controller('super-admin/marketplace')
 @Roles('ADMIN')
 export class RateCardController {
-  constructor(private readonly svc: RateCardService) {}
+  constructor(private readonly svc: RateCardService, private readonly pack_: StarterPackService) {}
 
   @Get('rate-cards') list() { return this.svc.list(); }
   @Post('rate-cards/import')
@@ -120,7 +166,19 @@ export class RateCardController {
     return this.svc.importFile(u, file);
   }
   @Get('rate-cards/:id') get(@Param('id') id: string) { return this.svc.get(id); }
-  @Get('rate-cards/:id/export') export(@Param('id') id: string) { return this.svc.exportJson(id); }
+  /** ?format=json (default) | xlsx | csv | docx: the same tables the import reads back. */
+  @Get('rate-cards/:id/export')
+  async export(@Param('id') id: string, @Query(new ZodPipe(exportQuery)) q: z.infer<typeof exportQuery>, @Res({ passthrough: true }) res: Response) {
+    if (q.format === 'json') return this.svc.exportJson(id);
+    const f = await this.svc.exportFile(id, q.format);
+    res.setHeader('Content-Type', f.type);
+    res.setHeader('Content-Disposition', `attachment; filename="${f.name}"`);
+    return new StreamableFile(f.body);
+  }
+
+  /** Starter pack (docs/MARKETPLACE_STARTER_PACK.md): what it holds and what this server loaded; load what is missing now. */
+  @Get('starter-pack') pack() { return this.pack_.status(); }
+  @Post('starter-pack/load') async loadPack(@CurrentUser() u: AuthUser) { return { items: await this.pack_.load(u, 'admin') }; }
   @Post('rate-cards/:id/copy') copy(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.svc.copy(u, id); }
   @Post('rate-cards/:id/activate') activate(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.svc.activate(u, id); }
   @Put('rate-cards/:id') update(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body(new ZodPipe(rateCardPatch)) b: z.infer<typeof rateCardPatch>) {
@@ -251,8 +309,9 @@ export class MarketplaceQuotesController {
 }
 
 @Module({
+  imports: [AiModule],
   controllers: [CatalogueController, RateCardController, AudienceModelController, TemplatesAdminController, MarketplaceController, ProjectMarketplaceController, MarketplaceQuotesController],
-  providers: [CatalogueService, RateCardService, AudienceModelService, MarketplaceService, MarketplaceQuotesService, MarketplaceTemplatesService],
+  providers: [CatalogueService, RateCardService, AudienceModelService, MarketplaceService, MarketplaceQuotesService, MarketplaceTemplatesService, StarterPackService],
   exports: [CatalogueService, RateCardService, AudienceModelService, MarketplaceService, MarketplaceQuotesService],
 })
 export class MarketplaceModule {}

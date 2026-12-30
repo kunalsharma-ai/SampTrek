@@ -23,7 +23,7 @@ export interface RateCardSettings {
   quota: { softEfficiency: number; hardEfficiency: number; interlockEfficiency: number; softUplift: number; hardUplift: number; interlockUplift: number; quotaUpliftCap: number; customUplift: number; maxTargetingUplift: number; maxAttributes: number; maxCells: number; irTargetingWeight: number };
   loi: { min: number; max: number; default: number };
   ir: { min: number; max: number; default: number };
-  feasibility: { edgeRatio: number; belowOnePctUplift: number; pressureAt: number; pressureUplift: number; overUplift: number; maxDays: number; lowWarnBelow: number };
+  feasibility: { edgeRatio: number; belowOnePctUplift: number; pressureAt: number; pressureUplift: number; overUplift: number; maxDays: number; lowWarnBelow: number; minDays: number; setupDays: number; daysToReachAll: number; lowIrBelow: number; lowIrExtraDays: number };
   launch: { softMin: number; softMax: number; softDefaultPct: number; softNeedsApproval: boolean; hardNeedsApproval: boolean; requireSoftFirst: boolean; maxBatches: number; minBatch: number; autoReleasePct: number };
   currencies: { code: string; symbol: string; rate: number; active: boolean }[];
   rules: PricingRule[];
@@ -71,7 +71,7 @@ export const DEFAULT_SETTINGS: Omit<RateCardSettings, 'categoryUplift' | 'attrib
   quota: { softEfficiency: 0.9, hardEfficiency: 0.75, interlockEfficiency: 0.65, softUplift: 1, hardUplift: 3, interlockUplift: 5, quotaUpliftCap: 15, customUplift: 4, maxTargetingUplift: 40, maxAttributes: 15, maxCells: 200, irTargetingWeight: 25 },
   loi: { min: 1, max: 60, default: 15 },
   ir: { min: 1, max: 100, default: 30 },
-  feasibility: { edgeRatio: 1.25, belowOnePctUplift: 1.3, pressureAt: 70, pressureUplift: 8, overUplift: 15, maxDays: 45, lowWarnBelow: 30 },
+  feasibility: { edgeRatio: 1.25, belowOnePctUplift: 1.3, pressureAt: 70, pressureUplift: 8, overUplift: 15, maxDays: 45, lowWarnBelow: 30, minDays: 2, setupDays: 2, daysToReachAll: 12, lowIrBelow: 10, lowIrExtraDays: 3 },
   launch: { softMin: 10, softMax: 100, softDefaultPct: 10, softNeedsApproval: true, hardNeedsApproval: true, requireSoftFirst: false, maxBatches: 12, minBatch: 10, autoReleasePct: 80 },
   currencies: [{ code: 'USD', symbol: '$', rate: 1, active: true }],
   rules: [],
@@ -194,6 +194,14 @@ export function parseRateCardJson(text: string): RateCardData {
   const d = isObj(v) && isObj(v.data) ? v.data : v;
   if (!isObj(d) || d.format !== undefined && d.format !== 'samptrek-rate-card') throw new RateCardFormatError('The file is not a SampTrek rate card.');
   return normalise(d as unknown as RateCardData);
+}
+
+/** Settings added after a version was saved get their default (stored versions are never rewritten). */
+export function withDefaults(d: RateCardData): RateCardData {
+  const s = d.settings;
+  const sections = ['benchmark', 'quota', 'loi', 'ir', 'feasibility', 'launch'] as const;
+  if (sections.every((k) => Object.keys(DEFAULT_SETTINGS[k]).every((f) => f in ((s?.[k] ?? {}) as object)))) return d;
+  return { ...d, settings: { ...s, ...Object.fromEntries(sections.map((k) => [k, { ...DEFAULT_SETTINGS[k], ...(s?.[k] ?? {}) }])) } as RateCardSettings };
 }
 
 /** Checks shape and numbers, fills defaults. Throws RateCardFormatError with the first problem. */

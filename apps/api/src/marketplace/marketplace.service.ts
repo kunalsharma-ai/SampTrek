@@ -77,14 +77,6 @@ export class MarketplaceService {
   ) {}
 
   /** May this person target sensitive answers? A feature the Admin gives in Settings → Features & access. */
-  private async sensitiveAllowed(u: AuthUser): Promise<boolean> {
-    const [org, user] = await Promise.all([
-      this.entitlements.loadOrg(u.organizationId),
-      this.prisma.user.findUnique({ where: { id: u.id }, select: { id: true, role: true, superAdmin: true, mobileAccess: true, featuresOff: true, mobileFeaturesOff: true } }),
-    ]);
-    return !!user && !!userFeatures(org, user).web['marketplace.sensitive'];
-  }
-
   /** The panel an audience is built from: the first of its panels with a catalogue (T2O before MFR for consumers). */
   private async panelFor(audience: MarketplaceAudience): Promise<{ panel: Panel; importId: string } | null> {
     for (const panel of MARKETPLACE_AUDIENCES[audience].panels as readonly Panel[]) {
@@ -95,10 +87,11 @@ export class MarketplaceService {
   }
 
   /** Every attribute this person may target for an audience, by key, with its short name. */
-  async offered(u: AuthUser, audience: MarketplaceAudience, sensitive?: boolean): Promise<Offered | null> {
+  // Kunal, 30 Dec 2026: no sensitive / restricted attributes. Every offered attribute is open to everyone with the
+  // Marketplace; personal contact details and free-text answers stay out (never offered).
+  async offered(_u: AuthUser, audience: MarketplaceAudience): Promise<Offered | null> {
     const src = await this.panelFor(audience);
     if (!src) return null;
-    const allowSensitive = sensitive ?? (await this.sensitiveAllowed(u));
     const [rows, settings] = await Promise.all([
       this.prisma.catalogueAttribute.findMany({
         where: { importId: src.importId, audience: { in: [...MARKETPLACE_AUDIENCES[audience].catalogue] }, directIdentifier: false },
@@ -114,9 +107,7 @@ export class MarketplaceService {
       const s = set.get(r.sourceKey);
       if (s?.validationErrors.length || settingErrors([r]).length) continue;
       if (s && !s.marketplaceEnabled) continue;
-      const restricted = s ? s.restricted : r.sensitivity !== 'standard';
-      if (restricted && !allowSensitive) continue;
-      keys.set(r.sourceKey, { name: s?.displayName || r.shortLabel || r.sourceKey, category: r.presentationCategory, answerType: r.answerType, optionCount: r.optionCount, restricted, rowOrder: r.rowOrder });
+      keys.set(r.sourceKey, { name: s?.displayName || r.shortLabel || r.sourceKey, category: r.presentationCategory, answerType: r.answerType, optionCount: r.optionCount, restricted: false, rowOrder: r.rowOrder });
     }
     return { ...src, keys };
   }

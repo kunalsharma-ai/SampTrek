@@ -7,16 +7,17 @@
  * Marketplace never reads a half-written catalogue.
  *
  * Targeting availability: one setting per panel key. Every attribute is offered unless it is personal data or a
- * free-text answer; sensitive ones are restricted; the Console Admin can switch any attribute off.
+ * free-text answer; the Console Admin can switch any attribute off.
  */
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, OnApplicationBootstrap } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser } from '../auth/auth.types';
 import { PrismaService } from '../prisma/prisma.service';
 import { CatalogueFormatError, ParsedCatalogue, parseCatalogue } from './catalogue-import';
 import { AUDIENCE_NAMES, Audience, isAgeAttribute, Panel, PANEL_NAMES, PANELS, PRESENTATION_CATEGORIES, SEGMENTS } from './catalogue-rules';
-import { readWorkbook, XlsxError } from './xlsx';
+import { XlsxError } from './xlsx';
+import { catalogueTables, readCatalogueFile, writeCatalogue } from './catalogue-files';
 
 export const MAX_WORKBOOK_BYTES = 25 * 1024 * 1024;
 const CHUNK = 5000;
@@ -27,6 +28,11 @@ export const splitParents = (v: string | null) => (v ? [...new Set(v.split(/,\s+
 /** Lower-case words of a label, for word-start search. */
 export const words = (label: string) => [...new Set(label.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '').split(/[^\p{L}\p{N}]+/u).filter(Boolean))].slice(0, 30);
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Who imports: a person, or the server itself (starter pack, id null). */
+export type Actor = { id: string | null; organizationId: string };
+
+export const SETTINGS_SHEET_HEADER = ['Panel', 'Key', 'Short name (users see this)', 'Automatic name', 'Offered', 'Category', 'Audiences', 'Question (Super Admin only)'];
 
 export type SettingError = 'DIRECT_IDENTIFIER' | 'FREE_TEXT';
 
@@ -41,16 +47,21 @@ export function settingErrors(rows: { directIdentifier: boolean; answerType: str
 }
 
 @Injectable()
-export class CatalogueService {
+export class CatalogueService implements OnApplicationBootstrap {
   constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
+
+  /** Attributes marked restricted before 30 Dec 2026 are open like the rest. */
+  async onApplicationBootstrap() {
+    await this.prisma.attributeSetting.updateMany({ where: { restricted: true }, data: { restricted: false } }).catch(() => undefined);
+  }
 
   /** The import each panel's catalogue is read from now, or null. */
   private async active(panel: Panel) {
     return this.prisma.catalogueImport.findFirst({ where: { panel, status: 'ACTIVE' }, orderBy: { version: 'desc' } });
   }
 
-  async importWorkbook(user: AuthUser, file: { originalname: string; size: number; buffer: Buffer } | undefined) {
-    if (!file?.buffer?.length) throw new BadRequestException('Choose the panel workbook (.xlsx) to import.');
+  async importWorkbook(user: Actor, file: { originalname: string; size: number; buffer: Buffer } | undefined, opts: { panel?: Panel } = {}) {
+    if (!file?.buffer?.length) throw new BadRequestException('Choose the panel catalogue file to import (Excel, CSV, Word or HTML).');
     if (file.size > MAX_WORKBOOK_BYTES) throw new BadRequestException('The workbook is larger than 25 MB.');
     const fileHash = createHash('sha256').update(file.buffer).digest('hex');
     let same = await this.prisma.catalogueImport.findUnique({ where: { fileHash } });
@@ -59,15 +70,17 @@ export class CatalogueService {
       await this.discard(same.id);
       same = null;
     }
+    if (same && opts.panel && same.panel !== opts.panel) throw new BadRequestException(`${file.originalname} is the ${same.panel.toUpperCase()} workbook, not ${opts.panel.toUpperCase()}.`);
     if (same) return { duplicate: true, import: same };
 
     let parsed: ParsedCatalogue;
     try {
-      parsed = parseCatalogue(readWorkbook(file.buffer));
+      parsed = parseCatalogue(readCatalogueFile(file.originalname || 'catalogue', file.buffer));
     } catch (e) {
       if (e instanceof CatalogueFormatError || e instanceof XlsxError) throw new BadRequestException(e.message);
       throw e;
     }
+    if (opts.panel && parsed.panel !== opts.panel) throw new BadRequestException(`${file.originalname} is the ${parsed.panel.toUpperCase()} workbook, not ${opts.panel.toUpperCase()}.`);
     const previous = await this.active(parsed.panel);
     const last = await this.prisma.catalogueImport.findFirst({ where: { panel: parsed.panel }, orderBy: { version: 'desc' }, select: { version: true } });
     const diff = previous ? await this.diff(previous.id, parsed) : null;
@@ -102,6 +115,17 @@ export class CatalogueService {
     return { duplicate: false, import: await this.prisma.catalogueImport.findUnique({ where: { id: imp.id } }) };
   }
 
+  /** The active catalogue of a panel as a file the import reads back (xlsx, csv, docx, html). */
+  async exportFile(panel: Panel, format: 'xlsx' | 'csv' | 'docx' | 'html') {
+    const imp = await this.active(panel);
+    if (!imp) throw new NotFoundException(`No catalogue has been imported for ${PANEL_NAMES[panel]}.`);
+    const attributes = await this.prisma.catalogueAttribute.findMany({ where: { importId: imp.id }, orderBy: { rowOrder: 'asc' } });
+    const options = await this.prisma.catalogueOption.findMany({ where: { importId: imp.id }, orderBy: [{ listName: 'asc' }, { rowOrder: 'asc' }], select: { sourceKey: true, listName: true, label: true, savedValue: true, parentValue: true, askedOf: true } });
+    const tables = catalogueTables({ title: imp.title, sourceNote: imp.sourceNote, warnings: imp.warnings, attributes, options });
+    const f = writeCatalogue(tables, format, imp.title);
+    return { ...f, name: `${PANEL_NAMES[panel]} attributes and options v${imp.version}.${format}` };
+  }
+
   private async discard(importId: string) {
     await this.prisma.catalogueOption.deleteMany({ where: { importId } });
     await this.prisma.catalogueAttribute.deleteMany({ where: { importId } });
@@ -134,7 +158,7 @@ export class CatalogueService {
     for (const [sourceKey, list] of byKey) {
       const m = existing.get(sourceKey);
       const validationErrors = settingErrors(list);
-      const restricted = list.some((r) => r.sensitivity === 'special_category');
+      const restricted = false; // Kunal, 30 Dec 2026: no sensitive / restricted attributes
       const marketplaceEnabled = validationErrors.length === 0 && (m?.manuallySet ? m.marketplaceEnabled : true);
       if (!m) await this.prisma.attributeSetting.create({ data: { panel, sourceKey, validationErrors, restricted, marketplaceEnabled, updatedById: userId } });
       else if (m.restricted !== restricted || m.validationErrors.join() !== validationErrors.join() || m.marketplaceEnabled !== marketplaceEnabled) {
@@ -223,12 +247,16 @@ export class CatalogueService {
   }
 
   /** Console Admin → Marketplace → Targeting availability: every panel key, whether it is offered, and why not. */
-  async settings(q: { panel?: Panel; state?: 'on' | 'off' | 'restricted' | 'blocked'; q?: string; page: number; pageSize: number }) {
-    const where = {
+  private async settingsWhere(q: { panel?: Panel; state?: 'on' | 'off' | 'restricted' | 'blocked'; q?: string }) {
+    return {
       ...(q.panel ? { panel: q.panel } : {}),
       ...(q.state === 'on' ? { marketplaceEnabled: true } : q.state === 'off' ? { marketplaceEnabled: false, validationErrors: { isEmpty: true } } : q.state === 'restricted' ? { restricted: true } : q.state === 'blocked' ? { NOT: { validationErrors: { isEmpty: true } } } : {}),
       ...(q.q ? { OR: [{ sourceKey: { contains: q.q, mode: 'insensitive' as const } }, { displayName: { contains: q.q, mode: 'insensitive' as const } }, { sourceKey: { in: await this.keysNamed(q.q, q.panel) } }] } : {}),
     };
+  }
+
+  async settings(q: { panel?: Panel; state?: 'on' | 'off' | 'restricted' | 'blocked'; q?: string; page: number; pageSize: number }) {
+    const where = await this.settingsWhere(q);
     const [items, total] = await Promise.all([
       this.prisma.attributeSetting.findMany({ where, orderBy: [{ panel: 'asc' }, { sourceKey: 'asc' }], skip: (q.page - 1) * q.pageSize, take: q.pageSize }),
       this.prisma.attributeSetting.count({ where }),
@@ -249,6 +277,83 @@ export class CatalogueService {
       }),
       total, page: q.page, pageSize: q.pageSize,
     };
+  }
+
+  /**
+   * Many attributes at once: the ticked ones (ids), or every one matching the table's filter. Personal data and
+   * free-text answers are left as they are (they can never be offered) and counted as skipped.
+   */
+  async bulkUpdate(user: AuthUser, b: { ids?: string[]; filter?: { panel?: Panel; state?: 'on' | 'off' | 'blocked'; q?: string }; marketplaceEnabled: boolean }) {
+    const where = b.ids ? { id: { in: b.ids } } : await this.settingsWhere(b.filter ?? {});
+    const all = await this.prisma.attributeSetting.findMany({ where, select: { id: true, panel: true, sourceKey: true, validationErrors: true, marketplaceEnabled: true } });
+    const usable = all.filter((m) => m.validationErrors.length === 0);
+    const change = usable.filter((m) => m.marketplaceEnabled !== b.marketplaceEnabled);
+    if (change.length) await this.prisma.attributeSetting.updateMany({ where: { id: { in: change.map((m) => m.id) } }, data: { marketplaceEnabled: b.marketplaceEnabled, manuallySet: true, updatedById: user.id } });
+    await this.audit.record({ organizationId: user.organizationId, actorId: user.id, action: 'marketplace.attributes_bulk_changed', entityType: 'AttributeSetting', entityId: 'bulk', detail: { marketplaceEnabled: b.marketplaceEnabled, changed: change.length, keys: change.slice(0, 200).map((m) => `${m.panel}:${m.sourceKey}`) } });
+    return { matched: all.length, changed: change.length, unchanged: usable.length - change.length, skipped: all.length - usable.length };
+  }
+
+  /** Several edits typed on the Targeting availability table, saved together. */
+  async batchUpdate(user: AuthUser, items: { id: string; marketplaceEnabled?: boolean; displayName?: string | null }[]) {
+    const out = { saved: 0, errors: [] as string[] };
+    for (const it of items) {
+      try { await this.updateSetting(user, it.id, it); out.saved++; } catch (e) {
+        out.errors.push(`${it.id}: ${(e as { response?: { message?: string } }).response?.message ?? (e as Error).message}`);
+      }
+    }
+    return out;
+  }
+
+  /** Targeting availability as one sheet (Excel, CSV …): edit short names and Offered, upload it back. */
+  async settingsSheet(panel?: Panel) {
+    const settings = await this.prisma.attributeSetting.findMany({ where: panel ? { panel } : {}, orderBy: [{ panel: 'asc' }, { sourceKey: 'asc' }] });
+    const imports = await this.prisma.catalogueImport.findMany({ where: { status: 'ACTIVE', ...(panel ? { panel } : {}) }, select: { id: true } });
+    const attrs = await this.prisma.catalogueAttribute.findMany({ where: { importId: { in: imports.map((i) => i.id) } }, select: { panel: true, sourceKey: true, label: true, shortLabel: true, presentationCategory: true, audience: true }, orderBy: { rowOrder: 'asc' } });
+    const by = new Map<string, typeof attrs>();
+    for (const a of attrs) (by.get(`${a.panel}:${a.sourceKey}`) ?? by.set(`${a.panel}:${a.sourceKey}`, []).get(`${a.panel}:${a.sourceKey}`)!).push(a);
+    const rows: string[][] = [SETTINGS_SHEET_HEADER];
+    for (const m of settings) {
+      const a = by.get(`${m.panel}:${m.sourceKey}`) ?? [];
+      if (!a.length) continue; // no longer in the catalogue
+      rows.push([
+        PANEL_NAMES[m.panel as Panel], m.sourceKey, m.displayName ?? '', a[0]!.shortLabel || a[0]!.label, m.validationErrors.length ? 'Never' : m.marketplaceEnabled ? 'Yes' : 'No',
+        a[0]!.presentationCategory, [...new Set(a.map((x) => AUDIENCE_NAMES[x.audience as Audience] ?? x.audience))].join(', '), a[0]!.label,
+      ]);
+    }
+    return rows;
+  }
+
+  /** Applies an edited Targeting availability sheet: short names and Offered (Yes / No). Unchanged rows are left alone. */
+  async applySettingsSheet(user: AuthUser, rows: string[][]) {
+    const h = (rows[0] ?? []).map((c) => c.trim().toLowerCase());
+    const col = (name: string) => h.indexOf(name.toLowerCase());
+    const [cPanel, cKey, cName, cOffered] = [col('Panel'), col('Key'), col('Short name (users see this)'), col('Offered')];
+    if (cPanel < 0 || cKey < 0 || (cName < 0 && cOffered < 0)) throw new BadRequestException(`The sheet needs the columns ${SETTINGS_SHEET_HEADER.slice(0, 5).join(', ')} (download it first to see the layout).`);
+    const panelOf = (v: string) => (PANELS as readonly string[]).includes(v.trim().toLowerCase()) ? v.trim().toLowerCase() as Panel : PANELS.find((p) => PANEL_NAMES[p].toLowerCase() === v.trim().toLowerCase());
+    const existing = new Map((await this.prisma.attributeSetting.findMany()).map((m) => [`${m.panel}:${m.sourceKey}`, m]));
+    const out = { renamed: 0, switchedOn: 0, switchedOff: 0, unchanged: 0, errors: [] as string[] };
+    for (const [i, r] of rows.slice(1).entries()) {
+      const key = (r[cKey] ?? '').trim();
+      if (!key) continue;
+      const p = panelOf(r[cPanel] ?? '');
+      const m = p ? existing.get(`${p}:${key}`) : undefined;
+      if (!m) { if (out.errors.length < 50) out.errors.push(`Row ${i + 2}: ${r[cPanel]} · ${key} is not an attribute here.`); continue; }
+      const data: { displayName?: string | null; marketplaceEnabled?: boolean; manuallySet?: boolean; updatedById: string } = { updatedById: user.id };
+      if (cName >= 0) {
+        const name = (r[cName] ?? '').trim().slice(0, 80) || null;
+        if (name !== (m.displayName ?? null)) { data.displayName = name; out.renamed++; }
+      }
+      if (cOffered >= 0) {
+        const v = (r[cOffered] ?? '').trim().toLowerCase();
+        const on = /^(yes|y|true|1|on|offered)$/.test(v) ? true : /^(no|n|false|0|off)$/.test(v) ? false : null;
+        if (on === true && m.validationErrors.length) { if (out.errors.length < 50) out.errors.push(`Row ${i + 2}: ${key} can never be offered (personal data or typed text).`); }
+        else if (on !== null && on !== m.marketplaceEnabled && !m.validationErrors.length) { Object.assign(data, { marketplaceEnabled: on, manuallySet: true }); if (on) out.switchedOn++; else out.switchedOff++; }
+      }
+      if (Object.keys(data).length > 1) await this.prisma.attributeSetting.update({ where: { id: m.id }, data });
+      else out.unchanged++;
+    }
+    await this.audit.record({ organizationId: user.organizationId, actorId: user.id, action: 'marketplace.attributes_sheet_applied', entityType: 'AttributeSetting', entityId: 'sheet', detail: { ...out, errors: out.errors.length } });
+    return out;
   }
 
   /** Panel keys whose question or short name matches, in the catalogues in use. */

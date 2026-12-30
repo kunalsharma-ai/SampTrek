@@ -357,7 +357,10 @@ export function estimate(rc: RateCardData, input: EngineInput): EngineResult {
   if (recommended < min) { lines.push({ label: 'Raised to the minimum', amount: round2(min - recommended) }); recommended = min; }
   if (round2(rec.value) > b.maxCpi) warnings.push(`Capped at the maximum CPI of ${b.maxCpi} ${rc.currency}.`);
 
-  const fieldDays = status === 'over' || status === 'none' ? null : Math.min(s.feasibility.maxDays, Math.max(2, Math.ceil(2 + (12 * n) / feasible + (irEffective < 10 ? 3 : 0))));
+  // Field time (days): set-up days + the sample's share of the reachable people × days to reach all of them,
+  // plus extra days at low incidence; between the shortest and longest field time. All editable on the rate card.
+  const fs = s.feasibility;
+  const fieldDays = status === 'over' || status === 'none' ? null : Math.min(fs.maxDays, Math.max(fs.minDays, Math.ceil(fs.setupDays + (fs.daysToReachAll * n) / feasible + (irEffective < fs.lowIrBelow ? fs.lowIrExtraDays : 0))));
   if (feasible && feasible < s.feasibility.lowWarnBelow) warnings.push(`Only about ${feasible} completes are estimated for this audience.`);
 
   const currency = input.currency ?? rc.currency;

@@ -8,7 +8,7 @@ import { MarketplaceQuotesService } from '../../src/marketplace/marketplace-quot
 
 /**
  * Marketplace tab of a project (docs/MARKETPLACE.md): works on the project's own markets, shows short names and
- * answers only, keeps sensitive attributes for people allowed to target them, and prices every market as an estimate.
+ * answers only, offers every attribute to everyone with the Marketplace, and prices every market as an estimate.
  */
 describe('Marketplace project tab (e2e)', () => {
   let app: INestApplication;
@@ -68,7 +68,7 @@ describe('Marketplace project tab (e2e)', () => {
     await other.get(`/projects/${projectId}/marketplace`).expect(404);
   });
 
-  it('lists short names, never the question or contact details, and keeps sensitive answers for people allowed', async () => {
+  it('lists short names, never the question or contact details, and offers every attribute to everyone with the Marketplace', async () => {
     const r = (await admin.get('/marketplace/attributes?audience=cons&pageSize=100').expect(200)).body;
     const names = r.items.map((x: { name: string }) => x.name);
     expect(names).toEqual(expect.arrayContaining(['Gender', 'Household income', 'Employment status', 'Ethnicity']));
@@ -78,10 +78,11 @@ describe('Marketplace project tab (e2e)', () => {
     expect(r.items.every((x: Record<string, unknown>) => !('label' in x))).toBe(true);
     expect(r.categories.length).toBeGreaterThan(0);
 
-    // The project manager has the Marketplace but not sensitive attributes (the Admin did not give them).
+    // No sensitive / restricted attributes (Kunal, 30 Dec 2026): the project manager sees the same list.
     const pmList = (await pm.get('/marketplace/attributes?audience=cons&pageSize=100').expect(200)).body;
-    expect(pmList.items.map((x: { name: string }) => x.name)).not.toContain('Ethnicity');
-    await pm.get('/marketplace/attributes/t2o/ethnicity?audience=cons').expect(404);
+    expect(pmList.items.map((x: { name: string }) => x.name)).toContain('Ethnicity');
+    expect(pmList.items.every((x: { restricted: boolean }) => !x.restricted)).toBe(true);
+    await pm.get('/marketplace/attributes/t2o/ethnicity?audience=cons').expect(200);
 
     const search = (await admin.get('/marketplace/attributes?audience=cons&q=income').expect(200)).body;
     expect(search.items[0].name).toBe('Household income');
@@ -106,7 +107,9 @@ describe('Marketplace project tab (e2e)', () => {
     expect(await prisma.projectCountry.count({ where: { projectId } })).toBe(2);
 
     await pm.put(`/projects/${projectId}/marketplace`, { ...draft, selections: [{ panel: 't2o', key: 'mail', chosen: ['x'] }] }).expect(400);
-    await pm.put(`/projects/${projectId}/marketplace`, { ...draft, selections: [{ panel: 't2o', key: 'ethnicity', chosen: ['White'] }] }).expect(400);
+    // Not restricted any more (Kunal, 30 Dec 2026): saved like any attribute, then put back.
+    await pm.put(`/projects/${projectId}/marketplace`, { ...draft, selections: [{ panel: 't2o', key: 'ethnicity', chosen: ['White'] }] }).expect(200);
+    await pm.put(`/projects/${projectId}/marketplace`, draft).expect(200);
     await pm.put(`/projects/${projectId}/marketplace`, { ...draft, excludedCountryIds: ['nope'] }).expect(400);
     await pm.put(`/projects/${projectId}/marketplace`, { ...draft, selections: [{ panel: 't2o', key: 'gender', chosen: [], label: 'x' }] }).expect(400);
   });

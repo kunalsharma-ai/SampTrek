@@ -20,8 +20,8 @@ feature it starts admins-only. Project managers and admins can use it (viewers a
 - **Short names only.** Users see the attribute's short name (or the Console Admin's display name) and its answers.
   The original panel question is never returned by these endpoints.
 - **What is offered.** Attributes switched off in Targeting availability, contact details and typed text are never
-  listed or accepted. Sensitive (special-category) attributes need the separate feature
-  **Marketplace: sensitive attributes**.
+  listed or accepted. Every other attribute is open to everyone who has the Marketplace: there are no sensitive /
+  restricted attributes and no separate permission for them (Kunal, 30 Dec 2026).
 - **One panel per audience.** Each audience is built from the first of its panels that has a catalogue: Turn2Opinion
   for consumers, business professionals and teens; MyHealthOpinions for healthcare audiences. Supply360 matches the
   launched attributes to MADP itself.
@@ -48,9 +48,6 @@ The Super Admin builds audiences once, and users start a project's audience from
 - **Who sees it.** All companies with the Marketplace, some plans (the company's subscription plan), or some companies.
   Only LIVE templates are shown. DRAFT is seen by the Super Admin only. OFF hides it again but keeps it for the projects
   that used it. Only a draft that no project used can be deleted.
-- **Sensitive answers.** A template with sensitive answers (health, ethnicity, religion) shows as locked ("Needs
-  permission") to people without **Marketplace: sensitive attributes**, and the server refuses it for them
-  (`403 SENSITIVE_NOT_ALLOWED`).
 - **The project keeps its own copy.** Using a template replaces the draft's audience and attributes. The project's
   markets, completes, LOI, IR, left-out markets and own price stay as they are. The draft remembers the template's
   name ("From: Working women") and shows **edited** once the user changes the copy. A later change to the template

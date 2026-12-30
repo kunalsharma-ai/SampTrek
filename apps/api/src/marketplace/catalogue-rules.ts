@@ -24,6 +24,9 @@ export const AUDIENCE_NAMES: Record<Audience, string> = {
 };
 
 /** Attribute sheets by name, as the panel exports write them. "(partial)" marks an incomplete audience. */
+/** The workbook sheet each audience is on (the reverse of audienceFromSheet). */
+export const AUDIENCE_SHEETS = { adult: 'Adult attributes', teen: 'Teen attributes', hcp: 'Healthcare professionals', patient: 'Patients', caregiver: 'Caregivers', teen_patient: 'Teen patients' } as const;
+
 export function audienceFromSheet(name: string): { audience: Audience; partial: boolean } | null {
   const partial = /\(partial\)/i.test(name);
   const n = name.replace(/\(partial\)/i, '').trim().toLowerCase();

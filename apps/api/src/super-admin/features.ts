@@ -61,7 +61,6 @@ export const FEATURES: FeatureDef[] = [
   { key: 'redirect_health', label: 'Redirect health', group: 'Projects', summary: 'Broken links, fallbacks and callbacks', roles: STAFF, mobile: true },
   { key: 'forecasting', label: 'Forecasting', group: 'Projects', summary: 'Forecast finish date, cost and margin for projects in field', roles: STAFF, mobile: true },
   { key: 'marketplace', label: 'Marketplace', group: 'Projects', summary: 'Build an audience on a project, see SampTrek’s estimated CPI and feasibility', roles: EDITORS, mobile: false, adminDefault: 'admins' },
-  { key: 'marketplace.sensitive', label: 'Marketplace: sensitive attributes', group: 'Projects', summary: 'Target health, ethnicity and religion answers in the Marketplace', roles: EDITORS, mobile: false, adminDefault: 'admins' },
   { key: 'reports', label: 'Reports', group: 'Projects', summary: 'All reports, saved views, scheduled emails', roles: STAFF, mobile: true },
   { key: 'data_processing', label: 'Data processing', group: 'Projects', summary: 'Data pipeline, quality checks, cleaning and clean data export', roles: STAFF, mobile: false },
   { key: 'analytics', label: 'Analytics', group: 'Projects', summary: 'Project results: KPIs, charts, crosstabs, insights and deliverables', roles: STAFF, mobile: false },

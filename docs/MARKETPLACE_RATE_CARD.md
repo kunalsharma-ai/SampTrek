@@ -24,8 +24,9 @@ Console Admin.
 
 ## Importing the rate card
 
-Upload the pricing team's "Rate Cards" preview page (one self-contained `.html`) as it is, or a `.json` that
-SampTrek exported. The page's script is **parsed, never run** (acorn): only plain literal values are read
+Upload the pricing team's "Rate Cards" preview page (one self-contained `.html`) as it is, a `.json` that
+SampTrek exported, or Excel / CSV / Word / PDF (see "Files" below). A new server already has one: the starter
+pack (docs/MARKETPLACE_STARTER_PACK.md). The page's script is **parsed, never run** (acorn): only plain literal values are read
 (numbers, strings, arrays, objects, `JSON.parse('…')` of a constant). The data is found by its shape:
 
 - data version (e.g. `2026.12`), IR bands and midpoints, LOI factors
@@ -38,6 +39,34 @@ SampTrek exported. The page's script is **parsed, never run** (acorn): only plai
 Pricing rules that name the preview's own panels or attribute ids cannot apply to SampTrek's catalogue (which keeps
 the panels' original keys); they are left out and listed on the version as a note. Rules on country, currency,
 LOI and IR are kept. The same file twice is a no-op (SHA-256).
+
+## Files: Excel, CSV, Word and PDF
+
+Besides the preview page and `.json`, the import reads the rate card as **tables** (`src/marketplace/rate-card-tables.ts`):
+
+| Table | Columns |
+| --- | --- |
+| Rate card | Field, Value (Data version, Currency, Price factor, Price factor date, Price factor note) |
+| Markets | Market, Region, ISO code, Consumer multiplier, Professional multiplier, Feasibility factor |
+| IR bands | IR band, Midpoint % (the 10 bands 100-75% … 2-1%) |
+| LOI bands | LOI band, Feasibility factor (the 13 bands 1-3 Min … 56-60 Min) |
+| Price grids | Grid, LOI, one price column per IR band |
+| Panels / Segments | panel id, names, professional, reach at top / middle / bottom IR; segment → grid |
+| Audiences | Audience, Name, Universe, Grid, Professional, Premium, Panels |
+| Settings | Section, Setting, Value (benchmark, quota, loi, ir, feasibility, launch) |
+| Currencies, Category uplift, Attribute uplift, Rules | as on the Rate card tab |
+
+- **Excel (.xlsx)**: one sheet per table. **CSV**: tables one after another, each starting with a line holding only
+  its name (or its header row). **Word (.docx)**: one Word table per table, recognised by its header row.
+- Download any version as Excel, CSV or Word (Rate card tab → Download), change numbers, import it back: the numbers
+  come back exactly (tested).
+- A file may hold only some tables. A table in the file **replaces** that table; tables not in the file are taken
+  from the active version, and the new draft's notes say which, and which markets/audiences/grids dropped out.
+- **PDF**, and Word or CSV files in another layout, are read by the AI providers set up in Settings → Integrations
+  (`src/marketplace/rate-card-ai.ts`). The AI only copies the document's tables into the layout above with one
+  forced tool; every number then goes through the same checks. The draft is marked "Read by AI (provider/model)
+  … check every number before you activate it". Without an AI provider the upload says so (503).
+- Old `.xls` / `.doc` are refused with "save as .xlsx / .docx". Every import is a DRAFT; nothing prices until activated.
 
 ## Versions
 
