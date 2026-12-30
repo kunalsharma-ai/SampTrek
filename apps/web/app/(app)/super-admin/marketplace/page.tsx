@@ -1,6 +1,6 @@
 'use client';
 import clsx from 'clsx';
-import { AlertTriangle, CheckCircle2, FileSpreadsheet, Loader2, Lock, Pencil, Search, ShieldAlert, Upload } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, FileSpreadsheet, Loader2, Lock, Pencil, Search, Upload } from 'lucide-react';
 import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { ErrorBox, Loading, PageHeader, Section, Toggle } from '@/components/ui';
 import { api, get } from '@/lib/api';
@@ -39,7 +39,7 @@ function Availability({ s }: { s: SettingRef | null }) {
   if (!s) return <span className="text-xs text-muted">—</span>;
   if (s.validationErrors.length) return <span className="inline-flex whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">Never offered</span>;
   if (!s.marketplaceEnabled) return <span className="inline-flex whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">Switched off</span>;
-  return <span className={clsx('inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium', s.restricted ? 'bg-amber-50 text-amber-800' : 'bg-emerald-50 text-emerald-700')}>{s.restricted ? 'Offered, restricted' : 'Offered'}</span>;
+  return <span className="inline-flex whitespace-nowrap rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">Offered</span>;
 }
 
 function Pager({ page, pageSize, total, onPage }: { page: number; pageSize: number; total: number; onPage: (p: number) => void }) {
@@ -122,7 +122,7 @@ function Catalogue({ summary, reload }: { summary: Summary; reload: () => void }
               <div className="mt-2 space-y-0.5 text-xs text-muted">
                 <div>Version {x.active.version} · {when(x.active.createdAt)}</div>
                 <div>{n(x.active.counts.attributes)} attributes · {n(x.active.counts.options)} options</div>
-                <div>{n(x.enabled)} offered ({n(x.restricted)} restricted) · {n(x.neverOffered)} never offered{x.off ? ` · ${n(x.off)} switched off` : ''}</div>
+                <div>{n(x.enabled)} offered · {n(x.neverOffered)} never offered{x.off ? ` · ${n(x.off)} switched off` : ''}</div>
               </div>
             ) : <div className="mt-2 text-xs text-muted">Not imported yet</div>}
           </button>
@@ -232,7 +232,6 @@ function Attributes({ panel, summary }: { panel: Panel; summary: Summary }) {
                   <td className="td min-w-[260px] max-w-[420px] whitespace-normal font-medium text-ink">
                     {a.displayName}
                     {a.directIdentifier && <span title="Personal contact detail or identifier: never a targeting filter" className="ml-2 inline-flex items-center gap-1 rounded bg-red-50 px-1.5 text-xs text-red-700"><Lock className="h-3 w-3" />Identifier</span>}
-                    {a.sensitivity === 'special_category' && <span title="Sensitive answer: restricted" className="ml-2 inline-flex items-center gap-1 rounded bg-amber-50 px-1.5 text-xs text-amber-800"><ShieldAlert className="h-3 w-3" />Sensitive</span>}
                     {a.label !== a.displayName && <div className="text-xs font-normal text-muted" title="The panel's question. Only the Super Admin sees it; users see the short name.">Question: {a.label}</div>}
                     <div className="text-xs text-muted">{summary.audiences[a.audience] ?? a.audience}{a.parentKey ? ` · shown after ${a.parentKey}` : ''}</div>
                   </td>
@@ -345,7 +344,7 @@ function Targeting({ summary, reload }: { summary: Summary; reload: () => void }
       <div className="mb-4 rounded-lg border border-blue-100 bg-blue-50/60 px-4 py-3 text-sm text-blue-900">
         Users see only the short name; the panel&apos;s question stays here for reference. Click a name to change it (empty = automatic name).
         Every imported attribute is offered in the Marketplace, where SampTrek&apos;s own CPI and feasibility model prices it. Personal contact details and free-text answers are never offered.
-        Sensitive answers (health, ethnicity, religion) are restricted to people allowed to target them. Switch off anything you do not want to sell; a new workbook version keeps your choice.
+        Switch off anything you do not want to sell; a new workbook version keeps your choice.
       </div>
       <Section title="Targeting availability">
         <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -354,7 +353,7 @@ function Targeting({ summary, reload }: { summary: Summary; reload: () => void }
             <option value="">All panels</option>{summary.panels.map((p) => <option key={p.panel} value={p.panel}>{p.name}</option>)}
           </select>
           <select className="input w-48" value={state} onChange={(e) => setState(e.target.value as State)} aria-label="Availability">
-            <option value="">Everything</option><option value="on">Offered</option><option value="restricted">Restricted</option><option value="off">Switched off</option><option value="blocked">Never offered</option>
+            <option value="">Everything</option><option value="on">Offered</option><option value="off">Switched off</option><option value="blocked">Never offered</option>
           </select>
         </div>
         <ErrorBox error={error} />
@@ -366,7 +365,7 @@ function Targeting({ summary, reload }: { summary: Summary; reload: () => void }
                 {data.items.map((m) => (
                   <tr key={m.id} className="border-t border-line align-top">
                     <td className="td">{names[m.panel]}</td>
-                    <td className="td min-w-[260px] max-w-[420px] whitespace-normal"><NameEditor m={m} onSave={(v) => save(m, { displayName: v })} busy={busy === m.id} />{m.label ? (m.label !== m.name && <div className="text-xs text-muted" title="The panel's question. Only the Super Admin sees it.">Question: {m.label}</div>) : <div className="text-xs text-muted">No longer in the catalogue</div>}<div>{m.restricted && <span className="ml-2 inline-flex items-center gap-1 rounded bg-amber-50 px-1.5 text-xs text-amber-800"><ShieldAlert className="h-3 w-3" />Sensitive</span>}</div><code className="text-xs text-muted">{m.sourceKey}</code>{m.answerType && <span className="ml-2 text-xs text-muted">{m.answerType} · {m.optionCount} options</span>}</td>
+                    <td className="td min-w-[260px] max-w-[420px] whitespace-normal"><NameEditor m={m} onSave={(v) => save(m, { displayName: v })} busy={busy === m.id} />{m.label ? (m.label !== m.name && <div className="text-xs text-muted" title="The panel's question. Only the Super Admin sees it.">Question: {m.label}</div>) : <div className="text-xs text-muted">No longer in the catalogue</div>}<code className="text-xs text-muted">{m.sourceKey}</code>{m.answerType && <span className="ml-2 text-xs text-muted">{m.answerType} · {m.optionCount} options</span>}</td>
                     <td className="td max-w-[160px] whitespace-normal text-xs">{m.audiences.map((a) => summary.audiences[a] ?? a).join(', ')}</td>
                     <td className="td text-xs">{m.category ?? '—'}</td>
                     <td className="td">{m.validationErrors.length === 0 ? <span className="inline-flex items-center gap-1 text-xs text-emerald-700"><CheckCircle2 className="h-3.5 w-3.5" />OK</span> : (

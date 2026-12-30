@@ -191,4 +191,23 @@ describe('Marketplace starter pack and rate card files (e2e)', () => {
     const pdf = await http().post('/api/v1/super-admin/marketplace/catalogue/import').set('Authorization', `Bearer ${token}`).attach('file', Buffer.from('%PDF-1.4\n%%EOF'), 'mho.pdf').expect(400);
     expect(pdf.body.message).toMatch(/Upload it as Excel, CSV, Word or HTML/);
   });
+
+  it('field time is prebuilt on every quote and its numbers are edited on the rate card', async () => {
+    const q = { countryCode: 'US', audience: 'cons', loi: 15, ir: 30, n: 200 };
+    const active = await prisma.rateCardVersion.findFirstOrThrow({ where: { status: 'ACTIVE' } });
+    // A version saved before these settings existed still gets a field time (defaults).
+    const data = structuredClone(active.data) as { settings: { feasibility: Record<string, unknown> } };
+    for (const k of ['minDays', 'setupDays', 'daysToReachAll', 'lowIrBelow', 'lowIrExtraDays']) delete data.settings.feasibility[k];
+    await prisma.rateCardVersion.update({ where: { id: active.id }, data: { data: data as object } });
+    const before = (await sa.post('/super-admin/marketplace/simulate', q).expect(201)).body;
+    expect(before.fieldDays).toBeGreaterThanOrEqual(2);
+    expect((await sa.get(`/super-admin/marketplace/rate-cards/${active.id}`).expect(200)).body.data.settings.feasibility).toMatchObject({ setupDays: 2, daysToReachAll: 12, minDays: 2 });
+
+    const copy = (await sa.post(`/super-admin/marketplace/rate-cards/${active.id}/copy`).expect(201)).body;
+    await sa.put(`/super-admin/marketplace/rate-cards/${copy.id}`, { settings: { feasibility: { setupDays: 10, minDays: 5 } } }).expect(200);
+    await sa.put(`/super-admin/marketplace/rate-cards/${copy.id}`, { settings: { feasibility: { minDays: 60, maxDays: 30 } } }).expect(400);
+    await sa.post(`/super-admin/marketplace/rate-cards/${copy.id}/activate`).expect(201);
+    const after = (await sa.post('/super-admin/marketplace/simulate', q).expect(201)).body;
+    expect(after.fieldDays).toBe(Math.min(45, before.fieldDays + 8));
+  });
 });

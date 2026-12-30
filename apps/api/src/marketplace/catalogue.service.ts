@@ -7,9 +7,9 @@
  * Marketplace never reads a half-written catalogue.
  *
  * Targeting availability: one setting per panel key. Every attribute is offered unless it is personal data or a
- * free-text answer; sensitive ones are restricted; the Console Admin can switch any attribute off.
+ * free-text answer; the Console Admin can switch any attribute off.
  */
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, OnApplicationBootstrap } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser } from '../auth/auth.types';
@@ -45,8 +45,13 @@ export function settingErrors(rows: { directIdentifier: boolean; answerType: str
 }
 
 @Injectable()
-export class CatalogueService {
+export class CatalogueService implements OnApplicationBootstrap {
   constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
+
+  /** Attributes marked restricted before 30 Dec 2026 are open like the rest. */
+  async onApplicationBootstrap() {
+    await this.prisma.attributeSetting.updateMany({ where: { restricted: true }, data: { restricted: false } }).catch(() => undefined);
+  }
 
   /** The import each panel's catalogue is read from now, or null. */
   private async active(panel: Panel) {
@@ -151,7 +156,7 @@ export class CatalogueService {
     for (const [sourceKey, list] of byKey) {
       const m = existing.get(sourceKey);
       const validationErrors = settingErrors(list);
-      const restricted = list.some((r) => r.sensitivity === 'special_category');
+      const restricted = false; // Kunal, 30 Dec 2026: no sensitive / restricted attributes
       const marketplaceEnabled = validationErrors.length === 0 && (m?.manuallySet ? m.marketplaceEnabled : true);
       if (!m) await this.prisma.attributeSetting.create({ data: { panel, sourceKey, validationErrors, restricted, marketplaceEnabled, updatedById: userId } });
       else if (m.restricted !== restricted || m.validationErrors.join() !== validationErrors.join() || m.marketplaceEnabled !== marketplaceEnabled) {

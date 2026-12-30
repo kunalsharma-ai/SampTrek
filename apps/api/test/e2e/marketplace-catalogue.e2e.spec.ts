@@ -7,7 +7,7 @@ import { api, createApp, login, makeOrg, resetDb } from './helpers';
 
 /**
  * Marketplace phase 2 (docs/MARKETPLACE_CATALOGUE.md): panel workbooks are imported with their original keys,
- * personal data never becomes a filter, sensitive answers are restricted, and long lists are searched on the
+ * personal data never becomes a filter, nothing is restricted (Kunal, 30 Dec 2026), and long lists are searched on the
  * server. SampTrek has no MADP connection: Supply360 matches launched attributes to MADP itself.
  */
 describe('Marketplace attribute catalogue (e2e)', () => {
@@ -115,14 +115,15 @@ describe('Marketplace attribute catalogue (e2e)', () => {
     expect((await upload(badColumns).expect(400)).body.message).toMatch(/expected columns/);
   });
 
-  it('offers every attribute except personal data and free text; sensitive ones are restricted; the Console Admin can switch any off', async () => {
+  it('offers every attribute except personal data and free text, with no restricted ones; the Console Admin can switch any off', async () => {
     const list = (await sa.get('/super-admin/marketplace/attributes?panel=t2o&pageSize=200').expect(200)).body.items;
     const m = (k: string) => list.find((x: { sourceKey: string }) => x.sourceKey === k);
     expect(m('gender')).toMatchObject({ marketplaceEnabled: true, restricted: false, validationErrors: [], label: 'Gender', audiences: ['adult', 'teen'] });
     expect(m('consoles')).toMatchObject({ marketplaceEnabled: true, validationErrors: [] });
     expect(m('dob')).toMatchObject({ marketplaceEnabled: false });
     expect(m('dob').validationErrors).toContain('DIRECT_IDENTIFIER');
-    expect(m('ethnicity')).toMatchObject({ marketplaceEnabled: true, restricted: true });
+    // Kunal, 30 Dec 2026: no sensitive / restricted attributes.
+    expect(m('ethnicity')).toMatchObject({ marketplaceEnabled: true, restricted: false });
     // Nothing about MADP is stored or asked for.
     expect(Object.keys(m('gender'))).not.toEqual(expect.arrayContaining(['madpAttributeKey']));
 
@@ -132,7 +133,7 @@ describe('Marketplace attribute catalogue (e2e)', () => {
     const off = await sa.put(`/super-admin/marketplace/attributes/${m('consoles').id}`, { marketplaceEnabled: false }).expect(200);
     expect(off.body).toMatchObject({ marketplaceEnabled: false, manuallySet: true });
     expect((await sa.get('/super-admin/marketplace/attributes?panel=t2o&state=off').expect(200)).body.items.map((x: { sourceKey: string }) => x.sourceKey)).toEqual(['consoles']);
-    expect((await sa.get('/super-admin/marketplace/attributes?panel=t2o&state=restricted').expect(200)).body.items.map((x: { sourceKey: string }) => x.sourceKey)).toEqual(['ethnicity']);
+    expect((await sa.get('/super-admin/marketplace/attributes?panel=t2o&state=restricted').expect(200)).body.items).toEqual([]);
 
     // A new workbook version keeps the Console Admin's choice.
     await upload(t2oWorkbook({ note: 'Test export, 27 Dec 2026.' })).expect(201);

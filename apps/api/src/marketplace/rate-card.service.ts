@@ -18,7 +18,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { Panel } from './catalogue-rules';
 import { Actor, settingErrors } from './catalogue.service';
 import { EngineError, EngineInput, EngineSelection, estimate, MARKETPLACE_AUDIENCES, MarketplaceAudience } from './pricing-engine';
-import { MarketRow, normalise, parseRateCardHtml, parseRateCardJson, RateCardData, RateCardFormatError, RateCardSettings } from './rate-card-import';
+import { MarketRow, normalise, withDefaults, parseRateCardHtml, parseRateCardJson, RateCardData, RateCardFormatError, RateCardSettings } from './rate-card-import';
 import { aiTables, RATE_CARD_AI_SYSTEM, RATE_CARD_TABLES_TOOL } from './rate-card-ai';
 import { docxText, fromTables, readCsvTables, readDocxTables, readXlsxTables, toTables, writeCsv, writeDocx, writeXlsx } from './rate-card-tables';
 import { XlsxError } from './xlsx';
@@ -62,8 +62,8 @@ export class RateCardService {
   async get(id: string) {
     const v = await this.prisma.rateCardVersion.findUnique({ where: { id } });
     if (!v) throw new NotFoundException('Rate card version not found.');
-    const data = v.data as unknown as RateCardData;
-    return { ...v, summary: summarise(data) };
+    const data = withDefaults(v.data as unknown as RateCardData);
+    return { ...v, data, summary: summarise(data) };
   }
 
   /** The data of the version that prices new quotes. */
@@ -72,7 +72,7 @@ export class RateCardService {
     if (!v) throw new ConflictException({ code: 'NO_ACTIVE_RATE_CARD', message: 'No rate card is active yet. Import one in Super Admin → Marketplace → Rate card and activate it.' });
     if (this.cache?.id !== v.id || this.cache.updatedAt !== v.updatedAt.getTime()) {
       const full = await this.prisma.rateCardVersion.findUniqueOrThrow({ where: { id: v.id } });
-      this.cache = { id: v.id, updatedAt: v.updatedAt.getTime(), data: full.data as unknown as RateCardData };
+      this.cache = { id: v.id, updatedAt: v.updatedAt.getTime(), data: withDefaults(full.data as unknown as RateCardData) };
     }
     return { id: v.id, version: v.version, data: this.cache.data };
   }
@@ -133,7 +133,7 @@ export class RateCardService {
   /** The version new tables are filled from: the active one, else the newest. */
   private async baseData() {
     const v = (await this.prisma.rateCardVersion.findFirst({ where: { status: 'ACTIVE' } })) ?? (await this.prisma.rateCardVersion.findFirst({ orderBy: { version: 'desc' } }));
-    return v ? { id: v.id, data: v.data as unknown as RateCardData } : null;
+    return v ? { id: v.id, data: withDefaults(v.data as unknown as RateCardData) } : null;
   }
 
   /** PDF, or Word/CSV in another layout: the AI copies the file's tables into SampTrek's tables; the numbers are then checked as for any file. */
@@ -157,7 +157,7 @@ export class RateCardService {
   async copy(user: AuthUser, id: string) {
     const from = await this.prisma.rateCardVersion.findUnique({ where: { id } });
     if (!from) throw new NotFoundException('Rate card version not found.');
-    const data = structuredClone(from.data as unknown as RateCardData);
+    const data = structuredClone(withDefaults(from.data as unknown as RateCardData));
     data.notes = [];
     return this.create(user, { data, source: 'copy', copiedFromId: from.id, label: from.label ? `${from.label} (copy)` : null });
   }
@@ -191,7 +191,7 @@ export class RateCardService {
     const v = await this.prisma.rateCardVersion.findUnique({ where: { id } });
     if (!v) throw new NotFoundException('Rate card version not found.');
     if (v.status !== 'DRAFT') throw new ConflictException({ code: 'RATE_CARD_LOCKED', message: `Version ${v.version} is ${v.status.toLowerCase()} and cannot change. Make a copy, edit the copy and activate it.` });
-    const data = structuredClone(v.data as unknown as RateCardData);
+    const data = structuredClone(withDefaults(v.data as unknown as RateCardData));
     const changed: string[] = [];
     if (patch.settings) {
       const cur = data.settings as unknown as Record<string, unknown>;
@@ -214,7 +214,7 @@ export class RateCardService {
     }
     const s = data.settings;
     if (s.benchmark.maxDiscount < 0 || s.benchmark.maxDiscount > 100) throw new BadRequestException('Maximum discount must be between 0 and 100%.');
-    if (s.loi.min > s.loi.max || s.ir.min > s.ir.max) throw new BadRequestException('A minimum is above its maximum.');
+    if (s.loi.min > s.loi.max || s.ir.min > s.ir.max || s.feasibility.minDays > s.feasibility.maxDays) throw new BadRequestException('A minimum is above its maximum.');
     if (patch.label !== undefined) changed.push('label');
     const out = await this.prisma.rateCardVersion.update({
       where: { id }, data: { data: data as object, ...(patch.label !== undefined ? { label: patch.label || null } : {}) }, select: LIST_FIELDS,
@@ -259,7 +259,7 @@ export class RateCardService {
   async exportFile(id: string, format: 'xlsx' | 'csv' | 'docx') {
     const v = await this.prisma.rateCardVersion.findUnique({ where: { id } });
     if (!v) throw new NotFoundException('Rate card version not found.');
-    const tables = toTables(v.data as unknown as RateCardData);
+    const tables = toTables(withDefaults(v.data as unknown as RateCardData));
     const base = `samptrek-rate-card-v${v.version}-${v.dataVersion}`;
     if (format === 'csv') return { name: `${base}.csv`, type: 'text/csv; charset=utf-8', body: Buffer.from(`\uFEFF${writeCsv(tables)}`, 'utf8') };
     if (format === 'docx') return { name: `${base}.docx`, type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', body: writeDocx(tables, `SampTrek rate card ${v.dataVersion} (version ${v.version})`) };
@@ -272,7 +272,7 @@ export class RateCardService {
     if (input.rateCardId) {
       const v = await this.prisma.rateCardVersion.findUnique({ where: { id: input.rateCardId } });
       if (!v) throw new NotFoundException('Rate card version not found.');
-      rc = { id: v.id, version: v.version, data: v.data as unknown as RateCardData };
+      rc = { id: v.id, version: v.version, data: withDefaults(v.data as unknown as RateCardData) };
     } else rc = await this.activeData();
     const selections = await this.resolveSelections(input.audience, input.countryCode, input.selections ?? []);
     try {

@@ -175,7 +175,7 @@ function Editor({ start, plans, orgs, close }: { start: Template | null; plans: 
       </Section>
 
       <Section title="2. Attributes, answers and ready quotas">
-        <p className="mb-3 text-xs text-muted">Only attributes the Marketplace offers are listed, by their short name. Contact details and typed text can never be used. Sensitive answers make the audience visible only to people allowed to target them.</p>
+        <p className="mb-3 text-xs text-muted">Only attributes the Marketplace offers are listed, by their short name. Contact details and typed text can never be used.</p>
         {!sels.length && <div className="mb-3 rounded-lg bg-sunken p-3 text-sm text-muted">No attributes yet. Search below and add one.</div>}
         {sels.map((s) => (
           <div key={s.key} className="mb-3 rounded-xl border border-line p-3">

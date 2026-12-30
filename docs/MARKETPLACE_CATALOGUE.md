@@ -55,8 +55,8 @@ Super Admin console, tab **Marketplace** (`/super-admin/marketplace`). Two views
 - One row per panel key. Every attribute is offered by default.
 - Never offered (cannot be switched on): personal contact details and identifiers (names, e-mail, phone,
   date of birth, zip code, file uploads, social handles) and free-text answers.
-- Restricted: sensitive answers (MHO health answers, ethnicity, religion). They stay in the Marketplace but
-  only people allowed to target sensitive data will see them (permission added with the Marketplace UI).
+- No attribute is restricted (Kunal, 30 Dec 2026): health, ethnicity and religion answers are offered like the
+  rest. The import still records each attribute's `sensitivity` as data, but nothing reads it for access.
 - The Console Admin can switch any attribute off. The choice is kept when a new workbook version arrives.
 
 The workbook's "Closest MADP attribute" column is kept as file data only, so Supply360 can use it. SampTrek

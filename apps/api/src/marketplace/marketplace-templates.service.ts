@@ -88,7 +88,7 @@ export class MarketplaceTemplatesService {
     const out = [];
     for (const t of rows) {
       const aud = t.audience as MarketplaceAudience;
-      if (!offered.has(aud)) offered.set(aud, await this.market.offered({} as AuthUser, aud, true));
+      if (!offered.has(aud)) offered.set(aud, await this.market.offered({} as AuthUser, aud));
       const attrs = await this.describe(aud, this.sels(t), offered.get(aud)!);
       out.push(this.summary(t, attrs, uses.get(t.id) ?? 0));
     }
@@ -107,13 +107,13 @@ export class MarketplaceTemplatesService {
     const t = await this.prisma.marketplaceTemplate.findUnique({ where: { id } });
     if (!t) throw new NotFoundException('Ready-made audience not found.');
     const aud = t.audience as MarketplaceAudience;
-    const attrs = await this.describe(aud, this.sels(t), await this.market.offered({} as AuthUser, aud, true));
+    const attrs = await this.describe(aud, this.sels(t), await this.market.offered({} as AuthUser, aud));
     return { ...this.summary(t, attrs), selections: this.sels(t) };
   }
 
   /** Offered attributes only (sensitive ones allowed: the template is then locked for people without the permission), each once, real answers. */
   private async check(b: TemplateBody) {
-    const o = await this.market.offered({} as AuthUser, b.audience, true);
+    const o = await this.market.offered({} as AuthUser, b.audience);
     if (!o) throw new BadRequestException({ code: 'NO_CATALOGUE', message: `No attribute catalogue is set up for ${MARKETPLACE_AUDIENCES[b.audience].name} yet.` });
     if (!b.selections.length) throw new BadRequestException('Add at least one attribute.');
     const seen = new Set<string>();
@@ -218,7 +218,7 @@ export class MarketplaceTemplatesService {
     const mine = new Map<string, Offered | null>();
     for (const t of rows) {
       const aud = t.audience as MarketplaceAudience;
-      if (!offered.has(aud)) offered.set(aud, await this.market.offered({} as AuthUser, aud, true));
+      if (!offered.has(aud)) offered.set(aud, await this.market.offered({} as AuthUser, aud));
       const attrs = await this.describe(aud, this.sels(t), offered.get(aud)!);
       const restricted = attrs.some((a) => a.restricted);
       if (restricted && !mine.has(aud)) mine.set(aud, await this.market.offered(u, aud));
@@ -240,7 +240,7 @@ export class MarketplaceTemplatesService {
     if (!t) throw new NotFoundException('This ready-made audience is not available.');
     const aud = t.audience as MarketplaceAudience;
     const o = await this.market.offered(u, aud);
-    const all = await this.market.offered({} as AuthUser, aud, true);
+    const all = await this.market.offered({} as AuthUser, aud);
     if (!o || !all) throw new BadRequestException({ code: 'NO_CATALOGUE', message: `No attribute catalogue is set up for ${MARKETPLACE_AUDIENCES[aud].name} yet.` });
     const attrs = await this.describe(aud, this.sels(t), all);
     const left: string[] = [];

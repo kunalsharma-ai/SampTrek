@@ -105,7 +105,7 @@ describe('Marketplace ready-made audiences (e2e)', () => {
     expect((await admin.get('/marketplace/templates').expect(200)).body.items).toHaveLength(1);
 
     // Only for some plans.
-    const plan = await prisma.plan.upsert({ where: { code: 'tpl-pro' }, create: { code: 'tpl-pro', name: 'Pro', features: ['marketplace', 'marketplace.sensitive'] }, update: {} });
+    const plan = await prisma.plan.upsert({ where: { code: 'tpl-pro' }, create: { code: 'tpl-pro', name: 'Pro', features: ['marketplace'] }, update: {} });
     await sa.put(`/super-admin/marketplace/templates/${id}`, { ...women, visibility: 'plans', planIds: [plan.id] }).expect(200);
     expect((await admin.get('/marketplace/templates').expect(200)).body.items).toEqual([]);
     await prisma.subscription.create({ data: { organizationId: tenant.org.id, planId: plan.id } });
@@ -150,15 +150,12 @@ describe('Marketplace ready-made audiences (e2e)', () => {
     await sa.post(`/super-admin/marketplace/templates/${id}/status`, { status: 'LIVE' }).expect(201);
   });
 
-  it('locks a template with sensitive answers for people without the permission', async () => {
+  it('never locks a template: there are no sensitive attributes (Kunal, 30 Dec 2026)', async () => {
     const s = (await sa.post('/super-admin/marketplace/templates', { name: 'Asian adults', group: 'consumer', audience: 'cons', visibility: 'all', status: 'LIVE', selections: [{ panel: 't2o', key: 'ethnicity', chosen: ['Asian'] }] }).expect(201)).body;
-    expect(s.restricted).toBe(true);
+    expect(s.restricted).toBe(false);
     const forPm = (await pm.get('/marketplace/templates').expect(200)).body.items.find((x: { id: string }) => x.id === s.id);
-    expect(forPm).toMatchObject({ restricted: true, locked: true });
-    expect((await pm.post(`/projects/${projectId}/marketplace/template`, { templateId: s.id }).expect(403)).body.code).toBe('SENSITIVE_NOT_ALLOWED');
-    // The Admin has "Marketplace: sensitive attributes" by default.
-    expect((await admin.get('/marketplace/templates').expect(200)).body.items.find((x: { id: string }) => x.id === s.id).locked).toBe(false);
-    await admin.post(`/projects/${projectId}/marketplace/template`, { templateId: s.id }).expect(201);
+    expect(forPm).toMatchObject({ restricted: false, locked: false });
+    await pm.post(`/projects/${projectId}/marketplace/template`, { templateId: s.id }).expect(201);
   });
 
   it('copies, deletes an unused draft, and says what a new catalogue version dropped', async () => {

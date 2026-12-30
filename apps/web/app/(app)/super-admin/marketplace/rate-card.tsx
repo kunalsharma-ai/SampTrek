@@ -39,7 +39,8 @@ const STATUS: Record<Version['status'], string> = { DRAFT: 'bg-amber-50 text-amb
 const FIELDS: { section: keyof Settings; title: string; fields: [string, string, string?][] }[] = [
   { section: 'benchmark', title: 'Minimum CPI (benchmark)', fields: [['percentOfGrid', 'Minimum = % of grid price', '%'], ['targetingWeight', 'Targeting counted in minimum', '%'], ['globalFloor', 'Lowest CPI anywhere', '$'], ['maxDiscount', 'Largest discount below recommended', '%'], ['maxCpi', 'Highest CPI', '$']] },
   { section: 'quota', title: 'Targeting and quotas', fields: [['maxTargetingUplift', 'Targeting uplift cap', '%'], ['irTargetingWeight', 'How much targeting lowers priced IR', '%'], ['softUplift', 'Soft quota uplift', '%'], ['hardUplift', 'Hard quota uplift', '%'], ['interlockUplift', 'Interlock uplift', '%'], ['quotaUpliftCap', 'Quota uplift cap', '%'], ['customUplift', 'Custom criterion uplift', '%'], ['softEfficiency', 'Soft quota efficiency (0–1)'], ['hardEfficiency', 'Hard quota efficiency (0–1)'], ['interlockEfficiency', 'Interlock efficiency (0–1)'], ['maxAttributes', 'Attributes per audience'], ['maxCells', 'Interlocked cells']] },
-  { section: 'feasibility', title: 'Feasibility', fields: [['edgeRatio', '“Edge” up to × feasible'], ['belowOnePctUplift', 'IR below 1% price factor ×'], ['pressureAt', 'High sample above % of feasible', '%'], ['pressureUplift', 'High sample uplift', '%'], ['overUplift', 'Above feasible uplift', '%'], ['maxDays', 'Longest field time', 'days'], ['lowWarnBelow', 'Warn below completes']] },
+  { section: 'feasibility', title: 'Feasibility', fields: [['edgeRatio', '“Edge” up to × feasible'], ['belowOnePctUplift', 'IR below 1% price factor ×'], ['pressureAt', 'High sample above % of feasible', '%'], ['pressureUplift', 'High sample uplift', '%'], ['overUplift', 'Above feasible uplift', '%'], ['lowWarnBelow', 'Warn below completes']] },
+  { section: 'feasibility', title: 'Field time (days)', fields: [['setupDays', 'Set-up days before fieldwork', 'days'], ['daysToReachAll', 'Days to reach everyone who qualifies', 'days'], ['lowIrBelow', 'Low incidence below', '%'], ['lowIrExtraDays', 'Extra days at low incidence', 'days'], ['minDays', 'Shortest field time', 'days'], ['maxDays', 'Longest field time', 'days']] },
   { section: 'launch', title: 'Launch', fields: [['softDefaultPct', 'Soft launch default', '%'], ['softMin', 'Soft launch at least', 'completes'], ['softMax', 'Soft launch at most', 'completes'], ['maxBatches', 'Batches at most'], ['minBatch', 'Smallest batch', 'completes'], ['autoReleasePct', 'Release next batch at', '%']] },
   { section: 'loi', title: 'LOI (minutes)', fields: [['min', 'Shortest'], ['max', 'Longest'], ['default', 'Default']] },
   { section: 'ir', title: 'Incidence (%)', fields: [['min', 'Lowest'], ['max', 'Highest'], ['default', 'Default']] },
@@ -226,7 +227,7 @@ function VersionDetail({ v, onSaved }: { v: FullVersion; onSaved: () => Promise<
         <ErrorBox error={error} />
         <div className="grid gap-4 lg:grid-cols-2">
           {FIELDS.map((f) => (
-            <div key={f.section} className="rounded-lg border border-line p-3">
+            <div key={f.title} className="rounded-lg border border-line p-3">
               <div className="mb-2 text-sm font-medium text-ink">{f.title}</div>
               <div className="grid grid-cols-1 gap-x-4 gap-y-1.5 sm:grid-cols-2">
                 {f.fields.map(([k, label, unit]) => (

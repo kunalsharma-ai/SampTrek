@@ -46,7 +46,7 @@ const settingsPatch = z.object({
   }).partial().strict(),
   loi: z.object({ min: z.number().int().min(1), max: z.number().int().max(120), default: z.number().int() }).partial().strict(),
   ir: z.object({ min: z.number().min(0.1), max: z.number().max(100), default: z.number() }).partial().strict(),
-  feasibility: z.object({ edgeRatio: z.number().min(1).max(5), belowOnePctUplift: z.number().min(1).max(5), pressureAt: pct, pressureUplift: pct, overUplift: pct, maxDays: z.number().int().min(1).max(365), lowWarnBelow: n0 }).partial().strict(),
+  feasibility: z.object({ edgeRatio: z.number().min(1).max(5), belowOnePctUplift: z.number().min(1).max(5), pressureAt: pct, pressureUplift: pct, overUplift: pct, maxDays: z.number().int().min(1).max(365), lowWarnBelow: n0, minDays: z.number().int().min(1).max(365), setupDays: z.number().min(0).max(60), daysToReachAll: z.number().min(0).max(365), lowIrBelow: pct, lowIrExtraDays: z.number().min(0).max(60) }).partial().strict(),
   launch: z.object({
     softMin: n0, softMax: n0, softDefaultPct: pct, softNeedsApproval: z.boolean(), hardNeedsApproval: z.boolean(), requireSoftFirst: z.boolean(),
     maxBatches: z.number().int().min(1).max(100), minBatch: n0, autoReleasePct: pct,
