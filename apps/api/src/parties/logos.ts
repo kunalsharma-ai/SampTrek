@@ -41,6 +41,17 @@ export function svgProblem(buf: Buffer): string | null {
   return null;
 }
 
+/** Sends the picture with a locked-down CSP and nosniff; also used by the public API. */
+export function sendLogo(res: Response, logo: { contentType: string; hash: string; data: Uint8Array }) {
+  res.setHeader('Content-Type', logo.contentType);
+  res.setHeader('Cache-Control', 'private, max-age=86400');
+  res.setHeader('ETag', `"${logo.hash.slice(0, 32)}"`);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-site');
+  res.end(Buffer.from(logo.data));
+}
+
 type Kind = 'client' | 'vendor';
 const logoUrl = (kind: Kind, id: string, hash: string) => `/${kind}s/${id}/logo?v=${hash.slice(0, 12)}`;
 
@@ -108,13 +119,7 @@ export class PartyLogosController {
   private async send(u: AuthUser, kind: Kind, id: string, res: Response) {
     const logo = await this.prisma.partyLogo.findFirst({ where: { organizationId: u.organizationId, ...(kind === 'client' ? { clientId: id } : { vendorId: id }) } });
     if (!logo) throw new NotFoundException();
-    res.setHeader('Content-Type', logo.contentType);
-    res.setHeader('Cache-Control', 'private, max-age=86400');
-    res.setHeader('ETag', `"${logo.hash.slice(0, 32)}"`);
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
-    res.setHeader('Cross-Origin-Resource-Policy', 'same-site');
-    res.end(Buffer.from(logo.data));
+    sendLogo(res, logo);
   }
 
   private async upload(u: AuthUser, kind: Kind, id: string, file?: { buffer: Buffer; size: number }) {

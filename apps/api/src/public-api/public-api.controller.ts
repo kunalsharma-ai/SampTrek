@@ -1,9 +1,11 @@
-import { Body, Controller, ForbiddenException, Get, Module, NotFoundException, Param, Patch, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Module, NotFoundException, Param, Patch, Query, Req, Res, UseGuards } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import type { Response } from 'express';
 import { z } from 'zod';
 import { Public } from '../auth/decorators';
 import { AuthUser } from '../auth/auth.types';
 import { ZodPipe } from '../common/zod.pipe';
+import { LOGO_SELECT, sendLogo } from '../parties/logos';
 import { PrismaService } from '../prisma/prisma.service';
 import { ProjectsModule } from '../projects/projects.controller';
 import { ProjectsService } from '../projects/projects.service';
@@ -22,6 +24,7 @@ const since = z.string().regex(iso, 'Use an ISO date, e.g. 2026-11-01 or 2026-11
 const page = { limit: z.coerce.number().int().min(1).max(200).default(50), cursor: z.string().max(60).optional() };
 
 export const projectsQuery = z.object({ status: z.enum(['DRAFT', 'TEST', 'LIVE', 'HOLD', 'CLOSED', 'INVOICED']).optional(), updatedSince: since, ...page });
+export const clientsQuery = z.object(page);
 export const sessionsQuery = z.object({
   status: z.enum(['STARTED', 'COMPLETE', 'TERMINATE', 'QUOTA_FULL', 'QUALITY_FAIL', 'DUPLICATE', 'SECURITY_REJECT', 'PARTIAL', 'TECHNICAL_ERROR']).optional(),
   outcomeSince: since,
@@ -145,6 +148,27 @@ export class PublicApiController {
       })),
       security: undefined,
     };
+  }
+
+  /** Clients that have a project, which a projects:read key sees by name anyway; `logo.hash` changes with the logo. */
+  @Get('clients')
+  @Scope('projects:read')
+  async listClients(@Req() req: ApiRequest, @Query(new ZodPipe(clientsQuery)) q: z.infer<typeof clientsQuery>) {
+    const rows = await this.prisma.client.findMany({
+      where: { organizationId: req.apiKey!.organizationId, projects: { some: {} } },
+      select: { id: true, name: true, code: true, ...LOGO_SELECT },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      ...cursorArgs(q.cursor, q.limit),
+    });
+    return paged(rows, q.limit);
+  }
+
+  @Get('clients/:id/logo')
+  @Scope('projects:read')
+  async clientLogo(@Req() req: ApiRequest, @Param('id') id: string, @Res() res: Response) {
+    const logo = await this.prisma.partyLogo.findFirst({ where: { organizationId: req.apiKey!.organizationId, clientId: id, client: { projects: { some: {} } } } });
+    if (!logo) throw new NotFoundException('Logo not found');
+    sendLogo(res, logo);
   }
 
   @Patch('projects/:ref')
