@@ -34,6 +34,17 @@ Super Admin console, tab **Marketplace** (`/super-admin/marketplace`). Two views
   attribute opens its options, searched and paged on the server and narrowed by the earlier answer
   (country → state → city). Long lists such as the 129,337-row city list are never sent whole.
 
+**Files**
+- The catalogue can be uploaded as Excel (.xlsx), CSV, Word (.docx) or HTML (`src/marketplace/catalogue-files.ts`).
+  The sheets are the same in every format: Read me, one sheet per audience, Options and the "… list" sheets.
+  CSV: sheets one after another, each starting with a line holding only its name. Word: one table per sheet under a
+  paragraph with the sheet name. HTML: one `<table>` per sheet, named by its `<caption>` or the heading above it.
+- Download the active catalogue of a panel in any of these formats (GET
+  `/api/v1/super-admin/marketplace/catalogue/:panel/export?format=xlsx|csv|docx|html`), edit it, upload it back: it
+  becomes the next version with the usual diff (round trip tested on the real T2O, MFR and MHO files).
+- PDF is refused with the reason: thousands of options and the long city lists cannot be carried reliably.
+- A new server already has all three panels: see docs/MARKETPLACE_STARTER_PACK.md.
+
 **Short names**
 - Users choose attributes by a short name ("Household income", "Number of children under 18 in household", "Blood: treatment type"), never by the panel's full question (Kunal, 29 Dec 2026).
 - The short name is made from the question at import (`shortLabel()` in `src/marketplace/catalogue-rules.ts`): question words, "you/your", instructions like "(Select all that apply)" and time frames are dropped; a question that only makes sense with its topic gets the topic from the key; two questions that would share a name get the section or key added.

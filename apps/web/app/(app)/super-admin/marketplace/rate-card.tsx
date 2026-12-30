@@ -9,6 +9,7 @@ import { CheckCircle2, Copy, Download, Loader2, Play, Plus, Search, Trash2, Uplo
 import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ErrorBox, Loading, Section } from '@/components/ui';
 import { api, get } from '@/lib/api';
+import { downloadFile } from '@/lib/download';
 
 type MarketRow = [string, string, number, number, number];
 interface Rule { id: string; name: string; level: string; applies: string; method: string; value: number; active?: boolean; expires?: string | null; when?: Record<string, string | number> }
@@ -43,6 +44,41 @@ const FIELDS: { section: keyof Settings; title: string; fields: [string, string,
   { section: 'loi', title: 'LOI (minutes)', fields: [['min', 'Shortest'], ['max', 'Longest'], ['default', 'Default']] },
   { section: 'ir', title: 'Incidence (%)', fields: [['min', 'Lowest'], ['max', 'Highest'], ['default', 'Default']] },
 ];
+
+interface PackItem { id: string; label: string; file: string | null; state: 'loaded' | 'skipped' | 'missing' | 'failed' | 'pending' | 'loading'; detail?: string }
+const PACK_STATE: Record<PackItem['state'], [string, string]> = {
+  loaded: ['Loaded', 'bg-emerald-50 text-emerald-700'], skipped: ['Server already had one', 'bg-slate-100 text-slate-600'], missing: ['Not in the pack', 'bg-slate-100 text-slate-600'],
+  failed: ['Failed', 'bg-red-50 text-red-700'], pending: ['Not loaded yet', 'bg-amber-50 text-amber-800'], loading: ['Loading…', 'bg-blue-50 text-blue-700'],
+};
+
+/** The starter pack (docs/MARKETPLACE_STARTER_PACK.md): loaded by itself on a fresh server; this shows what came from it. */
+function StarterPack({ onLoaded }: { onLoaded: () => Promise<unknown> }) {
+  const [items, setItems] = useState<PackItem[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  useEffect(() => { get<{ items: PackItem[] }>('/super-admin/marketplace/starter-pack').then((r) => setItems(r.items)).catch(setError); }, []);
+  if (!items) return error ? <ErrorBox error={error} /> : null;
+  const pending = items.some((i) => i.state === 'pending' || i.state === 'failed');
+  const loadNow = async () => {
+    setBusy(true); setError(null);
+    try { setItems((await api<{ items: PackItem[] }>('/super-admin/marketplace/starter-pack/load', { method: 'POST' })).items); await onLoaded(); } catch (e) { setError(e); } finally { setBusy(false); }
+  };
+  return (
+    <Section title="Starter pack" actions={pending ? <button className="btn-primary" disabled={busy} onClick={loadNow}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}Load now</button> : undefined}>
+      <p className="mb-3 text-sm text-muted">A new server loads SampTrek&apos;s rate card and the Turn2Opinion, MyFrequentRewards and MyHealthOpinions attributes by itself, once. A server that already has its own is never changed. Edit them here afterwards as usual.</p>
+      <ErrorBox error={error} />
+      <div className="flex flex-wrap gap-2">
+        {items.map((i) => (
+          <div key={i.id} className="rounded-lg border border-line px-3 py-2 text-sm" title={i.detail}>
+            <div className="font-medium">{i.label}</div>
+            <div className="mt-1 flex items-center gap-2 text-xs text-muted"><span className={clsx('rounded-full px-2 py-0.5 font-medium', PACK_STATE[i.state][1])}>{PACK_STATE[i.state][0]}</span>{i.file}</div>
+            {i.state === 'failed' && i.detail && <div className="mt-1 max-w-xs text-xs text-red-700">{i.detail}</div>}
+          </div>
+        ))}
+      </div>
+    </Section>
+  );
+}
 
 export function RateCardTab() {
   const [list, setList] = useState<{ items: Version[]; activeId: string | null } | null>(null);
@@ -81,11 +117,13 @@ export function RateCardTab() {
     }
     await load(); await loadFull();
   });
-  const download = (v: Version) => run(`export:${v.id}`, async () => {
+  const download = (v: Version, format: 'xlsx' | 'csv' | 'docx' | 'json') => run(`export:${v.id}`, async () => {
+    const name = `samptrek-rate-card-v${v.version}-${v.dataVersion}.${format}`;
+    if (format !== 'json') return downloadFile(`/super-admin/marketplace/rate-cards/${v.id}/export?format=${format}`, name);
     const j = await get<unknown>(`/super-admin/marketplace/rate-cards/${v.id}/export`);
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(j, null, 2)], { type: 'application/json' }));
-    a.download = `samptrek-rate-card-v${v.version}-${v.dataVersion}.json`; a.click(); URL.revokeObjectURL(a.href);
+    a.download = name; a.click(); URL.revokeObjectURL(a.href);
   });
 
   if (!list) return error ? <ErrorBox error={error} /> : <Loading />;
@@ -95,12 +133,18 @@ export function RateCardTab() {
         The rate card prices every Marketplace quote: base CPI from the LOI × IR grid, market multipliers, targeting and quota uplifts, and the minimum CPI.
         Only one version is active. An active version never changes: copy it, edit the copy and activate it. Projects keep the version they were priced on.
       </div>
+      <StarterPack onLoaded={load} />
       <Section title="Rate card versions" actions={
         <>
-          <input ref={file} type="file" accept=".html,.htm,.json" className="hidden" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
+          <input ref={file} type="file" accept=".html,.htm,.json,.xlsx,.csv,.docx,.pdf" className="hidden" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
           <button className="btn-primary" disabled={!!busy} onClick={() => file.current?.click()}>{busy === 'upload' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}Import rate card</button>
         </>}>
-        <p className="mb-3 text-sm text-muted">Import the pricing team&apos;s Rate Card preview page (.html) as it is, or a rate card SampTrek exported (.json). The page is read, never run.</p>
+        <p className="mb-3 text-sm text-muted">
+          Import the pricing team&apos;s Rate Card preview page (.html), an Excel (.xlsx), CSV or Word (.docx) file in SampTrek&apos;s layout, a PDF, or a SampTrek .json export.
+          To edit prices in Excel or Word, download a version below, change the numbers and import it back; tables you leave out are taken from the active version.
+          A PDF, or a Word or CSV file in another layout, is read by the AI set up in Settings → Integrations and marked &quot;read by AI&quot;: check every number before you activate it.
+          Every import is a draft first. The page is read, never run.
+        </p>
         {note && <div className="mb-3 flex items-center gap-2 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800"><CheckCircle2 className="h-4 w-4" />{note}</div>}
         <ErrorBox error={error} />
         {list.items.length === 0 ? <p className="text-sm text-muted">No rate card yet.</p> : (
@@ -120,7 +164,9 @@ export function RateCardTab() {
                       <div className="flex justify-end gap-1">
                         {v.status !== 'ACTIVE' && <button className="btn-primary h-7 px-2 text-xs" disabled={!!busy} onClick={() => act(v, 'activate')}>{busy === `activate:${v.id}` ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}Activate</button>}
                         <button className="btn-ghost h-7 px-2 text-xs" disabled={!!busy} onClick={() => act(v, 'copy')} title="Make a draft copy to edit"><Copy className="h-3.5 w-3.5" />Copy</button>
-                        <button className="btn-ghost h-7 px-2 text-xs" disabled={!!busy} onClick={() => download(v)} title="Download as .json"><Download className="h-3.5 w-3.5" /></button>
+                        <select className="input h-7 w-auto py-0 text-xs" disabled={!!busy} value="" aria-label="Download" onChange={(e) => { const f = e.target.value as 'xlsx' | 'csv' | 'docx' | 'json'; e.target.value = ''; if (f) download(v, f); }}>
+                          <option value="">Download…</option><option value="xlsx">Excel (.xlsx)</option><option value="csv">CSV</option><option value="docx">Word (.docx)</option><option value="json">JSON</option>
+                        </select>
                         {v.status === 'DRAFT' && <button className="btn-ghost h-7 px-2 text-xs text-red-700" disabled={!!busy} onClick={() => act(v, 'delete')} title="Delete draft"><Trash2 className="h-3.5 w-3.5" /></button>}
                       </div>
                     </td>

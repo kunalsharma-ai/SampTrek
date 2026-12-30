@@ -18,9 +18,9 @@ export class XlsxError extends Error {}
 
 const MAX_PART_BYTES = 200 * 1024 * 1024;
 
-interface ZipEntry { name: string; method: number; compressedSize: number; size: number; offset: number }
+export interface ZipEntry { name: string; method: number; compressedSize: number; size: number; offset: number }
 
-function readZip(buf: Buffer): Map<string, ZipEntry> {
+export function readZip(buf: Buffer): Map<string, ZipEntry> {
   // End of central directory: the last 22+ bytes, signature 0x06054b50.
   let eocd = -1;
   for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65_557); i--) {
@@ -46,7 +46,7 @@ function readZip(buf: Buffer): Map<string, ZipEntry> {
   return out;
 }
 
-function part(buf: Buffer, entries: Map<string, ZipEntry>, name: string): string | null {
+export function part(buf: Buffer, entries: Map<string, ZipEntry>, name: string): string | null {
   const e = entries.get(name);
   if (!e) return null;
   if (e.size > MAX_PART_BYTES) throw new XlsxError(`A part of the Excel file is too large (${name}).`);
@@ -59,7 +59,7 @@ function part(buf: Buffer, entries: Map<string, ZipEntry>, name: string): string
   throw new XlsxError('The Excel file uses a compression this reader does not support.');
 }
 
-const unescape = (s: string) =>
+export const unescape = (s: string) =>
   s.indexOf('&') < 0
     ? s
     : s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (_, e: string) => {

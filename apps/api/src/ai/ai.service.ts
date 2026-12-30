@@ -20,7 +20,7 @@ import { textsOf, TRANSLATE_TOOL, translateSchema, translateSystem, translations
 import { AnthropicProvider } from './anthropic.provider';
 import { GeminiProvider } from './gemini.provider';
 import { OpenAiProvider } from './openai.provider';
-import { AiProvider, AiProviderError, GenerateRequest, GenerateResult, Http, Message, Part } from './provider';
+import { AiProvider, AiProviderError, GenerateRequest, GenerateResult, Http, Message, Part, ToolSpec } from './provider';
 import { Display, toolByName, ToolContext, ToolError, toolsFor } from './tools';
 import { aggregate, countIf, mdate, numOut } from '../prisma/agg';
 
@@ -512,6 +512,23 @@ export class AiService {
     const draft = await this.prisma.projectDraft.create({ data: { organizationId: u.organizationId, ownerId: u.id, title, data: data as unknown as Prisma.InputJsonValue }, select: { id: true, title: true, updatedAt: true } });
     await this.audit.record({ organizationId: u.organizationId, actorId: u.id, action: 'ai.brief.read', entityType: 'ProjectDraft', entityId: draft.id, detail: { file: doc?.name ?? null, pasted: doc ? 0 : pasted.length, filled: r.brief.filled, missing: r.brief.missing, model } });
     return { draftId: draft.id, title: draft.title, brief: r.brief };
+  }
+
+  /**
+   * One structured read of a document through a forced tool, for features outside the copilot (for example
+   * the Marketplace rate card reader). Uses the providers set up in Settings → Integrations, in their order.
+   */
+  async extract(u: AuthUser, input: { file?: { name: string; mime: string; data: Uint8Array }; text?: string; prompt: string; system: string; tool: ToolSpec; kind: string }) {
+    if (!(await this.integrations.aiProviders(u.organizationId)).length) throw new ServiceUnavailableException(NOT_SET_UP);
+    const list = await this.attempts(u.organizationId, { files: input.file && DOC_TYPES[input.file.mime] === 'inline' ? [input.file.mime] : [] });
+    const parts: Part[] = [{ text: input.prompt }, input.file ? docPart({ name: input.file.name, mimeType: input.file.mime, data: input.file.data }) : { text: `[Document]\n${(input.text ?? '').slice(0, 300_000)}\n[End of document]` }];
+    try {
+      const step = await this.generate(u, list, { system: input.system, messages: [{ role: 'user' as const, parts }], tools: [input.tool], forceTool: input.tool.name, temperature: 0 }, { ok: input.kind, failed: input.kind });
+      return { call: step.r.calls.find((x) => x.name === input.tool.name) ?? null, model: `${step.a.c.provider}/${step.a.model}` };
+    } catch (e) {
+      if (e instanceof AiProviderError) throw new HttpException(e.message, e.kind === 'rate_limited' ? HttpStatus.TOO_MANY_REQUESTS : e.kind === 'blocked' ? HttpStatus.UNPROCESSABLE_ENTITY : HttpStatus.SERVICE_UNAVAILABLE);
+      throw e;
+    }
   }
 
   /** Draft translation of gate survey questions into one market language (src/ai/translate.ts). */

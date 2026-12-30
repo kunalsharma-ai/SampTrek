@@ -1,4 +1,7 @@
-import { Body, Controller, Delete, Get, Module, Param, Post, Put, Query, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Module, Param, Post, Put, Query, Res, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
+import type { Response } from 'express';
+import { AiModule } from '../ai/ai.controller';
+import { StarterPackService } from './starter-pack.service';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { z } from 'zod';
 import { AuthUser } from '../auth/auth.types';
@@ -13,6 +16,8 @@ import { MarketplaceQuotesService } from './marketplace-quotes.service';
 import { MarketplaceTemplatesService, TEMPLATE_GROUPS, TEMPLATE_STATUS, TEMPLATE_VISIBILITY } from './marketplace-templates.service';
 import { MAX_RATE_CARD_BYTES, RateCardPatch, RateCardService, SimulateInput } from './rate-card.service';
 
+const catalogueExportQuery = z.object({ format: z.enum(['xlsx', 'csv', 'docx', 'html']).default('xlsx') });
+const exportQuery = z.object({ format: z.enum(['json', 'xlsx', 'csv', 'docx']).default('json') });
 const page = { page: z.coerce.number().int().min(1).max(100_000).default(1), pageSize: z.coerce.number().int().min(1).max(200).default(50) };
 const flag = z.enum(['true', 'false']).optional().transform((v) => (v === undefined ? undefined : v === 'true'));
 const attributesQuery = z.object({
@@ -97,6 +102,14 @@ export class CatalogueController {
   import(@CurrentUser() u: AuthUser, @UploadedFile() file?: { originalname: string; mimetype: string; size: number; buffer: Buffer }) {
     return this.svc.importWorkbook(u, file);
   }
+  /** The active catalogue as Excel, CSV, Word or HTML, in the layout the import reads back. */
+  @Get('catalogue/:panel/export')
+  async exportCatalogue(@Param('panel', new ZodPipe(z.enum(PANELS))) panel: (typeof PANELS)[number], @Query(new ZodPipe(catalogueExportQuery)) q: z.infer<typeof catalogueExportQuery>, @Res({ passthrough: true }) res: Response) {
+    const f = await this.svc.exportFile(panel, q.format);
+    res.setHeader('Content-Type', f.type);
+    res.setHeader('Content-Disposition', `attachment; filename="${f.name}"`);
+    return new StreamableFile(f.body);
+  }
 
   @Get('catalogue/attributes') attributes(@Query(new ZodPipe(attributesQuery)) q: z.infer<typeof attributesQuery>) { return this.svc.attributes(q); }
   @Get('catalogue/options') options(@Query(new ZodPipe(optionsQuery)) q: z.infer<typeof optionsQuery>) { return this.svc.options(q); }
@@ -111,7 +124,7 @@ export class CatalogueController {
 @Controller('super-admin/marketplace')
 @Roles('ADMIN')
 export class RateCardController {
-  constructor(private readonly svc: RateCardService) {}
+  constructor(private readonly svc: RateCardService, private readonly pack_: StarterPackService) {}
 
   @Get('rate-cards') list() { return this.svc.list(); }
   @Post('rate-cards/import')
@@ -120,7 +133,19 @@ export class RateCardController {
     return this.svc.importFile(u, file);
   }
   @Get('rate-cards/:id') get(@Param('id') id: string) { return this.svc.get(id); }
-  @Get('rate-cards/:id/export') export(@Param('id') id: string) { return this.svc.exportJson(id); }
+  /** ?format=json (default) | xlsx | csv | docx: the same tables the import reads back. */
+  @Get('rate-cards/:id/export')
+  async export(@Param('id') id: string, @Query(new ZodPipe(exportQuery)) q: z.infer<typeof exportQuery>, @Res({ passthrough: true }) res: Response) {
+    if (q.format === 'json') return this.svc.exportJson(id);
+    const f = await this.svc.exportFile(id, q.format);
+    res.setHeader('Content-Type', f.type);
+    res.setHeader('Content-Disposition', `attachment; filename="${f.name}"`);
+    return new StreamableFile(f.body);
+  }
+
+  /** Starter pack (docs/MARKETPLACE_STARTER_PACK.md): what it holds and what this server loaded; load what is missing now. */
+  @Get('starter-pack') pack() { return this.pack_.status(); }
+  @Post('starter-pack/load') async loadPack(@CurrentUser() u: AuthUser) { return { items: await this.pack_.load(u, 'admin') }; }
   @Post('rate-cards/:id/copy') copy(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.svc.copy(u, id); }
   @Post('rate-cards/:id/activate') activate(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.svc.activate(u, id); }
   @Put('rate-cards/:id') update(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body(new ZodPipe(rateCardPatch)) b: z.infer<typeof rateCardPatch>) {
@@ -251,8 +276,9 @@ export class MarketplaceQuotesController {
 }
 
 @Module({
+  imports: [AiModule],
   controllers: [CatalogueController, RateCardController, AudienceModelController, TemplatesAdminController, MarketplaceController, ProjectMarketplaceController, MarketplaceQuotesController],
-  providers: [CatalogueService, RateCardService, AudienceModelService, MarketplaceService, MarketplaceQuotesService, MarketplaceTemplatesService],
+  providers: [CatalogueService, RateCardService, AudienceModelService, MarketplaceService, MarketplaceQuotesService, MarketplaceTemplatesService, StarterPackService],
   exports: [CatalogueService, RateCardService, AudienceModelService, MarketplaceService, MarketplaceQuotesService],
 })
 export class MarketplaceModule {}

@@ -16,7 +16,8 @@ import { AuthUser } from '../auth/auth.types';
 import { PrismaService } from '../prisma/prisma.service';
 import { CatalogueFormatError, ParsedCatalogue, parseCatalogue } from './catalogue-import';
 import { AUDIENCE_NAMES, Audience, isAgeAttribute, Panel, PANEL_NAMES, PANELS, PRESENTATION_CATEGORIES, SEGMENTS } from './catalogue-rules';
-import { readWorkbook, XlsxError } from './xlsx';
+import { XlsxError } from './xlsx';
+import { catalogueTables, readCatalogueFile, writeCatalogue } from './catalogue-files';
 
 export const MAX_WORKBOOK_BYTES = 25 * 1024 * 1024;
 const CHUNK = 5000;
@@ -27,6 +28,9 @@ export const splitParents = (v: string | null) => (v ? [...new Set(v.split(/,\s+
 /** Lower-case words of a label, for word-start search. */
 export const words = (label: string) => [...new Set(label.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '').split(/[^\p{L}\p{N}]+/u).filter(Boolean))].slice(0, 30);
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Who imports: a person, or the server itself (starter pack, id null). */
+export type Actor = { id: string | null; organizationId: string };
 
 export type SettingError = 'DIRECT_IDENTIFIER' | 'FREE_TEXT';
 
@@ -49,8 +53,8 @@ export class CatalogueService {
     return this.prisma.catalogueImport.findFirst({ where: { panel, status: 'ACTIVE' }, orderBy: { version: 'desc' } });
   }
 
-  async importWorkbook(user: AuthUser, file: { originalname: string; size: number; buffer: Buffer } | undefined) {
-    if (!file?.buffer?.length) throw new BadRequestException('Choose the panel workbook (.xlsx) to import.');
+  async importWorkbook(user: Actor, file: { originalname: string; size: number; buffer: Buffer } | undefined, opts: { panel?: Panel } = {}) {
+    if (!file?.buffer?.length) throw new BadRequestException('Choose the panel catalogue file to import (Excel, CSV, Word or HTML).');
     if (file.size > MAX_WORKBOOK_BYTES) throw new BadRequestException('The workbook is larger than 25 MB.');
     const fileHash = createHash('sha256').update(file.buffer).digest('hex');
     let same = await this.prisma.catalogueImport.findUnique({ where: { fileHash } });
@@ -59,15 +63,17 @@ export class CatalogueService {
       await this.discard(same.id);
       same = null;
     }
+    if (same && opts.panel && same.panel !== opts.panel) throw new BadRequestException(`${file.originalname} is the ${same.panel.toUpperCase()} workbook, not ${opts.panel.toUpperCase()}.`);
     if (same) return { duplicate: true, import: same };
 
     let parsed: ParsedCatalogue;
     try {
-      parsed = parseCatalogue(readWorkbook(file.buffer));
+      parsed = parseCatalogue(readCatalogueFile(file.originalname || 'catalogue', file.buffer));
     } catch (e) {
       if (e instanceof CatalogueFormatError || e instanceof XlsxError) throw new BadRequestException(e.message);
       throw e;
     }
+    if (opts.panel && parsed.panel !== opts.panel) throw new BadRequestException(`${file.originalname} is the ${parsed.panel.toUpperCase()} workbook, not ${opts.panel.toUpperCase()}.`);
     const previous = await this.active(parsed.panel);
     const last = await this.prisma.catalogueImport.findFirst({ where: { panel: parsed.panel }, orderBy: { version: 'desc' }, select: { version: true } });
     const diff = previous ? await this.diff(previous.id, parsed) : null;
@@ -100,6 +106,17 @@ export class CatalogueService {
       detail: { panel: parsed.panel, version: imp.version, fileName: imp.fileName, counts: parsed.counts, previousVersion: previous?.version ?? null },
     });
     return { duplicate: false, import: await this.prisma.catalogueImport.findUnique({ where: { id: imp.id } }) };
+  }
+
+  /** The active catalogue of a panel as a file the import reads back (xlsx, csv, docx, html). */
+  async exportFile(panel: Panel, format: 'xlsx' | 'csv' | 'docx' | 'html') {
+    const imp = await this.active(panel);
+    if (!imp) throw new NotFoundException(`No catalogue has been imported for ${PANEL_NAMES[panel]}.`);
+    const attributes = await this.prisma.catalogueAttribute.findMany({ where: { importId: imp.id }, orderBy: { rowOrder: 'asc' } });
+    const options = await this.prisma.catalogueOption.findMany({ where: { importId: imp.id }, orderBy: [{ listName: 'asc' }, { rowOrder: 'asc' }], select: { sourceKey: true, listName: true, label: true, savedValue: true, parentValue: true, askedOf: true } });
+    const tables = catalogueTables({ title: imp.title, sourceNote: imp.sourceNote, warnings: imp.warnings, attributes, options });
+    const f = writeCatalogue(tables, format, imp.title);
+    return { ...f, name: `${PANEL_NAMES[panel]} attributes and options v${imp.version}.${format}` };
   }
 
   private async discard(importId: string) {

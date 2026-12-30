@@ -4,6 +4,7 @@ import { AlertTriangle, CheckCircle2, FileSpreadsheet, Loader2, Lock, Pencil, Se
 import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { ErrorBox, Loading, PageHeader, Section, Toggle } from '@/components/ui';
 import { api, get } from '@/lib/api';
+import { downloadFile } from '@/lib/download';
 import { ModelTab } from './model';
 import { RateCardTab, SimulatorTab } from './rate-card';
 import { TemplatesTab } from './templates';
@@ -129,10 +130,18 @@ function Catalogue({ summary, reload }: { summary: Summary; reload: () => void }
       </div>
       <Section title="Import a panel workbook" actions={
         <>
-          <input ref={file} type="file" accept=".xlsx" className="hidden" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
-          <button className="btn-primary" disabled={busy} onClick={() => file.current?.click()}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}{busy ? 'Importing…' : 'Choose .xlsx'}</button>
+          {p.active && (
+            <select className="input h-9 w-auto text-sm" disabled={busy} value="" aria-label={`Download ${p.name}`} onChange={(e) => {
+              const f = e.target.value; e.target.value = '';
+              if (f) downloadFile(`/super-admin/marketplace/catalogue/${p.panel}/export?format=${f}`, `${p.name} attributes and options.${f}`).catch(setError);
+            }}>
+              <option value="">Download {p.name}…</option><option value="xlsx">Excel (.xlsx)</option><option value="csv">CSV</option><option value="docx">Word (.docx)</option><option value="html">HTML</option>
+            </select>
+          )}
+          <input ref={file} type="file" accept=".xlsx,.csv,.docx,.html,.htm" className="hidden" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
+          <button className="btn-primary" disabled={busy} onClick={() => file.current?.click()}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}{busy ? 'Importing…' : 'Choose file'}</button>
         </>}>
-        <p className="text-sm text-muted">Upload the panel's &quot;attributes and options&quot; workbook as it is. The panel is read from its Read me sheet. Keys, sections, answer types, option labels and saved values are kept exactly as in the file; a new file becomes the next version and the page lists what changed. A big panel takes up to a minute.</p>
+        <p className="text-sm text-muted">Upload the panel's &quot;attributes and options&quot; file as Excel (.xlsx), CSV, Word (.docx) or HTML. To change attributes, download the active version in any of these, edit it and upload it back (keep the sheet names and header rows). The panel is read from its Read me sheet. Keys, sections, answer types, option labels and saved values are kept exactly as in the file; a new file becomes the next version and the page lists what changed. A big panel takes up to a minute.</p>
         {note && <div className="mt-3 flex items-center gap-2 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800"><CheckCircle2 className="h-4 w-4" />{note}</div>}
         <div className="mt-3"><ErrorBox error={error} /></div>
       </Section>

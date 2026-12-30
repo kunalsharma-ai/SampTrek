@@ -97,6 +97,10 @@ It asks for the password twice (at least 10 characters, hidden while typing). In
 - `--slug frequent-research`: the organisation's short name (default: made from `--org-name`).
 - Run it again with the same `--slug` and another `--email` to add a second admin.
 
+After the first start, the Marketplace already has SampTrek's rate card (active) and the Turn2Opinion,
+MyFrequentRewards and MyHealthOpinions attributes: the API loads its starter pack by itself, in the background
+(about 35 s). See Super Admin → Marketplace → Rate card → Starter pack, and `docs/MARKETPLACE_STARTER_PACK.md`.
+
 The first organisation on a server is the server owner: its admins set up sign-in (Google,
 Microsoft, Zoho) and the Xero, QuickBooks and Tally apps for the whole server.
 
