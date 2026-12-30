@@ -113,3 +113,9 @@ Option searches on the city list: 17–41 ms. The real panel files are not commi
 Rate card versions and SampTrek's synthetic CPI + feasibility engine; then the Marketplace screen on the
 project market, quotas, manual CPI with approval, launch (full / soft / batch) and the public API Supply360
 reads.
+
+## Editing many attributes at once (Super Admin → Marketplace → Targeting availability)
+
+- The table is editable: type a short name straight into a row (empty = automatic name) and flip Offered. Enter moves to the next row. Changes are kept while you page and are saved together with **Save changes** (`PUT super-admin/marketplace/attributes/batch`, up to 500 rows).
+- Tick rows, the whole page, or **Select all N that match** the search and filters, then **Offer** or **Switch off** in one click (`PUT super-admin/marketplace/attributes` with `ids` or `filter`).
+- Optional: **Download sheet** (Excel or CSV) with Key, Short name and Offered columns, edit it, and **Upload sheet** (`GET attributes/export`, `POST attributes/import`). Only the short name and Offered columns are read.

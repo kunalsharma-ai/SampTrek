@@ -1,6 +1,6 @@
 'use client';
 import clsx from 'clsx';
-import { AlertTriangle, CheckCircle2, FileSpreadsheet, Loader2, Lock, Pencil, Search, Upload } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, FileSpreadsheet, Loader2, Lock, Search, Upload } from 'lucide-react';
 import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { ErrorBox, Loading, PageHeader, Section, Toggle } from '@/components/ui';
 import { api, get } from '@/lib/api';
@@ -298,55 +298,94 @@ function OptionsPanel({ panel, attr, onClose }: { panel: Panel; attr: Attribute;
   );
 }
 
-function NameEditor({ m, onSave, busy }: { m: Setting; onSave: (v: string) => void; busy: boolean }) {
-  const [edit, setEdit] = useState(false);
-  const [v, setV] = useState(m.displayName ?? '');
-  if (!edit) return (
-    <button type="button" className="group flex items-center gap-1.5 text-left font-medium text-ink" title="Change the short name" onClick={() => { setV(m.displayName ?? m.name); setEdit(true); }}>
-      {m.name}<Pencil className="h-3 w-3 text-muted opacity-0 group-hover:opacity-100" />{m.displayName && <span className="rounded bg-blue-50 px-1 text-[10px] font-normal text-blue-700">renamed</span>}
-    </button>
-  );
-  return (
-    <form className="flex items-center gap-1" onSubmit={(e) => { e.preventDefault(); onSave(v === m.shortLabel ? '' : v); setEdit(false); }}>
-      <input className="input h-8 w-56 text-sm" autoFocus maxLength={80} value={v} placeholder={m.shortLabel ?? ''} onChange={(e) => setV(e.target.value)} aria-label={`Short name for ${m.sourceKey}`} />
-      <button className="btn-primary h-8 px-2 text-xs" disabled={busy}>Save</button>
-      <button type="button" className="btn-ghost h-8 px-2 text-xs" onClick={() => setEdit(false)}>Cancel</button>
-    </form>
-  );
-}
+type Draft = { displayName?: string | null; marketplaceEnabled?: boolean };
 
+/**
+ * Targeting availability as an editable table: type short names straight in the rows, flip Offered, tick rows (or
+ * everything matching the filter) and switch them on or off together. Edits wait in the page until "Save changes",
+ * and stay while you page through. The sheet download / upload is only an extra.
+ */
 function Targeting({ summary, reload }: { summary: Summary; reload: () => void }) {
   const [panel, setPanel] = useState<Panel | ''>('');
   const [state, setState] = useState<State>('');
   const [q, setQ] = useState('');
   const dq = useDebounced(q);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
   const [data, setData] = useState<Paged<Setting> | null>(null);
   const [error, setError] = useState<unknown>(null);
+  const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [allMatching, setAllMatching] = useState(false);
+  const sheet = useRef<HTMLInputElement>(null);
   const load = useCallback(() => {
-    const s = new URLSearchParams({ page: String(page), pageSize: '25' });
+    const s = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
     if (panel) s.set('panel', panel);
     if (state) s.set('state', state);
     if (dq) s.set('q', dq);
     return get<Paged<Setting>>(`/super-admin/marketplace/attributes?${s}`).then(setData).catch(setError);
-  }, [panel, state, dq, page]);
-  useEffect(() => { setPage(1); }, [panel, state, dq]);
+  }, [panel, state, dq, page, pageSize]);
+  useEffect(() => { setPage(1); setPicked(new Set()); setAllMatching(false); }, [panel, state, dq, pageSize]);
   useEffect(() => { load(); }, [load]);
-  const save = async (m: Setting, json: { marketplaceEnabled?: boolean; displayName?: string }) => {
-    setBusy(m.id); setError(null);
-    try { await api(`/super-admin/marketplace/attributes/${m.id}`, { method: 'PUT', json }); await load(); reload(); } catch (e) { setError(e); } finally { setBusy(null); }
-  };
-  const toggle = (m: Setting, on: boolean) => save(m, { marketplaceEnabled: on });
   const names = Object.fromEntries(summary.panels.map((p) => [p.panel, p.name]));
+  const usable = (m: Setting) => m.validationErrors.length === 0;
+  const nameOf = (m: Setting) => (drafts[m.id]?.displayName !== undefined ? drafts[m.id]!.displayName ?? '' : m.displayName ?? '');
+  const onOf = (m: Setting) => drafts[m.id]?.marketplaceEnabled ?? m.marketplaceEnabled;
+  const edit = (m: Setting, d: Draft) => setDrafts((all) => {
+    const next = { ...all[m.id], ...d };
+    if (next.displayName !== undefined && (next.displayName || null) === (m.displayName ?? null)) delete next.displayName;
+    if (next.marketplaceEnabled !== undefined && next.marketplaceEnabled === m.marketplaceEnabled) delete next.marketplaceEnabled;
+    const out = { ...all };
+    if (Object.keys(next).length) out[m.id] = next; else delete out[m.id];
+    return out;
+  });
+  const changes = Object.keys(drafts).length;
+  const run = async (key: string, f: () => Promise<string | void>) => {
+    setBusy(key); setError(null); setNote(null);
+    try { const msg = await f(); if (msg) setNote(msg); await load(); reload(); } catch (e) { setError(e); } finally { setBusy(null); }
+  };
+  const saveAll = () => run('save', async () => {
+    const items = Object.entries(drafts).map(([id, d]) => ({ id, ...d, ...(d.displayName !== undefined ? { displayName: d.displayName || null } : {}) }));
+    const r = await api<{ saved: number; errors: string[] }>('/super-admin/marketplace/attributes/batch', { method: 'PUT', json: { items } });
+    setDrafts({});
+    return `${r.saved} attribute${r.saved === 1 ? '' : 's'} saved.${r.errors.length ? ` ${r.errors.length} could not be saved: ${r.errors.slice(0, 3).join('; ')}` : ''}`;
+  });
+  const bulk = (on: boolean) => run(on ? 'on' : 'off', async () => {
+    const body = allMatching ? { filter: { ...(panel ? { panel } : {}), ...(state && state !== 'restricted' ? { state } : {}), ...(dq ? { q: dq } : {}) }, marketplaceEnabled: on } : { ids: [...picked], marketplaceEnabled: on };
+    const r = await api<{ changed: number; unchanged: number; skipped: number }>('/super-admin/marketplace/attributes', { method: 'PUT', json: body });
+    setPicked(new Set()); setAllMatching(false);
+    setDrafts((all) => Object.fromEntries(Object.entries(all).map(([id, d]) => { const { marketplaceEnabled: _m, ...rest } = d; return [id, rest]; }).filter(([, d]) => Object.keys(d as object).length))); // eslint-disable-line @typescript-eslint/no-unused-vars
+    return `${r.changed} ${on ? 'now offered' : 'switched off'}${r.unchanged ? `, ${r.unchanged} already were` : ''}${r.skipped ? `, ${r.skipped} can never be offered (personal data or typed text)` : ''}.`;
+  });
+  const upload = (f: File) => run('sheet', async () => {
+    const fd = new FormData(); fd.append('file', f);
+    const r = await api<{ renamed: number; switchedOn: number; switchedOff: number; unchanged: number; errors: string[] }>('/super-admin/marketplace/attributes/import', { method: 'POST', body: fd });
+    if (sheet.current) sheet.current.value = '';
+    return `Sheet applied: ${r.renamed} renamed, ${r.switchedOn} switched on, ${r.switchedOff} switched off, ${r.unchanged} unchanged.${r.errors.length ? ` ${r.errors.length} rows skipped: ${r.errors.slice(0, 3).join(' ')}` : ''}`;
+  });
+  const rows = data?.items ?? [];
+  const pageIds = rows.filter(usable).map((m) => m.id);
+  const allOnPage = pageIds.length > 0 && pageIds.every((id) => picked.has(id));
+  const pick = (id: string, on: boolean) => { setAllMatching(false); setPicked((p) => { const n = new Set(p); if (on) n.add(id); else n.delete(id); return n; }); };
+  const pickPage = (on: boolean) => { setAllMatching(false); setPicked((p) => { const n = new Set(p); pageIds.forEach((id) => (on ? n.add(id) : n.delete(id))); return n; }); };
+  const count = allMatching ? data?.total ?? 0 : picked.size;
+  const focusNext = (i: number) => (document.querySelector(`[data-name-row="${i + 1}"]`) as HTMLInputElement | null)?.focus();
   return (
     <>
       <div className="mb-4 rounded-lg border border-blue-100 bg-blue-50/60 px-4 py-3 text-sm text-blue-900">
-        Users see only the short name; the panel&apos;s question stays here for reference. Click a name to change it (empty = automatic name).
-        Every imported attribute is offered in the Marketplace, where SampTrek&apos;s own CPI and feasibility model prices it. Personal contact details and free-text answers are never offered.
-        Switch off anything you do not want to sell; a new workbook version keeps your choice.
+        Type a short name straight into a row (empty = automatic name) and flip Offered; press Enter to go to the next row. Tick rows, or every attribute that matches your search, to switch them on or off in one click.
+        Nothing is saved until you press <b>Save changes</b>. Users see only the short name; personal contact details and typed-text answers are never offered.
       </div>
-      <Section title="Targeting availability">
+      <Section title="Targeting availability" actions={
+        <div className="flex items-center gap-2">
+          <select className="input h-9 w-auto text-sm" value="" aria-label="Download sheet" onChange={(e) => { const f = e.target.value; e.target.value = ''; if (f) downloadFile(`/super-admin/marketplace/attributes/export?format=${f}${panel ? `&panel=${panel}` : ''}`, `targeting-availability.${f}`).catch(setError); }}>
+            <option value="">Download sheet…</option><option value="xlsx">Excel (.xlsx)</option><option value="csv">CSV</option>
+          </select>
+          <input ref={sheet} type="file" accept=".xlsx,.csv,.docx,.html,.htm" className="hidden" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
+          <button className="btn-ghost h-9 text-sm" disabled={!!busy} onClick={() => sheet.current?.click()}>{busy === 'sheet' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}Upload sheet</button>
+        </div>}>
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <div className="relative"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted" /><input className="input w-64 pl-8" placeholder="Search name, question or key" value={q} onChange={(e) => setQ(e.target.value)} /></div>
           <select className="input w-48" value={panel} onChange={(e) => setPanel(e.target.value as Panel | '')} aria-label="Panel">
@@ -355,31 +394,61 @@ function Targeting({ summary, reload }: { summary: Summary; reload: () => void }
           <select className="input w-48" value={state} onChange={(e) => setState(e.target.value as State)} aria-label="Availability">
             <option value="">Everything</option><option value="on">Offered</option><option value="off">Switched off</option><option value="blocked">Never offered</option>
           </select>
+          <select className="input w-auto" value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))} aria-label="Rows per page">
+            {[25, 50, 100, 200].map((n) => <option key={n} value={n}>{n} per page</option>)}
+          </select>
         </div>
+        {note && <div className="mb-3 flex items-center gap-2 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800"><CheckCircle2 className="h-4 w-4" />{note}</div>}
         <ErrorBox error={error} />
+        {count > 0 && (
+          <div className="sticky top-2 z-10 mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900 shadow-sm">
+            <b>{count.toLocaleString('en-US')} selected</b>
+            {!allMatching && allOnPage && data && data.total > pageIds.length && <button className="font-semibold underline" onClick={() => setAllMatching(true)}>Select all {data.total.toLocaleString('en-US')} that match</button>}
+            <span className="ml-auto flex gap-2">
+              <button className="btn-primary h-8 px-3 text-xs" disabled={!!busy} onClick={() => bulk(true)}>{busy === 'on' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Offer</button>
+              <button className="btn-ghost h-8 bg-white px-3 text-xs" disabled={!!busy} onClick={() => bulk(false)}>{busy === 'off' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Switch off</button>
+              <button className="btn-ghost h-8 px-3 text-xs" onClick={() => { setPicked(new Set()); setAllMatching(false); }}>Clear</button>
+            </span>
+          </div>
+        )}
         {!data ? <Loading /> : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[900px] text-sm">
-              <thead><tr><th className="th">Panel</th><th className="th">Short name (users see this) and question</th><th className="th">Audiences</th><th className="th">Category</th><th className="th">Checks</th><th className="th">Last changed</th><th className="th">Offered</th></tr></thead>
+              <thead><tr>
+                <th className="th w-8"><input type="checkbox" className="h-4 w-4 accent-blue-600" checked={allOnPage} onChange={(e) => pickPage(e.target.checked)} aria-label="Tick every row on this page" /></th>
+                <th className="th">Short name (users see this)</th><th className="th">Panel · audiences</th><th className="th">Category</th><th className="th">Offered</th>
+              </tr></thead>
               <tbody>
-                {data.items.map((m) => (
-                  <tr key={m.id} className="border-t border-line align-top">
-                    <td className="td">{names[m.panel]}</td>
-                    <td className="td min-w-[260px] max-w-[420px] whitespace-normal"><NameEditor m={m} onSave={(v) => save(m, { displayName: v })} busy={busy === m.id} />{m.label ? (m.label !== m.name && <div className="text-xs text-muted" title="The panel's question. Only the Super Admin sees it.">Question: {m.label}</div>) : <div className="text-xs text-muted">No longer in the catalogue</div>}<code className="text-xs text-muted">{m.sourceKey}</code>{m.answerType && <span className="ml-2 text-xs text-muted">{m.answerType} · {m.optionCount} options</span>}</td>
-                    <td className="td max-w-[160px] whitespace-normal text-xs">{m.audiences.map((a) => summary.audiences[a] ?? a).join(', ')}</td>
-                    <td className="td text-xs">{m.category ?? '—'}</td>
-                    <td className="td">{m.validationErrors.length === 0 ? <span className="inline-flex items-center gap-1 text-xs text-emerald-700"><CheckCircle2 className="h-3.5 w-3.5" />OK</span> : (
-                      <ul className="space-y-0.5">{m.validationErrors.map((e) => <li key={e} title={e === 'DIRECT_IDENTIFIER' ? 'Personal contact detail or identifier: never a targeting filter' : 'Free-text answer: nothing to select'} className="flex items-center gap-1 whitespace-nowrap text-xs text-red-700"><Lock className="h-3 w-3" />{ERRORS[e] ?? e}</li>)}</ul>
-                    )}</td>
-                    <td className="td whitespace-nowrap text-xs text-muted">{when(m.updatedAt)}{m.manuallySet && <div>set by hand</div>}</td>
-                    <td className="td">{m.validationErrors.length === 0
-                      ? <div className="flex items-center gap-2">{busy === m.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}<Toggle checked={m.marketplaceEnabled} onChange={(v) => toggle(m, v)} label={`Offer ${m.sourceKey} in the Marketplace`} /></div>
-                      : <span className="text-xs text-muted">Never</span>}</td>
-                  </tr>
-                ))}
+                {rows.map((m, i) => {
+                  const d = drafts[m.id];
+                  return (
+                    <tr key={m.id} className={clsx('border-t border-line align-top', d && 'bg-amber-50/60', picked.has(m.id) || (allMatching && usable(m)) ? 'bg-blue-50/50' : '')}>
+                      <td className="td">{usable(m) && <input type="checkbox" className="h-4 w-4 accent-blue-600" checked={allMatching || picked.has(m.id)} onChange={(e) => pick(m.id, e.target.checked)} aria-label={`Tick ${m.name}`} />}</td>
+                      <td className="td min-w-[320px] whitespace-normal">
+                        <input data-name-row={i} className={clsx('input h-8 w-full max-w-md text-sm', d?.displayName !== undefined && 'border-amber-400')} maxLength={80} value={nameOf(m)} placeholder={m.shortLabel ?? m.sourceKey}
+                          onChange={(e) => edit(m, { displayName: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); focusNext(i); } }} aria-label={`Short name for ${m.sourceKey}`} />
+                        <div className="mt-1 text-xs text-muted">{m.label ? (m.label !== (nameOf(m) || m.shortLabel) && <span title="The panel's question. Only the Super Admin sees it.">Question: {m.label} · </span>) : <span>No longer in the catalogue · </span>}<code>{m.sourceKey}</code>{m.answerType && <> · {m.answerType}, {m.optionCount} options</>}</div>
+                      </td>
+                      <td className="td max-w-[200px] whitespace-normal text-xs"><div className="font-medium text-ink">{names[m.panel]}</div>{m.audiences.map((a) => summary.audiences[a] ?? a).join(', ')}</td>
+                      <td className="td text-xs">{m.category ?? '—'}</td>
+                      <td className="td">{usable(m)
+                        ? <Toggle checked={onOf(m)} onChange={(v) => edit(m, { marketplaceEnabled: v })} label={`Offer ${m.sourceKey} in the Marketplace`} />
+                        : <span className="inline-flex items-center gap-1 text-xs text-muted" title={m.validationErrors.map((e) => ERRORS[e] ?? e).join(', ')}><Lock className="h-3 w-3" />Never</span>}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
             <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />
+          </div>
+        )}
+        {changes > 0 && (
+          <div className="sticky bottom-3 z-10 mt-3 flex items-center gap-3 rounded-xl bg-slate-900 px-4 py-3 text-sm text-white shadow-lg">
+            <b>{changes} unsaved change{changes === 1 ? '' : 's'}</b><span className="text-white/70">(kept while you move between pages)</span>
+            <span className="ml-auto flex gap-2">
+              <button className="rounded-lg px-3 py-1.5 text-xs font-semibold text-white/80 hover:bg-white/10" onClick={() => setDrafts({})}>Discard</button>
+              <button className="rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-slate-900" disabled={!!busy} onClick={saveAll}>{busy === 'save' ? 'Saving…' : 'Save changes'}</button>
+            </span>
           </div>
         )}
       </Section>

@@ -210,4 +210,42 @@ describe('Marketplace starter pack and rate card files (e2e)', () => {
     const after = (await sa.post('/super-admin/marketplace/simulate', q).expect(201)).body;
     expect(after.fieldDays).toBe(Math.min(45, before.fieldDays + 8));
   });
+
+  it('Targeting availability: typed edits saved together, bulk on/off by ticks or by filter, and a sheet round trip', async () => {
+    const list = (await sa.get('/super-admin/marketplace/attributes?panel=t2o&pageSize=200').expect(200)).body.items as { id: string; sourceKey: string; validationErrors: string[]; marketplaceEnabled: boolean; displayName: string | null }[];
+    const usable = list.filter((m) => !m.validationErrors.length);
+    const blocked = list.find((m) => m.validationErrors.length)!;
+    const [a, b] = usable;
+    const r = (await sa.put('/super-admin/marketplace/attributes/batch', { items: [{ id: a!.id, displayName: 'Shopper type' }, { id: b!.id, marketplaceEnabled: false }, { id: blocked.id, marketplaceEnabled: true }] }).expect(200)).body;
+    expect(r.saved).toBe(2);
+    expect(r.errors).toHaveLength(1);
+    expect(await prisma.attributeSetting.findUnique({ where: { id: a!.id } })).toMatchObject({ displayName: 'Shopper type' });
+    expect(await prisma.attributeSetting.findUnique({ where: { id: b!.id } })).toMatchObject({ marketplaceEnabled: false, manuallySet: true });
+
+    // Every T2O attribute off by filter (personal data skipped), then two back on by ticks.
+    const off = (await sa.put('/super-admin/marketplace/attributes', { filter: { panel: 't2o' }, marketplaceEnabled: false }).expect(200)).body;
+    expect(off).toMatchObject({ matched: list.length, changed: usable.length - 1, unchanged: 1, skipped: list.length - usable.length });
+    const on = (await sa.put('/super-admin/marketplace/attributes', { ids: [a!.id, b!.id, blocked.id], marketplaceEnabled: true }).expect(200)).body;
+    expect(on).toMatchObject({ changed: 2, skipped: 1 });
+    await sa.put('/super-admin/marketplace/attributes', { ids: [a!.id], filter: {}, marketplaceEnabled: true }).expect(400);
+
+    // Sheet: download as CSV, edit two rows, upload.
+    const csv = await http().get('/api/v1/super-admin/marketplace/attributes/export?format=csv&panel=t2o').set('Authorization', `Bearer ${token}`).expect(200);
+    const text = csv.text.replace(/^\uFEFF/, '');
+    const lines = text.trim().split(/\r\n/);
+    expect(lines[0]).toBe('Panel,Key,Short name (users see this),Automatic name,Offered,Category,Audiences,Question (Super Admin only)');
+    const edited = lines.map((l, i) => {
+      if (i === 0) return l;
+      const cells = l.split(',');
+      if (cells[1] === b!.sourceKey) { cells[2] = 'Renamed by sheet'; cells[4] = 'No'; }
+      if (cells[1] === blocked.sourceKey) cells[4] = 'Yes';
+      return cells.join(',');
+    }).join('\r\n');
+    const applied = (await http().post('/api/v1/super-admin/marketplace/attributes/import').set('Authorization', `Bearer ${token}`).attach('file', Buffer.from(edited), 'availability.csv').expect(201)).body;
+    expect(applied).toMatchObject({ renamed: 1, switchedOff: 1, switchedOn: 0 });
+    expect(applied.errors.join(' ')).toMatch(/can never be offered/);
+    expect(await prisma.attributeSetting.findUnique({ where: { id: b!.id } })).toMatchObject({ displayName: 'Renamed by sheet', marketplaceEnabled: false });
+    const xlsx = await http().get('/api/v1/super-admin/marketplace/attributes/export').set('Authorization', `Bearer ${token}`).expect(200);
+    expect(xlsx.headers['content-type']).toMatch(/spreadsheetml/);
+  });
 });

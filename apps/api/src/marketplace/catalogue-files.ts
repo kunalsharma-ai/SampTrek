@@ -84,7 +84,7 @@ function docxSheets(buf: Buffer) {
   for (let m = re.exec(xml); m; m = re.exec(xml)) {
     if (m[2] !== undefined) { const t = docText(m[2]).trim(); if (t) last = t; continue; }
     const rows = [...m[1]!.matchAll(/<w:tr\b[^>]*>([\s\S]*?)<\/w:tr>/g)].map((r) => [...r[1]!.matchAll(/<w:tc>([\s\S]*?)<\/w:tc>/g)].map((c) => [...c[1]!.matchAll(/<w:p\b[^>]*>([\s\S]*?)<\/w:p>/g)].map((p) => docText(p[1]!)).join('\n').trim()));
-    if (last) out.push({ name: last, rows });
+    out.push({ name: last, rows });
     last = '';
   }
   return out;
@@ -103,8 +103,7 @@ function htmlSheets(html: string) {
     const body = m[1]!;
     const caption = /<caption\b[^>]*>([\s\S]*?)<\/caption>/i.exec(body)?.[1];
     const rows = [...body.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map((r) => [...r[1]!.matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/gi)].map((c) => htmlText(c[1]!)));
-    const name = caption ? htmlText(caption) : last;
-    if (name) out.push({ name, rows });
+    out.push({ name: caption ? htmlText(caption) : last, rows });
     last = '';
   }
   if (!out.length) throw new XlsxError('No named table was found in the HTML file. Give each table a <caption> (or a heading above it) with its sheet name.');
@@ -149,4 +148,15 @@ export function writeCatalogue(tables: Table[], format: 'xlsx' | 'csv' | 'docx' 
     return { body: Buffer.from(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${e(title)}</title></head><body style="font:12px sans-serif"><h1>${e(title)}</h1>\n${body}</body></html>`, 'utf8'), type: 'text/html; charset=utf-8' };
   }
   return { body: writeXlsx(tables), type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
+}
+
+/** The first sheet / table of a file (Excel, CSV, Word, HTML), for one-table uploads such as Targeting availability. */
+export function readFirstTable(name: string, buf: Buffer): string[][] {
+  const kind = catalogueKind(name, buf);
+  if (kind === 'csv') return parseCsv(buf.toString('utf8'));
+  if (kind === 'xlsx') { const wb = readWorkbook(buf); return wb.names.length ? wb.rows(wb.names[0]!) : []; }
+  if (kind === 'docx') { const t = docxSheets(buf); if (t[0]) return t[0].rows; }
+  if (kind === 'html') { const t = htmlSheets(buf.toString('utf8')); if (t[0]) return t[0].rows; }
+  if (kind === 'docx' || kind === 'html') throw new XlsxError('No table was found in the file.');
+  throw new XlsxError('Upload the sheet as Excel (.xlsx), CSV, Word (.docx) or HTML.');
 }

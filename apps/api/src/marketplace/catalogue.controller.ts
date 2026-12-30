@@ -1,7 +1,10 @@
-import { Body, Controller, Delete, Get, Module, Param, Post, Put, Query, Res, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Module, Param, Post, Put, Query, Res, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
 import type { Response } from 'express';
 import { AiModule } from '../ai/ai.controller';
 import { StarterPackService } from './starter-pack.service';
+import { readFirstTable } from './catalogue-files';
+import { writeXlsx } from './rate-card-tables';
+import { XlsxError } from './xlsx';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { z } from 'zod';
 import { AuthUser } from '../auth/auth.types';
@@ -17,6 +20,13 @@ import { MarketplaceTemplatesService, TEMPLATE_GROUPS, TEMPLATE_STATUS, TEMPLATE
 import { MAX_RATE_CARD_BYTES, RateCardPatch, RateCardService, SimulateInput } from './rate-card.service';
 
 const catalogueExportQuery = z.object({ format: z.enum(['xlsx', 'csv', 'docx', 'html']).default('xlsx') });
+const bulkPatch = z.object({
+  ids: z.array(z.string().min(1).max(40)).min(1).max(5000).optional(),
+  filter: z.object({ panel: z.enum(PANELS).optional(), state: z.enum(['on', 'off', 'blocked']).optional(), q: z.string().trim().max(100).optional() }).strict().optional(),
+  marketplaceEnabled: z.boolean(),
+}).strict().refine((b) => !!b.ids !== !!b.filter, 'Send either ids or filter.');
+const batchPatch = z.object({ items: z.array(z.object({ id: z.string().min(1).max(40), marketplaceEnabled: z.boolean().optional(), displayName: z.string().trim().max(80).nullable().optional() }).strict()).min(1).max(500) }).strict();
+const sheetQuery = z.object({ panel: z.enum(PANELS).optional(), format: z.enum(['xlsx', 'csv']).default('xlsx') });
 const exportQuery = z.object({ format: z.enum(['json', 'xlsx', 'csv', 'docx']).default('json') });
 const page = { page: z.coerce.number().int().min(1).max(100_000).default(1), pageSize: z.coerce.number().int().min(1).max(200).default(50) };
 const flag = z.enum(['true', 'false']).optional().transform((v) => (v === undefined ? undefined : v === 'true'));
@@ -114,6 +124,29 @@ export class CatalogueController {
   @Get('catalogue/attributes') attributes(@Query(new ZodPipe(attributesQuery)) q: z.infer<typeof attributesQuery>) { return this.svc.attributes(q); }
   @Get('catalogue/options') options(@Query(new ZodPipe(optionsQuery)) q: z.infer<typeof optionsQuery>) { return this.svc.options(q); }
 
+  /** Many at once: ticked ids, or everything matching the table's filter. */
+  /** Several typed edits at once (names and switches), from the editable table. */
+  @Put('attributes/batch') batch(@CurrentUser() u: AuthUser, @Body(new ZodPipe(batchPatch)) b: z.infer<typeof batchPatch>) { return this.svc.batchUpdate(u, b.items); }
+  @Put('attributes') bulk(@CurrentUser() u: AuthUser, @Body(new ZodPipe(bulkPatch)) b: z.infer<typeof bulkPatch>) { return this.svc.bulkUpdate(u, b); }
+  /** Targeting availability as one sheet: ?format=xlsx|csv, optional ?panel=. */
+  @Get('attributes/export')
+  exportSettings(@Query(new ZodPipe(sheetQuery)) q: z.infer<typeof sheetQuery>, @Res({ passthrough: true }) res: Response) {
+    return this.svc.settingsSheet(q.panel).then((rows) => {
+      const t = [{ name: 'Targeting availability', rows }];
+      const body = q.format === 'csv' ? Buffer.from(`\uFEFF${rows.map((r) => r.map((c) => (/[",\n\r]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)).join(',')).join('\r\n')}\r\n`, 'utf8') : writeXlsx(t);
+      res.setHeader('Content-Type', q.format === 'csv' ? 'text/csv; charset=utf-8' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.setHeader('Content-Disposition', `attachment; filename="targeting-availability${q.panel ? `-${q.panel}` : ''}.${q.format}"`);
+      return new StreamableFile(body);
+    });
+  }
+  @Post('attributes/import')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024, files: 1 } }))
+  importSettings(@CurrentUser() u: AuthUser, @UploadedFile() file?: { originalname: string; size: number; buffer: Buffer }) {
+    if (!file?.buffer?.length) throw new BadRequestException('Choose the edited Targeting availability sheet.');
+    let rows: string[][];
+    try { rows = readFirstTable(file.originalname || 'sheet', file.buffer); } catch (e) { if (e instanceof XlsxError) throw new BadRequestException(e.message); throw e; }
+    return this.svc.applySettingsSheet(u, rows);
+  }
   @Get('attributes') settings(@Query(new ZodPipe(settingsQuery)) q: z.infer<typeof settingsQuery>) { return this.svc.settings(q); }
   @Put('attributes/:id') setEnabled(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body(new ZodPipe(settingPatch)) b: z.infer<typeof settingPatch>) {
     return this.svc.updateSetting(u, id, b);

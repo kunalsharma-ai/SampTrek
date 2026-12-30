@@ -374,17 +374,35 @@ function Chosen({ s, update, answers, countries, editable, toggle, remove, load,
     const t = setTimeout(() => load(s, country, q.trim()).then((r) => setFound(r.options)).catch(() => setFound([])), 300);
     return () => clearTimeout(t);
   }, [q, a?.list, s, load, country]);
-  const shown = found ?? a?.options.slice(0, a.list ? 24 : 80) ?? [];
+  const [sort, setSort] = useState<'file' | 'az' | 'share'>('file');
+  const [all, setAll] = useState(false);
+  const FIRST = 12;
+  const shown = found ?? a?.options.slice(0, a.list ? 24 : 1000) ?? [];
+  // Short lists are searched here; long lists (cities, job roles) on the server.
+  const needle = q.trim().toLowerCase();
+  const visible = useMemo(() => {
+    let v = a?.list ? shown : shown.filter((o) => !needle || o.label.toLowerCase().includes(needle));
+    if (sort === 'az') v = [...v].sort((x, y) => x.label.localeCompare(y.label));
+    if (sort === 'share') v = [...v].sort((x, y) => y.sharePct - x.sharePct);
+    return v;
+  }, [shown, needle, sort, a?.list]);
+  const list = all || needle ? visible : visible.slice(0, FIRST);
+  const rest = all || needle ? 0 : visible.length - list.length;
+  // A share is worth showing only when answers differ; the same % on every answer is noise.
+  const shares = shown.map((o) => Math.round(o.sharePct));
+  const showShare = shares.length > 1 && Math.max(...shares) - Math.min(...shares) >= 2;
+  const labelOf = (v: string) => [...shown, ...Object.values(answers).flatMap((x) => x.options)].find((o) => o.value === v)?.label ?? v;
   // Answers picked in another country's list are kept, and shown only there.
   const elsewhere = first?.byCountry ? new Set(Object.entries(answers).filter(([k]) => k.startsWith(`${s.panel}:${s.key}:`) && !k.endsWith(`:${country ?? ''}`)).flatMap(([, x]) => x.options.map((o) => o.value))) : new Set<string>();
-  const extra = s.chosen.filter((v) => !shown.some((o) => o.value === v) && !elsewhere.has(v));
+  // Ticked answers for the market on screen (answers picked in another country's list stay, shown there).
+  const chips = s.chosen.filter((v) => !elsewhere.has(v) || shown.some((o) => o.value === v));
   const pickedIn = (c: string) => { const x = answers[`${s.panel}:${s.key}:${c}`]; return x ? s.chosen.filter((v) => x.options.some((o) => o.value === v)).length : null; };
   return (
     <div className="mk-rise mt-4 border-t border-line pt-4">
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <span aria-hidden className={clsx('grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br text-sm font-extrabold text-white shadow-md', tint[2])}>{(s.name ?? a?.name ?? s.key)[0]?.toUpperCase()}</span>
-          <div><div className="font-bold">{s.name ?? a?.name ?? s.key}</div><div className="text-xs text-muted">{a ? (a.multiple ? 'Pick any: people with at least one count' : 'Pick one or more') : 'Loading answers…'}</div></div>
+          <div><div className="font-bold">{s.name ?? a?.name ?? s.key}</div><div className="text-xs text-muted">{a ? `${a.total.toLocaleString('en-US')} answers · ${a.multiple ? 'people with any one you tick count' : 'tick one or more'}` : 'Loading answers…'}</div></div>
         </div>
         <div className="flex items-center gap-2">
           {reach != null && <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-800 dark:bg-blue-500/15 dark:text-blue-200">{Math.round(reach)}% match</span>}
@@ -407,25 +425,46 @@ function Chosen({ s, update, answers, countries, editable, toggle, remove, load,
           </div>
         </div>
       )}
-      {a?.list && (
-        <div className="relative mt-3 max-w-sm">
-          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted" />
-          <input className="input pl-9" placeholder={`Search ${a.total.toLocaleString('en-US')} answers`} value={q} onChange={(e) => setQ(e.target.value)} aria-label={`Search ${s.name} answers`} />
+      {a && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <div className="relative w-full max-w-xs">
+            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted" />
+            <input className="input pl-9" placeholder={`Search ${a.total.toLocaleString('en-US')} answers`} value={q} onChange={(e) => setQ(e.target.value)} aria-label={`Search ${s.name} answers`} />
+          </div>
+          {!a.list && <div role="radiogroup" aria-label="Sort answers" className="flex overflow-hidden rounded-xl border border-line text-xs font-semibold">
+            {([['file', 'As asked'], ['az', 'A–Z'], ['share', 'Most people']] as const).map(([k, l]) => <button key={k} role="radio" aria-checked={sort === k} onClick={() => setSort(k)} className={clsx('min-h-[36px] px-3', sort === k ? 'bg-blue-600 text-white' : 'bg-panel hover:bg-sunken')}>{l}</button>)}
+          </div>}
+          {editable && !a.list && visible.length > 1 && <button className="min-h-[36px] rounded-xl px-3 text-xs font-semibold text-blue-700 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-500/10" onClick={() => update({ ...s, chosen: [...new Set([...s.chosen, ...visible.map((o) => o.value)])] })}>Select all{q ? ' shown' : ''}</button>}
+          {editable && chips.length > 0 && <button className="min-h-[36px] rounded-xl px-3 text-xs font-semibold text-muted hover:bg-sunken hover:text-ink" onClick={() => update({ ...s, chosen: chips.length === s.chosen.length ? [] : s.chosen.filter((v) => !chips.includes(v)) })}>Clear</button>}
+          <span className="ml-auto text-xs font-semibold text-muted">{chips.length ? `${chips.length} selected` : 'Nothing ticked = everyone'}</span>
         </div>
       )}
-      <div className="mt-3 flex flex-wrap gap-2">
-        {extra.map((v) => <button key={v} disabled={!editable} onClick={() => toggle(s, v)} className="mk-pill mk-pill-on"><span><Check className="mr-1 inline h-3 w-3" />{v}</span></button>)}
-        {shown.map((o) => {
+      {chips.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Selected answers">
+          {chips.map((v) => (
+            <span key={v} className="inline-flex max-w-full items-center gap-1 rounded-full bg-blue-600 py-1 pl-3 pr-1 text-xs font-semibold text-white">
+              <span className="truncate">{labelOf(v)}</span>
+              {editable && <button onClick={() => toggle(s, v)} aria-label={`Remove ${labelOf(v)}`} className="grid h-5 w-5 place-items-center rounded-full hover:bg-white/25"><X className="h-3 w-3" /></button>}
+            </span>
+          ))}
+        </div>
+      )}
+      <div className={clsx('mt-3 grid gap-1 sm:grid-cols-2 lg:grid-cols-3', all && 'max-h-[420px] overflow-y-auto pr-1')}>
+        {list.map((o) => {
           const on = s.chosen.includes(o.value);
           return (
-            <button key={o.value} disabled={!editable} onClick={() => toggle(s, o.value)} aria-pressed={on} className={clsx('mk-pill', on && 'mk-pill-on')}>
-              <span>{on && <Check className="mr-1 inline h-3 w-3" />}{o.label}</span>
-              <small>{o.sharePct < 1 ? '<1' : Math.round(o.sharePct)}% of people</small>
-            </button>
+            <label key={o.value} className={clsx('flex min-h-[44px] cursor-pointer items-center gap-3 rounded-xl border px-3 py-2 text-sm transition', on ? 'border-blue-500 bg-blue-50 dark:bg-blue-500/10' : 'border-transparent hover:bg-sunken', !editable && 'cursor-default')}>
+              <input type="checkbox" className="h-4 w-4 flex-none accent-blue-600" checked={on} disabled={!editable} onChange={() => toggle(s, o.value)} />
+              <span className="min-w-0 flex-1 leading-snug">{o.label}</span>
+              {showShare && <span className="flex-none text-xs tabular-nums text-muted" title="Share of people in this audience">{o.sharePct < 1 ? '<1' : Math.round(o.sharePct)}%</span>}
+            </label>
           );
         })}
       </div>
-      {s.chosen.length > 1 && <Quota s={s} update={update} editable={editable} labelOf={(v) => [...shown, ...Object.values(answers).flatMap((x) => x.options)].find((o) => o.value === v)?.label ?? v} />}
+      {a && !list.length && <div className="mt-3 text-sm text-muted">{q ? 'No answer matches. Try another word.' : 'No answers.'}</div>}
+      {rest > 0 && <button className="mt-2 text-sm font-semibold text-blue-700 hover:underline dark:text-blue-300" onClick={() => setAll(true)}>Show all {visible.length.toLocaleString('en-US')} answers</button>}
+      {all && visible.length > FIRST && <button className="mt-2 text-sm font-semibold text-muted hover:underline" onClick={() => setAll(false)}>Show fewer</button>}
+      {s.chosen.length > 1 && <Quota s={s} update={update} editable={editable} labelOf={labelOf} />}
     </div>
   );
 }
@@ -504,11 +543,11 @@ function Browser({ audience, chosen, add }: { audience: Audience; chosen: string
           ))}
         </div>
       )}
-      <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-2.5">
+      <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-2.5">
         {items.map((a) => (
           <button key={a.key} onClick={() => add(a)} className="mk-tilt flex min-h-[60px] items-center gap-3 rounded-2xl border border-line bg-panel p-3 text-left transition hover:border-blue-500 hover:shadow-lg hover:shadow-blue-500/10">
             <span aria-hidden className={clsx('grid h-9 w-9 flex-none place-items-center rounded-xl text-sm font-extrabold', cat(a.category)[0], cat(a.category)[1])}>{a.name[0]?.toUpperCase()}</span>
-            <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{a.name}</span><span className="block text-xs text-muted">{a.category}{a.optionCount ? ` · ${a.optionCount.toLocaleString('en-US')} answers` : ''}{a.restricted ? ' · sensitive' : ''}</span></span>
+            <span className="min-w-0 flex-1"><span className="line-clamp-2 block text-sm font-semibold leading-snug" title={a.name}>{a.name}</span><span className="block text-xs text-muted">{a.optionCount ? `${a.optionCount.toLocaleString('en-US')} answers` : a.category}</span></span>
             <Plus className="h-4 w-4 flex-none text-blue-600" />
           </button>
         ))}
