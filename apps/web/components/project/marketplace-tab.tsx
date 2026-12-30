@@ -668,6 +668,8 @@ function PriceStep({ quote, tab, excluded, price, setPrice, editable, flush }: {
   const [softPct, setSoftPct] = useState(10);
   const [sizes, setSizes] = useState<Record<string, number>[]>([]);
   const [auto, setAuto] = useState<{ mode: 'manual' | 'interval' | 'percent'; every: number; unit: 'minutes' | 'hours'; pct: number }>({ mode: 'manual', every: 2, unit: 'hours', pct: 50 });
+  // A soft launch on a rate card that needs an Admin to release the rest never goes by itself, whatever was picked under Batch.
+  const autoMode = type === 'soft' && quote?.launchSettings.softNeedsApproval ? 'manual' : auto.mode;
   const [party, setParty] = useState(false);
   const load = useCallback(() => get<{ canApprove: boolean; quotes: QuoteRow[] }>(`/projects/${tab.project.id}/marketplace/quotes`).then(setRows).catch(setErr), [tab.project.id]);
   useEffect(() => { load(); }, [load]);
@@ -875,14 +877,14 @@ function PriceStep({ quote, tab, excluded, price, setPrice, editable, flush }: {
                       ))}
                     </div>
                   )}
-                  {auto.mode === 'interval' && <label className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted">Next batch every <input type="number" min={auto.unit === 'minutes' ? 5 : 1} className="input w-20" value={auto.every} onChange={(e) => setAuto({ ...auto, every: Math.max(1, Number(e.target.value) || 1) })} aria-label="Every" /><select className="input w-28" value={auto.unit} onChange={(e) => setAuto({ ...auto, unit: e.target.value as 'minutes' | 'hours' })} aria-label="Unit"><option value="minutes">minutes</option><option value="hours">hours</option></select>after the last one</label>}
-                  {auto.mode === 'percent' && <label className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted">Next batch when <input type="number" min={1} max={100} className="input w-20" value={auto.pct} onChange={(e) => setAuto({ ...auto, pct: Math.min(100, Math.max(1, Number(e.target.value) || 50)) })} aria-label="Percent" />% of the last batch is complete in every country</label>}
+                  {autoMode === 'interval' && <label className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted">Next batch every <input type="number" min={auto.unit === 'minutes' ? 5 : 1} className="input w-20" value={auto.every} onChange={(e) => setAuto({ ...auto, every: Math.max(1, Number(e.target.value) || 1) })} aria-label="Every" /><select className="input w-28" value={auto.unit} onChange={(e) => setAuto({ ...auto, unit: e.target.value as 'minutes' | 'hours' })} aria-label="Unit"><option value="minutes">minutes</option><option value="hours">hours</option></select>after the last one</label>}
+                  {autoMode === 'percent' && <label className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted">Next batch when <input type="number" min={1} max={100} className="input w-20" value={auto.pct} onChange={(e) => setAuto({ ...auto, pct: Math.min(100, Math.max(1, Number(e.target.value) || 50)) })} aria-label="Percent" />% of the last batch is complete in every country</label>}
                 </div>
               )}
               {type === 'batch' && <BatchPlan markets={latest.markets} sizes={sizes} setSizes={setSizes} min={2} max={quote.launchSettings.maxBatches} minBatch={quote.launchSettings.minBatch} />}
               {editable && (
                 <button className="mt-4 flex min-h-[48px] items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 px-6 text-base font-bold text-white shadow-lg shadow-blue-500/30 transition hover:-translate-y-0.5 disabled:opacity-60" disabled={!!busy || (type === 'batch' && latest.markets.some((m) => sizes.reduce((a, b) => a + (b[m.countryId] ?? 0), 0) !== m.completes))}
-                  onClick={() => act('launch', async () => { await api(`/projects/${tab.project.id}/marketplace/quotes/${latest.id}/launch`, { method: 'POST', json: { type, ...(type === 'soft' ? { softPct } : {}), ...(type === 'batch' ? { plan: sizes } : {}), ...(type !== 'full' && auto.mode !== 'manual' ? { autoRelease: auto.mode === 'interval' ? { mode: 'interval', minutes: Math.max(5, auto.unit === 'hours' ? auto.every * 60 : auto.every) } : { mode: 'percent', pct: auto.pct } } : {}) } }); setParty(true); setTimeout(() => setParty(false), 6000); })}>
+                  onClick={() => act('launch', async () => { await api(`/projects/${tab.project.id}/marketplace/quotes/${latest.id}/launch`, { method: 'POST', json: { type, ...(type === 'soft' ? { softPct } : {}), ...(type === 'batch' ? { plan: sizes } : {}), ...(type !== 'full' && autoMode !== 'manual' ? { autoRelease: auto.mode === 'interval' ? { mode: 'interval', minutes: Math.max(5, auto.unit === 'hours' ? auto.every * 60 : auto.every) } : { mode: 'percent', pct: auto.pct } } : {}) } }); setParty(true); setTimeout(() => setParty(false), 6000); })}>
                   {busy === 'launch' ? <Loader2 className="h-5 w-5 animate-spin" /> : <Sparkles className="h-5 w-5" />} Launch · {money(latest.totals.total, latest.currency)}
                 </button>
               )}
