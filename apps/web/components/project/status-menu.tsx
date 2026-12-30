@@ -19,6 +19,7 @@ export function StatusMenu({ status, editable, onChange }: { status: string; edi
   const [open, setOpen] = useState(false);
   const [confirm, setConfirm] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [alignLeft, setAlignLeft] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const btn = useRef<HTMLButtonElement>(null);
   const cur = PROJECT_STATUS_STYLE[status] ?? PROJECT_STATUS_STYLE.DRAFT;
@@ -63,7 +64,10 @@ export function StatusMenu({ status, editable, onChange }: { status: string; edi
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={`Project status: ${cur.label}. Change status`}
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => {
+          if (!open) setAlignLeft(opensLeftOfContent(btn.current));
+          setOpen((o) => !o);
+        }}
         className={clsx('inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm font-semibold shadow-sm transition-[filter] hover:brightness-110 disabled:cursor-default disabled:hover:brightness-100', cur.solid)}
       >
         <span className="h-2 w-2 rounded-full bg-white/90" aria-hidden />
@@ -71,7 +75,7 @@ export function StatusMenu({ status, editable, onChange }: { status: string; edi
         {editable && <ChevronDown className={clsx('h-4 w-4 transition-transform', open && 'rotate-180')} aria-hidden />}
       </button>
       {open && (
-        <div role="menu" aria-label="Change project status" className="anim-pop absolute right-0 top-12 z-50 w-72 overflow-hidden rounded-xl border border-line bg-panel p-1.5 shadow-xl">
+        <div role="menu" aria-label="Change project status" className={clsx('anim-pop absolute top-12 z-50 w-72 max-w-[calc(100vw-2rem)]', alignLeft ? 'left-0' : 'right-0', 'overflow-hidden rounded-xl border border-line bg-panel p-1.5 shadow-xl')}>
           {MENU_STATUSES.map((s) => {
             const st = PROJECT_STATUS_STYLE[s];
             const asking = confirm === s;
@@ -97,4 +101,20 @@ export function StatusMenu({ status, editable, onChange }: { status: string; edi
       )}
     </div>
   );
+}
+
+/** Menu width (w-72) plus a small gap. */
+const MENU_WIDTH = 296;
+
+/**
+ * True when a right-aligned menu would run past the left edge of the page content (behind the
+ * sidebar). This happens when the header buttons wrap and the status button lands at the left.
+ * The menu then opens to the right of the button instead.
+ */
+function opensLeftOfContent(button: HTMLElement | null): boolean {
+  if (!button) return false;
+  const r = button.getBoundingClientRect();
+  const content = button.closest('main') ?? document.body;
+  const left = content.getBoundingClientRect().left;
+  return r.right - MENU_WIDTH < left;
 }
