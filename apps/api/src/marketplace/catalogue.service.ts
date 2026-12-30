@@ -247,12 +247,49 @@ export class CatalogueService implements OnApplicationBootstrap {
   }
 
   /** Console Admin → Marketplace → Targeting availability: every panel key, whether it is offered, and why not. */
-  private async settingsWhere(q: { panel?: Panel; state?: 'on' | 'off' | 'restricted' | 'blocked'; q?: string }) {
+  private async settingsWhere(q: { panel?: Panel; state?: 'on' | 'off' | 'restricted' | 'blocked'; q?: string; category?: string }) {
     return {
       ...(q.panel ? { panel: q.panel } : {}),
+      ...(q.category ? { sourceKey: { in: await this.keysInCategory(q.category, q.panel) } } : {}),
       ...(q.state === 'on' ? { marketplaceEnabled: true } : q.state === 'off' ? { marketplaceEnabled: false, validationErrors: { isEmpty: true } } : q.state === 'restricted' ? { restricted: true } : q.state === 'blocked' ? { NOT: { validationErrors: { isEmpty: true } } } : {}),
       ...(q.q ? { OR: [{ sourceKey: { contains: q.q, mode: 'insensitive' as const } }, { displayName: { contains: q.q, mode: 'insensitive' as const } }, { sourceKey: { in: await this.keysNamed(q.q, q.panel) } }] } : {}),
     };
+  }
+
+  /** Panel keys whose presentation category (the group the Super Admin switches on or off) is this one. */
+  private async keysInCategory(category: string, panel?: Panel) {
+    const imports = await this.prisma.catalogueImport.findMany({ where: { status: 'ACTIVE', ...(panel ? { panel } : {}) }, select: { id: true } });
+    const rows = await this.prisma.catalogueAttribute.findMany({ where: { importId: { in: imports.map((i) => i.id) }, presentationCategory: category }, select: { sourceKey: true }, distinct: ['sourceKey'] });
+    return rows.map((r) => r.sourceKey);
+  }
+
+  /**
+   * The simple Super Admin view: attributes grouped by category (Demographics, Income, Healthcare…), with how many are
+   * offered. Personal data and typed answers can never be offered, so they are left out of the counts.
+   */
+  async groups(panel?: Panel) {
+    const imports = await this.prisma.catalogueImport.findMany({ where: { status: 'ACTIVE', ...(panel ? { panel } : {}) }, select: { id: true } });
+    const [attrs, settings] = await Promise.all([
+      this.prisma.catalogueAttribute.findMany({ where: { importId: { in: imports.map((i) => i.id) } }, select: { panel: true, sourceKey: true, shortLabel: true, presentationCategory: true }, orderBy: [{ panel: 'asc' }, { rowOrder: 'asc' }] }),
+      this.prisma.attributeSetting.findMany({ where: panel ? { panel } : {}, select: { panel: true, sourceKey: true, displayName: true, marketplaceEnabled: true, validationErrors: true } }),
+    ]);
+    const set = new Map(settings.map((x) => [`${x.panel}:${x.sourceKey}`, x]));
+    const seen = new Set<string>();
+    const by = new Map<string, { category: string; total: number; offered: number; examples: string[]; panels: Set<string> }>();
+    for (const a of attrs) {
+      const id = `${a.panel}:${a.sourceKey}`;
+      const st = set.get(id);
+      if (seen.has(id) || !st || st.validationErrors.length) continue;
+      seen.add(id);
+      const g = by.get(a.presentationCategory) ?? { category: a.presentationCategory, total: 0, offered: 0, examples: [], panels: new Set<string>() };
+      g.total++;
+      if (st.marketplaceEnabled) g.offered++;
+      const name = st.displayName || a.shortLabel;
+      if (g.examples.length < 3 && !g.examples.includes(name)) g.examples.push(name);
+      g.panels.add(a.panel);
+      by.set(a.presentationCategory, g);
+    }
+    return { groups: [...by.values()].map((g) => ({ ...g, panels: [...g.panels] })) };
   }
 
   async settings(q: { panel?: Panel; state?: 'on' | 'off' | 'restricted' | 'blocked'; q?: string; page: number; pageSize: number }) {
@@ -283,7 +320,7 @@ export class CatalogueService implements OnApplicationBootstrap {
    * Many attributes at once: the ticked ones (ids), or every one matching the table's filter. Personal data and
    * free-text answers are left as they are (they can never be offered) and counted as skipped.
    */
-  async bulkUpdate(user: AuthUser, b: { ids?: string[]; filter?: { panel?: Panel; state?: 'on' | 'off' | 'blocked'; q?: string }; marketplaceEnabled: boolean }) {
+  async bulkUpdate(user: AuthUser, b: { ids?: string[]; filter?: { panel?: Panel; state?: 'on' | 'off' | 'blocked'; q?: string; category?: string }; marketplaceEnabled: boolean }) {
     const where = b.ids ? { id: { in: b.ids } } : await this.settingsWhere(b.filter ?? {});
     const all = await this.prisma.attributeSetting.findMany({ where, select: { id: true, panel: true, sourceKey: true, validationErrors: true, marketplaceEnabled: true } });
     const usable = all.filter((m) => m.validationErrors.length === 0);

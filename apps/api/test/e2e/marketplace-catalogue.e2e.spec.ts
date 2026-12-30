@@ -141,6 +141,25 @@ describe('Marketplace attribute catalogue (e2e)', () => {
     expect(await prisma.attributeSetting.findUnique({ where: { panel_sourceKey: { panel: 't2o', sourceKey: 'gender' } } })).toMatchObject({ marketplaceEnabled: true });
   });
 
+  it('groups questions by category for the simple view, and switches a whole group at once', async () => {
+    const groups = (await sa.get('/super-admin/marketplace/groups?panel=t2o').expect(200)).body.groups as { category: string; total: number; offered: number; examples: string[] }[];
+    const tech = groups.find((g) => g.category === 'Technology & Devices')!;
+    expect(tech.total).toBeGreaterThan(0);
+    expect(tech.examples.length).toBeGreaterThan(0);
+    // Personal data is never counted: it can never be offered.
+    expect(groups.reduce((a, g) => a + g.total, 0)).toBeLessThan((await sa.get('/super-admin/marketplace/attributes?panel=t2o&pageSize=200').expect(200)).body.total);
+
+    const off = await sa.put('/super-admin/marketplace/attributes', { filter: { panel: 't2o', category: 'Technology & Devices' }, marketplaceEnabled: false }).expect(200);
+    expect(off.body.matched).toBe(tech.total);
+    const after = (await sa.get('/super-admin/marketplace/groups?panel=t2o').expect(200)).body.groups as typeof groups;
+    expect(after.find((g) => g.category === 'Technology & Devices')!.offered).toBe(0);
+    expect(after.find((g) => g.category === 'Income')!.offered).toBeGreaterThan(0);
+    const model = (await sa.get(`/super-admin/marketplace/model/attributes?panel=t2o&category=${encodeURIComponent('Technology & Devices')}`).expect(200)).body.items;
+    expect(model.length).toBe(tech.total);
+    expect(model.every((r: { offered: boolean; settingId: string | null }) => !r.offered && r.settingId)).toBe(true);
+    await sa.put('/super-admin/marketplace/attributes', { filter: { panel: 't2o', category: 'Technology & Devices' }, marketplaceEnabled: true }).expect(200);
+  });
+
   it('gives every question a short name for filters, which the Console Admin can change', async () => {
     const attrs = (await sa.get('/super-admin/marketplace/catalogue/attributes?panel=t2o&audience=adult&pageSize=200').expect(200)).body.items;
     const by = (k: string) => attrs.find((a: { sourceKey: string }) => a.sourceKey === k);

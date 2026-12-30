@@ -22,7 +22,7 @@ import { MAX_RATE_CARD_BYTES, RateCardPatch, RateCardService, SimulateInput } fr
 const catalogueExportQuery = z.object({ format: z.enum(['xlsx', 'csv', 'docx', 'html']).default('xlsx') });
 const bulkPatch = z.object({
   ids: z.array(z.string().min(1).max(40)).min(1).max(5000).optional(),
-  filter: z.object({ panel: z.enum(PANELS).optional(), state: z.enum(['on', 'off', 'blocked']).optional(), q: z.string().trim().max(100).optional() }).strict().optional(),
+  filter: z.object({ panel: z.enum(PANELS).optional(), state: z.enum(['on', 'off', 'blocked']).optional(), q: z.string().trim().max(100).optional(), category: z.string().trim().min(1).max(80).optional() }).strict().optional(),
   marketplaceEnabled: z.boolean(),
 }).strict().refine((b) => !!b.ids !== !!b.filter, 'Send either ids or filter.');
 const batchPatch = z.object({ items: z.array(z.object({ id: z.string().min(1).max(40), marketplaceEnabled: z.boolean().optional(), displayName: z.string().trim().max(80).nullable().optional() }).strict()).min(1).max(500) }).strict();
@@ -147,6 +147,7 @@ export class CatalogueController {
     try { rows = readFirstTable(file.originalname || 'sheet', file.buffer); } catch (e) { if (e instanceof XlsxError) throw new BadRequestException(e.message); throw e; }
     return this.svc.applySettingsSheet(u, rows);
   }
+  @Get('groups') groups(@Query(new ZodPipe(z.object({ panel: z.enum(PANELS).optional() }))) q: { panel?: (typeof PANELS)[number] }) { return this.svc.groups(q.panel); }
   @Get('attributes') settings(@Query(new ZodPipe(settingsQuery)) q: z.infer<typeof settingsQuery>) { return this.svc.settings(q); }
   @Put('attributes/:id') setEnabled(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body(new ZodPipe(settingPatch)) b: z.infer<typeof settingPatch>) {
     return this.svc.updateSetting(u, id, b);
@@ -189,7 +190,7 @@ export class RateCardController {
   @Post('simulate') simulate(@Body(new ZodPipe(simulateBody)) b: z.infer<typeof simulateBody>) { return this.svc.simulate(b as SimulateInput); }
 }
 
-const modelList = z.object({ panel: z.enum(PANELS), q: z.string().trim().max(100).optional(), changed: flag, ...page });
+const modelList = z.object({ panel: z.enum(PANELS), q: z.string().trim().max(100).optional(), category: z.string().trim().max(80).optional(), changed: flag, ...page });
 const modelDetail = z.object({ country: z.string().trim().regex(/^[A-Za-z]{2}$/).optional(), q: z.string().trim().max(100).optional() });
 const modelPatch = z.object({
   upliftPct: z.number().min(0).max(100).nullable().optional(),
