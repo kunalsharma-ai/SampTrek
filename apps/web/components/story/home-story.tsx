@@ -3,6 +3,7 @@ import { BadgeCheck, Building2, CalendarClock, CalendarDays, FolderKanban, Shiel
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { get } from '@/lib/api';
+import { HeroFx, StoryLook } from './look';
 import { ScoreBadge, StoryProjects } from './story-parts';
 import { dateText, fmt, PartyAvatar, ScoreRing, StatusDonut, StoryCard, Timeline, TrendChart, type Milestone, type ProjectRow, type Quality, type Security, type Totals, type Week } from './story-ui';
 
@@ -26,9 +27,10 @@ export function HomeStory() {
   if (!d) return <div className="story-grid g-3"><div className="skeleton h-64" /><div className="skeleton h-64" /><div className="skeleton h-64" /></div>;
   const now = Date.now();
   return (
-    <div className="mt-2">
+    <StoryLook section="dashboard" className="mt-2">
       <div className="story-grid g-12">
-        <StoryCard title="Quality and security" icon={ShieldCheck} hint="Across all projects; security counts the projects running now.">
+        <StoryCard className="fx-host" title="Quality and security" icon={ShieldCheck} hint="Across all projects; security counts the projects running now.">
+          <HeroFx milestones={d.milestones} />
           <div className="flex flex-wrap items-start justify-around gap-4">
             <ScoreRing value={d.quality.score} label="Quality score" icon={BadgeCheck} tone="auto" size={124} sub={d.quality.score === null ? `Shows after ${d.quality.minClicks} clicks` : `${d.quality.band} · ${fmt(d.totals.clicks)} clicks`} />
             <ScoreRing value={d.security.score} label="Security" icon={ShieldCheck} tone="auto" size={124} sub={d.security.projects ? `${d.security.projects} project${d.security.projects === 1 ? '' : 's'}` : 'No projects yet'} />
@@ -91,6 +93,6 @@ export function HomeStory() {
         </StoryCard>
         <StoryCard title="Milestones" icon={CalendarDays}><Timeline items={d.milestones} /></StoryCard>
       </div>
-    </div>
+    </StoryLook>
   );
 }

@@ -1,4 +1,5 @@
 'use client';
+import { HeroFx, StoryLook } from '@/components/story/look';
 import {
   BadgeCheck, Building2, CalendarDays, CheckCircle2, ClipboardCheck, FileText, FolderKanban, Globe2, LifeBuoy, Link2, Mail, MapPin, PauseCircle, Phone,
   PlayCircle, Settings2, ShieldCheck, TrendingUp, UserRound, Wallet,
@@ -37,8 +38,9 @@ export function VendorStory({ id, canEdit, onSettings }: { id: string; canEdit: 
   const done = d.projects.filter((p) => ['TEST', 'LIVE', 'HOLD'].includes(p.status)).reduce((a, p) => a + p.completes, 0);
 
   return (
-    <div data-section="vendors">
+    <StoryLook section="vendors">
       <header className="story-hero">
+        <HeroFx milestones={d.milestones} />
         <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center">
           <PartyAvatar name={v.name} logoUrl={v.logoUrl} size="xl" />
           <div className="min-w-0 space-y-2">
@@ -110,6 +112,6 @@ export function VendorStory({ id, canEdit, onSettings }: { id: string; canEdit: 
       </div>
 
       <StoryCard className="mt-4" title="Respondents by outcome" icon={BadgeCheck} hint="Every click this vendor sent, test traffic left out."><OutcomeBar t={d.totals} /></StoryCard>
-    </div>
+    </StoryLook>
   );
 }

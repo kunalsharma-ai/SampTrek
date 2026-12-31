@@ -7,6 +7,7 @@ import {
 import Link from 'next/link';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { PROJECT_STATUS_STYLE } from '@/lib/project-status';
+import { CountUp } from './look';
 
 /**
  * Building blocks of the story dashboards (client, vendor, project, home; docs/STORY_DASHBOARDS.md).
@@ -184,7 +185,7 @@ export function Stat({ icon: Icon, label, value, note, bar, tone = 'brand', href
   const body = (
     <>
       <span className={clsx('st-ic', `si-${tone}`)}><Icon className="h-4 w-4" aria-hidden /></span>
-      <span className="st-val">{value}</span>
+      <span className="st-val">{typeof value === 'string' || typeof value === 'number' ? <CountUp text={String(value)} /> : value}</span>
       <span className="st-lab">{label}</span>
       {note && <span className="st-note">{note}</span>}
       {bar !== undefined && <Progress value={bar} tone={tone === 'info' ? 'brand' : tone} label={label} className="mt-auto" />}

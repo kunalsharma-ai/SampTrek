@@ -1,4 +1,5 @@
 'use client';
+import { HeroFx, StoryLook } from '@/components/story/look';
 import {
   AlertTriangle, BadgeCheck, Building2, CalendarDays, CheckCircle2, ClipboardCheck, FileText, FolderKanban, Globe2, Hourglass, LifeBuoy, Mail, Pencil, Phone,
   PlayCircle, ReceiptText, ShieldCheck, TrendingUp, UserRound, Users,
@@ -46,9 +47,10 @@ export default function ClientDashboardPage() {
   const overdue = d.projects.filter((p) => p.overdue).length;
 
   return (
-    <div data-section="clients">
+    <StoryLook section="clients">
       <nav className="mb-3 text-xs text-muted"><Link href="/clients" className="hover:text-brand hover:underline">Clients</Link> / <span translate="no">{c.name}</span></nav>
       <header className="story-hero">
+        <HeroFx milestones={d.milestones} />
         <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center">
           <PartyAvatar name={c.name} logoUrl={c.logoUrl} size="xl" />
           <div className="min-w-0 space-y-2">
@@ -128,6 +130,6 @@ export default function ClientDashboardPage() {
       </div>
 
       <StoryCard className="mt-4" title="Respondents by outcome" icon={BadgeCheck} hint="Every click on this client's projects, test traffic left out."><OutcomeBar t={d.totals} /></StoryCard>
-    </div>
+    </StoryLook>
   );
 }

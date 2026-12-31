@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import { ErrorBox, Loading } from '@/components/ui';
 import { get } from '@/lib/api';
 import { countryName, flag } from '@/lib/countries';
+import { HeroFx, StoryLook } from './look';
 import { ScoreBadge, StoryQuality } from './story-parts';
 import {
   dateText, fmt, OutcomeBar, PartyAvatar, Progress, ScoreRing, SecurityChecks, Stat, StoryCard, Timeline, TrendChart,
@@ -50,8 +51,9 @@ export function ProjectStory({ projectId, onTab }: { projectId: string; onTab: (
   const behind = elapsed !== null && p.progress !== null && ['LIVE', 'TEST', 'HOLD'].includes(p.status) && p.progress + 0.1 < elapsed;
 
   return (
-    <div className="space-y-4">
-      <section className="story-card">
+    <StoryLook section="projects" className="space-y-4">
+      <section className="story-card fx-host">
+        <HeroFx milestones={d.milestones} />
         <ol className="stage-road" aria-label="Project stage">
           {STAGES.map((s, i) => (
             <li key={s.key} data-state={i < stage ? 'done' : i === stage ? 'now' : 'next'}>
@@ -146,6 +148,6 @@ export function ProjectStory({ projectId, onTab }: { projectId: string; onTab: (
       </div>
 
       <StoryCard title="Respondents by outcome" icon={BadgeCheck} hint="Every live click on this project, test traffic left out."><OutcomeBar t={d.totals} /></StoryCard>
-    </div>
+    </StoryLook>
   );
 }
