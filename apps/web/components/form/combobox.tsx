@@ -151,7 +151,7 @@ export function Combobox(props: Single | Multi) {
         <button type="button" className="absolute right-7 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted hover:text-ink" aria-label="Clear" onClick={() => props.onChange(null)}><X className="h-3.5 w-3.5" /></button>
       )}
       {open && !disabled && (
-        <ul ref={list} id={listId} role="listbox" aria-multiselectable={props.multiple || undefined} className="anim-pop absolute left-0 right-0 top-full z-50 mt-1 max-h-64 overflow-auto rounded-lg border border-line bg-panel p-1 shadow-xl">
+        <ul ref={list} id={listId} role="listbox" aria-multiselectable={props.multiple || undefined} onClick={(e) => e.preventDefault()} className="anim-pop absolute left-0 right-0 top-full z-50 mt-1 max-h-64 overflow-auto rounded-lg border border-line bg-panel p-1 shadow-xl">
           {atMax && <li className="px-2.5 py-1.5 text-xs text-muted">You can choose up to {props.max}.</li>}
           {shown.length === 0 && <li className="px-2.5 py-2 text-sm text-muted">{loading ? 'Searching…' : emptyText}</li>}
           {shown.map((o, i) => {

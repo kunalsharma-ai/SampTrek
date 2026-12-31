@@ -1,13 +1,13 @@
 'use client';
 import clsx from 'clsx';
-import { Plus, RotateCcw, Save, Trash2 } from 'lucide-react';
+import { Plus, RotateCcw, Save, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useCustomOptions } from '@/components/form/option-select';
+import { loadCustomOptions } from '@/components/form/option-select';
 import { canEdit, useMe } from '@/components/me';
 import { cleanQuestion, QuestionBuilder, questionProblems } from '@/components/project/question-builder';
 import type { QuestionSetInfo } from '@/components/project/question-sets';
 import { ErrorBox, Field, Loading, PageHeader, Section } from '@/components/ui';
-import { api, get } from '@/lib/api';
+import { api, get, post } from '@/lib/api';
 import { CATEGORIES, type Question } from '@/lib/types';
 
 interface Draft { key: string; name: string; description: string; questions: Question[]; categories: string[] }
@@ -22,8 +22,16 @@ const toDraft = (s: QuestionSetInfo): Draft => ({ key: s.key, name: s.name, desc
 export default function SurveyLibraryPage() {
   const me = useMe();
   const editable = canEdit(me);
-  const custom = useCustomOptions('category');
-  const categories = useMemo(() => [...new Set([...CATEGORIES, ...custom])], [custom]);
+  /** The organisation's own project categories (the same list as "Add +" on Create project). */
+  const [custom, setCustom] = useState<{ id: string; value: string }[]>([]);
+  const refreshCategories = useCallback(() => loadCustomOptions('category', true).then(setCustom), []);
+  useEffect(() => { void refreshCategories(); }, [refreshCategories]);
+  const categories = useMemo(() => {
+    const seen = new Set<string>();
+    return [...CATEGORIES, ...custom.map((c) => c.value)].filter((c) => !seen.has(c.toLowerCase()) && !!seen.add(c.toLowerCase()));
+  }, [custom]);
+  const ownCategory = (c: string) => (CATEGORIES.includes(c) ? null : custom.find((o) => o.value === c) ?? null);
+  const [newCategory, setNewCategory] = useState('');
   const [sets, setSets] = useState<QuestionSetInfo[] | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -60,6 +68,33 @@ export default function SurveyLibraryPage() {
       await load(r?.key ?? select);
       setNote(done);
     } catch (e) { setError(e); } finally { setBusy(false); }
+  }
+
+  /** Adds a project category for the whole team and ticks it for the set being edited. */
+  async function addCategory() {
+    const v = newCategory.trim().replace(/\s+/g, ' ');
+    if (!v || !draft) return;
+    const existing = categories.find((c) => c.toLowerCase() === v.toLowerCase());
+    setError(null); setNote(null);
+    try {
+      if (!existing) await post('/custom-options', { field: 'category', value: v });
+      await refreshCategories();
+      const name = existing ?? v;
+      if (!draft.categories.includes(name)) setDraft({ ...draft, categories: [...draft.categories, name] });
+      setNewCategory('');
+      setNote(existing ? `“${name}” is already a category; it is now ticked for this set. Save to keep it.` : `Added the category “${name}” and ticked it for this set. Save the set to use it for new projects.`);
+    } catch (e) { setError(e); }
+  }
+  /** Removes one of the team's own categories. Projects and sets that already use it keep the word. */
+  async function removeCategory(c: { id: string; value: string }) {
+    const users = (sets ?? []).filter((s) => (s.categories ?? []).includes(c.value)).map((s) => s.name);
+    if (!window.confirm(`Remove the category “${c.value}”?${users.length ? ` It is ticked on: ${users.join(', ')}. Untick it there too.` : ''} Projects that already use it keep it.`)) return;
+    setError(null); setNote(null);
+    try {
+      await api(`/custom-options/${c.id}`, { method: 'DELETE' });
+      await refreshCategories();
+      setNote(`Removed the category “${c.value}”.`);
+    } catch (e) { setError(e); }
   }
 
   const save = () => draft && run(
@@ -130,13 +165,27 @@ export default function SurveyLibraryPage() {
                     const on = draft.categories.includes(c);
                     const other = usedBy[c] && usedBy[c] !== current?.name ? usedBy[c] : null;
                     return (
-                      <label key={c} className="flex items-center gap-2" title={other && !on ? `Now uses “${other}”` : undefined}>
-                        <input type="checkbox" className="h-4 w-4" disabled={!editable} checked={on} onChange={(e) => setDraft({ ...draft, categories: e.target.checked ? [...draft.categories, c] : draft.categories.filter((x) => x !== c) })} />
-                        {c}{other && !on && <span className="text-xs text-muted">({other})</span>}
-                      </label>
+                      <span key={c} className="flex items-center gap-1">
+                        <label className="flex items-center gap-2" title={other && !on ? `Now uses “${other}”` : undefined}>
+                          <input type="checkbox" className="h-4 w-4" disabled={!editable} checked={on} onChange={(e) => setDraft({ ...draft, categories: e.target.checked ? [...draft.categories, c] : draft.categories.filter((x) => x !== c) })} />
+                          {c}{other && !on && <span className="text-xs text-muted">({other})</span>}
+                        </label>
+                        {editable && ownCategory(c) && (
+                          <button type="button" className="rounded p-0.5 text-muted hover:bg-sunken hover:text-bad" aria-label={`Remove the category ${c}`} title="Remove this category" onClick={() => removeCategory(ownCategory(c)!)}>
+                            <X className="h-3 w-3" />
+                          </button>
+                        )}
+                      </span>
                     );
                   })}
                 </div>
+                {editable && (
+                  <form className="mt-2 flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); void addCategory(); }}>
+                    <input className="input w-64 py-1.5 text-sm" value={newCategory} maxLength={100} onChange={(e) => setNewCategory(e.target.value)} placeholder="New category, e.g. Automotive" aria-label="New category" />
+                    <button type="submit" className="btn-ghost px-2.5 py-1.5 text-xs" disabled={!newCategory.trim()}><Plus className="h-3.5 w-3.5" /> Add category</button>
+                    <span className="text-xs text-muted">New categories show on Create project too. Tick one here so projects in it start with this set’s questions.</span>
+                  </form>
+                )}
                 <p className="mt-1 text-xs text-muted">The project can still change or remove these questions on its Gate & security tab.</p>
               </fieldset>
               <div>

@@ -74,6 +74,22 @@ describe('Clients, vendors and redirects editing (e2e)', () => {
     expect((await pm.post('/clients/import', { rows: [rows[0]] }).expect(201)).body.failed).toBe(1);
   });
 
+  it('accepts http:// vendor redirects on a live server (unless REDIRECTS_HTTPS_ONLY=true)', async () => {
+    const env = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    try {
+      const v = (await pm.post('/vendors', { name: 'Plain Http Panel', code: 'PLAINHTTP', redirectUrls: { COMPLETE: 'http://plain.example.com/end?s=c&u={respondent_uid}' } }).expect(201)).body;
+      const got = (await pm.get(`/vendors/${v.id}`).expect(200)).body;
+      expect(got.redirectUrls.COMPLETE).toBe('http://plain.example.com/end?s=c&u={respondent_uid}');
+      process.env.REDIRECTS_HTTPS_ONLY = 'true';
+      const refused = await pm.post('/vendors', { name: 'Https Only', code: 'HTTPSONLY', redirectUrls: { COMPLETE: 'http://plain.example.com/end' } }).expect(400);
+      expect(JSON.stringify(refused.body)).toMatch(/https:\/\//);
+    } finally {
+      process.env.NODE_ENV = env;
+      delete process.env.REDIRECTS_HTTPS_ONLY;
+    }
+  });
+
   it('saves every vendor redirect, allows their hosts, edits and bulk imports vendors', async () => {
     await pm.post('/vendors', { name: 'Bad', code: 'BAD', redirectUrls: { COMPLETE: 'ftp://x.example.com', TERMINATE: 'https://p.example.com/t?u={nope}' } }).expect(400);
     const v = (

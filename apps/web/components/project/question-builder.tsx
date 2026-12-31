@@ -1,6 +1,6 @@
 'use client';
 import clsx from 'clsx';
-import { ArrowDown, ArrowUp, ChevronDown, ClipboardPaste, Copy, Library, Plus, Trash2, Users } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronDown, ClipboardPaste, Copy, GripVertical, Library, Plus, Trash2, Users } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Field, Toggle } from '@/components/ui';
 import { get } from '@/lib/api';
@@ -126,6 +126,32 @@ export function QuestionBuilder({
     onChange(next);
     setOpen((o) => (o === i ? i + d : o === i + d ? i : o));
   };
+  /** Drag and drop: the question being dragged (only from its grip) and the place it would land. */
+  const [grab, setGrab] = useState<number | null>(null);
+  const [drag, setDrag] = useState<{ from: number; to: number } | null>(null);
+  /** Moves question `from` so it ends up at position `to`, keeping the open editor on the same question. */
+  const reorder = (from: number, to: number) => {
+    if (from === to || to < 0 || to >= value.length) return;
+    const next = [...value];
+    const [q] = next.splice(from, 1);
+    next.splice(to, 0, q);
+    onChange(next);
+    setOpen((o) => {
+      if (o === null) return o;
+      if (o === from) return to;
+      if (from < o && o <= to) return o - 1;
+      if (to <= o && o < from) return o + 1;
+      return o;
+    });
+  };
+  const endDrag = () => { setGrab(null); setDrag(null); };
+  useEffect(() => {
+    if (grab === null || drag) return;
+    // Pressed the grip but let go without dragging: the row must not stay draggable.
+    const up = () => setGrab(null);
+    window.addEventListener('mouseup', up);
+    return () => window.removeEventListener('mouseup', up);
+  }, [grab, drag]);
   const remove = (i: number) => {
     onChange(value.filter((_, k) => k !== i));
     setOpen((o) => (o === null || o === i ? null : o > i ? o - 1 : o));
@@ -144,8 +170,37 @@ export function QuestionBuilder({
           const expanded = open === i;
           const problems = questionProblems(q);
           return (
-            <li key={i} className={clsx('rounded-lg border bg-panel', problems.length && !expanded ? 'border-bad/50' : 'border-line')}>
+            <li
+              key={i}
+              draggable={editable && grab === i}
+              onDragStart={(e) => { if (grab !== i) return e.preventDefault(); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(i)); setDrag({ from: i, to: i }); }}
+              onDragOver={(e) => { if (!drag) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; if (drag.to !== i) setDrag({ ...drag, to: i }); }}
+              onDrop={(e) => { if (!drag) return; e.preventDefault(); reorder(drag.from, i); endDrag(); }}
+              onDragEnd={endDrag}
+              className={clsx(
+                'rounded-lg border bg-panel transition-shadow',
+                problems.length && !expanded ? 'border-bad/50' : 'border-line',
+                drag?.from === i && 'opacity-50',
+                drag && drag.to === i && drag.from !== i && (drag.from < i ? 'shadow-[0_3px_0_0_rgb(var(--brand))]' : 'shadow-[0_-3px_0_0_rgb(var(--brand))]'),
+              )}
+            >
               <div className="flex items-start gap-2 p-3">
+                {editable && value.length > 1 && (
+                  <span
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`Drag to reorder question ${i + 1}. Arrow keys move it.`}
+                    title="Drag to change the order"
+                    className="-ml-1 mt-0.5 grid h-6 w-5 shrink-0 cursor-grab place-items-center rounded text-muted hover:bg-sunken hover:text-ink active:cursor-grabbing"
+                    onMouseDown={() => setGrab(i)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'ArrowUp' && i > 0) { e.preventDefault(); reorder(i, i - 1); }
+                      else if (e.key === 'ArrowDown' && i < value.length - 1) { e.preventDefault(); reorder(i, i + 1); }
+                    }}
+                  >
+                    <GripVertical className="h-4 w-4" aria-hidden />
+                  </span>
+                )}
                 <button type="button" onClick={() => setOpen(expanded ? null : i)} aria-expanded={expanded} className="flex min-w-0 flex-1 items-start gap-3 text-left">
                   <span className="mt-0.5 w-6 shrink-0 text-sm font-semibold tabular-nums text-muted">{i + 1}.</span>
                   <span className="min-w-0 flex-1">

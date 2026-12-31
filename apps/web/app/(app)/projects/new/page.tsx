@@ -354,15 +354,19 @@ function CreateProjectPage() {
   const totalCompletes = useMemo(() => rows.reduce((a, r) => a + Number(r.targetCompletes || shared.targetCompletes || 0), 0), [rows, shared]);
 
   const setRow = (i: number, patch: Partial<CountryRow>) => setRows((rs) => rs.map((r, n) => (n === i ? { ...r, ...patch } : r)));
-  const addCountry = (code: string | null) => {
-    if (!code) return;
+  /** Adds one market per country code, in the order picked. */
+  const addCountries = (codes: string[]) => {
+    if (!codes.length) return;
     // A new market starts with the numbers of the last one (or the usual defaults), ready to change.
     setRows((rs) => {
       const last = rs[rs.length - 1];
-      const r = blankRow(code);
-      return [...rs, { ...r, loiMinutes: last ? last.loiMinutes : shared.loiMinutes, irPercent: last ? last.irPercent : shared.irPercent, cpi: last ? last.cpi : shared.cpi, targetCompletes: last ? last.targetCompletes : shared.targetCompletes, testSameAsLive: last?.testSameAsLive }];
+      const added = codes.map((code) => ({ ...blankRow(code), loiMinutes: last ? last.loiMinutes : shared.loiMinutes, irPercent: last ? last.irPercent : shared.irPercent, cpi: last ? last.cpi : shared.cpi, targetCompletes: last ? last.targetCompletes : shared.targetCompletes, testSameAsLive: last?.testSameAsLive }));
+      return [...rs, ...added];
     });
   };
+  /** Countries ticked in the picker, waiting for "Add". */
+  const [picked, setPicked] = useState<string[]>([]);
+  const addPicked = () => { addCountries(picked); setPicked([]); };
   const removeRows = (idx: number[]) => {
     setRows((rs) => rs.filter((_, n) => !idx.includes(n)));
     setSelected([]);
@@ -635,10 +639,13 @@ function CreateProjectPage() {
             }
           >
             <div className="mb-4 flex flex-wrap items-center gap-2">
-              <div className="w-full sm:w-80">
-                <CountrySelect value={null} onChange={addCountry} placeholder="Search a country, e.g. Japan" />
+              <div className="w-full sm:w-96">
+                <CountrySelect multiple value={picked} onChange={setPicked} placeholder="Search and tick countries, e.g. Japan" />
               </div>
-              <span className="text-xs text-muted">Add the same country again for another target group.</span>
+              <button type="button" className="btn-primary px-3 py-2 text-xs" disabled={!picked.length} onClick={addPicked}>
+                <Plus className="h-3.5 w-3.5" /> {picked.length > 1 ? `Add ${picked.length} countries` : 'Add country'}
+              </button>
+              <span className="text-xs text-muted">Tick several countries, then Add. Add the same country again for another target group.</span>
               <label className="ml-auto flex items-center gap-2 text-xs text-muted">
                 CPI currency
                 <span className="w-56"><CurrencySelect value={currency} onChange={(v) => setCurrency(v ?? 'USD')} /></span>
