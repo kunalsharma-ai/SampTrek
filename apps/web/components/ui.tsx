@@ -2,38 +2,49 @@
 import clsx from 'clsx';
 import { AlertTriangle } from 'lucide-react';
 import { LogoLoader } from './logo-loader';
-import { ReactNode } from 'react';
+import { type ComponentType, ReactNode } from 'react';
+import Link from 'next/link';
 import { STATUS_LABEL } from '@/lib/types';
 import { FieldHelp, PageHelp, SectionHelp } from './help';
 import { PROJECT_STATUS_STYLE } from '@/lib/project-status';
 import { usePathname } from 'next/navigation';
 import { SECTIONS, sectionOf } from '@/lib/sections';
 import { SECTION_ICON } from './section-icons';
-import { SectionIllustration } from './illustrations';
+import { Art } from './art';
 
 /**
- * The top of every page (docs/EXPERIENCE_REDESIGN.md): a band in the section's own colours with its icon,
- * the section name, the page title and subtitle, the section's 3D illustration on wide screens and the
- * page actions. The illustration has its own column, so it never sits under text or buttons.
- * `help` is an id in lib/help.ts; without it the page's entry is found from the URL.
+ * The top of every page (docs/EXPERIENCE_REDESIGN.md): a stage in the section's own colours with the section
+ * name, the page title and subtitle, the page actions and the section's 3D picture. The picture has its own
+ * column (from medium screens), so it never sits under text or buttons. `tiles` adds quick ways in below
+ * the title (the dashboard uses them). `help` is an id in lib/help.ts; without it the page's entry is found from the URL.
  */
-export function PageHeader({ title, subtitle, actions, help }: { title: string; subtitle?: ReactNode; actions?: ReactNode; help?: string }) {
+export interface StageTile { href: string; label: string; icon: ComponentType<{ className?: string }> }
+export function PageHeader({ title, subtitle, actions, help, tiles }: { title: string; subtitle?: ReactNode; actions?: ReactNode; help?: string; tiles?: StageTile[] }) {
   const pathname = usePathname() ?? '/';
   const sec = sectionOf(pathname);
   const Icon = SECTION_ICON[sec];
   return (
     <div className="sec-hero page-hero mb-6" data-section={sec}>
-      <span className="sec-tile hidden h-12 w-12 shrink-0 sm:grid" aria-hidden><Icon className="h-6 w-6" /></span>
       <div className="min-w-0 flex-1">
-        <div className="sec-kicker">{SECTIONS[sec].label}</div>
-        <div className="flex min-w-0 items-center gap-2">
-          <h1 className="min-w-0 break-words text-xl font-bold tracking-tight sm:text-2xl">{title}</h1>
-          <PageHelp id={help} />
+        <div className="flex min-w-0 items-start gap-3">
+          <span className="sec-tile hidden h-12 w-12 shrink-0 sm:grid" aria-hidden><Icon className="h-6 w-6" /></span>
+          <div className="min-w-0 flex-1">
+            <div className="sec-kicker">{SECTIONS[sec].label}</div>
+            <div className="mt-1 flex min-w-0 items-center gap-2">
+              <h1 className="min-w-0 break-words text-xl font-bold tracking-tight sm:text-[1.7rem] sm:leading-tight">{title}</h1>
+              <span className="page-help"><PageHelp id={help} /></span>
+            </div>
+            {subtitle && <div className="sec-sub mt-1 max-w-3xl text-sm">{subtitle}</div>}
+          </div>
         </div>
-        {subtitle && <p className="mt-1 max-w-3xl text-sm text-muted">{subtitle}</p>}
+        {tiles && tiles.length > 0 && (
+          <nav className="stage-tiles" aria-label="Quick actions">
+            {tiles.map((t) => <Link key={t.href} href={t.href} className="stage-tile"><span className="ti"><t.icon className="h-4 w-4" /></span>{t.label}</Link>)}
+          </nav>
+        )}
       </div>
-      <SectionIllustration section={sec} className="sec-ill hidden h-[84px] w-[120px] shrink-0 2xl:block" />
-      {actions && <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:justify-end">{actions}</div>}
+      {actions && <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:justify-end sm:self-start">{actions}</div>}
+      <Art name={sec} eager className="sec-art hidden md:block" />
     </div>
   );
 }
@@ -141,7 +152,7 @@ export function Empty({ children }: { children: ReactNode }) {
   const sec = sectionOf(usePathname() ?? '/');
   return (
     <div className="empty-state rounded-2xl border border-dashed border-line p-8 text-center text-sm text-muted" data-section={sec}>
-      <SectionIllustration section={sec} className="mx-auto mb-3 h-20 w-28 opacity-90" />
+      <Art name={sec === 'dashboard' ? 'empty' : sec} className="empty-art" />
       <div>{children}</div>
     </div>
   );

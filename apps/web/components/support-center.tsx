@@ -62,7 +62,7 @@ export function SupportCenter({ supportEmail, signedIn, appName = 'SampTrek', sh
   return (
     <div className="space-y-6" data-section="help">
       {/* Search hero */}
-      <section className="sec-hero flex-col !items-stretch !gap-4 p-6 sm:p-8">
+      <section className={clsx('sec-hero flex-col !items-stretch !gap-4 p-6 sm:p-8', !showTitle && 'sec-soft')}>
         {showTitle && <div className="flex items-center gap-3">
           <span className="sec-tile h-12 w-12 shrink-0" aria-hidden><LifeBuoy className="h-6 w-6" /></span>
           <div className="min-w-0">
@@ -129,7 +129,7 @@ export function SupportCenter({ supportEmail, signedIn, appName = 'SampTrek', sh
 
         <aside className="space-y-4 xl:sticky xl:top-20 xl:self-start">
           <section className="card overflow-hidden" data-section="projects">
-            <div className="sec-hero !rounded-none !border-0 !border-b !p-4"><span className="sec-tile h-9 w-9 shrink-0" aria-hidden><BookOpen className="h-4 w-4" /></span><div className="min-w-0"><div className="sec-kicker">Getting started</div><div className="font-semibold">Your first ten minutes</div></div></div>
+            <div className="sec-hero sec-soft !min-h-0 !rounded-none !border-0 !border-b !p-4"><span className="sec-tile h-9 w-9 shrink-0" aria-hidden><BookOpen className="h-4 w-4" /></span><div className="min-w-0"><div className="sec-kicker">Getting started</div><div className="font-semibold">Your first ten minutes</div></div></div>
             <ol className="space-y-2.5 p-4 text-sm">
               {['Sign in and watch the welcome (or skip it).', 'Take the product tour from your name in the top bar.', 'Add a client, then a vendor.', 'Create a project and paste the client survey link with {uid}.', 'Test it with the test link, then go live.'].map((s, i) => (
                 <li key={s} className="flex gap-2.5"><span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-neon text-[11px] font-bold">{i + 1}</span><span>{s}</span></li>
@@ -138,7 +138,7 @@ export function SupportCenter({ supportEmail, signedIn, appName = 'SampTrek', sh
             {signedIn && <div className="border-t border-line p-3"><a href="#guides" className="text-sm font-medium text-brand hover:underline">Step-by-step guides with screenshots ↓</a></div>}
           </section>
 
-          <section className="card p-4" data-section="workspace">
+          <section id="contact" className="card scroll-mt-24 p-4" data-section="workspace">
             <div className="flex items-center gap-2"><span className="sec-tile h-9 w-9 shrink-0" aria-hidden><Mail className="h-4 w-4" /></span><div className="font-semibold">Contact support</div></div>
             {supportEmail ? (
               <>

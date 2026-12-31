@@ -1,13 +1,14 @@
 'use client';
 import clsx from 'clsx';
-import { BarChart3, ChevronDown, ChevronUp, MousePointerClick, TrendingUp, Activity, ArrowDownRight, Banknote, Check, HandCoins, LayoutDashboard, Receipt, RotateCcw, ArrowUpRight, BadgeCheck, Building2, CircleDollarSign, Clock3, FileText, FolderKanban, Hourglass, Minus, Truck, X } from 'lucide-react';
+import { FolderPlus, KanbanSquare, MessagesSquare, Trophy, BarChart3, ChevronDown, ChevronUp, MousePointerClick, TrendingUp, Activity, ArrowDownRight, Banknote, Check, HandCoins, LayoutDashboard, Receipt, RotateCcw, ArrowUpRight, BadgeCheck, Building2, CircleDollarSign, Clock3, FileText, FolderKanban, Hourglass, Minus, Truck, X } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Empty, ErrorBox, Loading, OutcomeChip, PageHeader, Progress, Section } from '@/components/ui';
 import { CountUp, dayPart } from '@/components/motion';
 import { canEdit, useMe } from '@/components/me';
 import { CommandHero } from '@/components/dashboard/hero';
-import { Overview, type Snapshot } from '@/components/dashboard/overview';
+import { Overview, type DayPoint, type Snapshot } from '@/components/dashboard/overview';
+import { visibleNav } from '@/components/shell/nav';
 import { BudgetDonut, CoverageGlobe, GanttTimeline, HealthRadar, KanbanBoard, QuickActions, RecentActivity, SupplierBars, type Board } from '@/components/dashboard/board';
 import { api, get } from '@/lib/api';
 import { TrafficHeatmap, type Heat } from '@/components/dashboard/heatmap';
@@ -422,6 +423,17 @@ function DetailedPanels() {
 
 const DETAILS_KEY = 'samptrek.dashboard.details';
 
+/** Quick ways in on the dashboard stage; only pages the person may open are shown (same rule as the menu). */
+const QUICK = [
+  { href: '/projects/new', label: 'New project', icon: FolderPlus },
+  { href: '/projects/board', label: 'Project board', icon: KanbanSquare },
+  { href: '/monitor', label: 'Fieldwork monitor', icon: Activity },
+  { href: '/won-bids', label: 'Won bids', icon: Trophy },
+  { href: '/reports/overall', label: 'Reports', icon: BarChart3 },
+  { href: '/invoices', label: 'Invoices', icon: Receipt },
+  { href: '/chat', label: 'Team chat', icon: MessagesSquare },
+];
+
 /**
  * Dashboard: a simple overview first (project counts by status, clients, vendors, and clicks / completes / revenue
  * for today, yesterday, the last 7 days and this month), then the detailed panels (charts, top lists, finance,
@@ -448,9 +460,16 @@ export default function DashboardPage() {
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [details, setDetails] = useState(false);
+  const [days, setDays] = useState<DayPoint[] | undefined>();
+  const items = visibleNav(me?.user.role, me?.features);
+  const tiles = QUICK.filter((q) => (q.href !== '/projects/new' || canEdit(me)) && items.some((n) => n.href === q.href)).slice(0, 6);
   useEffect(() => {
     try { setDetails(localStorage.getItem(DETAILS_KEY) === '1'); } catch { /* storage unavailable: start folded */ }
     get<Snapshot>('/dashboard/snapshot').then(setSnap).catch(setError);
+    // Daily clicks and completes for the small lines; the overview works without them.
+    const now = Date.now(), today = new Date(now).toISOString().slice(0, 10);
+    const monthStart = `${today.slice(0, 8)}01`, twoWeeks = new Date(now - 13 * 86_400_000).toISOString().slice(0, 10);
+    get<{ points: DayPoint[] }>(`/dashboard/series?from=${monthStart < twoWeeks ? monthStart : twoWeeks}&to=${today}&interval=day`).then((r) => setDays(r.points)).catch(() => setDays(undefined));
   }, []);
   const toggle = () => {
     const next = !details;
@@ -460,16 +479,8 @@ export default function DashboardPage() {
 
   return (
     <>
-      <PageHeader
-        title={`${greet.hello}, ${first}`}
-        subtitle={<DashboardPulse snap={snap} />}
-        actions={<>
-          {canEdit(me) && <Link href="/projects/new" className="btn-primary shine-btn"><FolderKanban className="h-4 w-4" /> New project</Link>}
-          <Link href="/monitor" className="btn-ghost"><Activity className="h-4 w-4" /> Monitor</Link>
-          <Link href="/reports" className="btn-ghost"><BarChart3 className="h-4 w-4" /> Reports</Link>
-        </>}
-      />
-      {snap ? <Overview s={snap} /> : error ? <ErrorBox error={error} /> : <div className="space-y-4"><Loading label="Loading your dashboard" /></div>}
+      <PageHeader title={`${greet.hello}, ${first}`} subtitle={<DashboardPulse snap={snap} />} tiles={tiles} />
+      {snap ? <Overview s={snap} days={days} /> : error ? <ErrorBox error={error} /> : <div className="space-y-4"><Loading label="Loading your dashboard" /></div>}
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
         <div>

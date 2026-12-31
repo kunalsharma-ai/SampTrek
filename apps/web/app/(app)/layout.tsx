@@ -54,7 +54,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         if (m.branding) applyDocumentBrand(m.branding);
         setMe(m);
       })
-      .catch(() => router.replace('/login'));
+      // Signed out: the address of the application itself shows the SampTrek website; every other page asks to sign in.
+      .catch(() => router.replace(window.location.pathname === '/' ? '/home' : '/login'));
   }, [router, hydrate]);
   // Organization requires two-step sign-in: nothing else works until it is set up.
   useEffect(() => {
@@ -185,7 +186,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <div className="hidden min-w-0 items-center gap-2.5 md:flex">
               <span className="sec-tile h-8 w-8 shrink-0 rounded-[10px]" aria-hidden><SectionIcon className="h-4 w-4" /></span>
               <span className="min-w-0 leading-tight">
-                <span className="sec-kicker block truncate">{SECTIONS[section].label}</span>
+                <span className="hdr-kicker block truncate">{SECTIONS[section].label}</span>
                 <span className="block max-w-[220px] truncate text-sm font-semibold text-ink">{pageLabel}</span>
               </span>
             </div>

@@ -4,6 +4,7 @@ import { ThemeProvider } from '@/components/theme';
 import { BOOT_SCRIPT } from '@/lib/theme';
 import './globals.css';
 import './experience.css';
+import './motion-art.css';
 
 export const metadata: Metadata = {
   title: 'SampTrek · Sampledge',
