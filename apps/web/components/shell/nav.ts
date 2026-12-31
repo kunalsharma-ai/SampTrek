@@ -69,6 +69,11 @@ export function isActive(pathname: string, href: string) {
 export const SAMPBIDX_URL = process.env.NEXT_PUBLIC_SAMPBIDX_URL || process.env.NEXT_PUBLIC_BIDZO_URL || '';
 export const sampbidxUrl = (me: { links?: { sampbidxUrl?: string | null; bidzoUrl?: string | null } } | null) =>
   (me?.links?.sampbidxUrl || me?.links?.bidzoUrl || SAMPBIDX_URL).replace(/\/$/, '');
+/**
+ * Where "New bid" goes. SampBidx has no shared /bids/new page (its Bids pages live under /manager, /exec
+ * and /super, by role), so open its home: it sends a signed-in person to their own workspace, others to sign in.
+ */
+export const sampbidxNewBidUrl = (me: Parameters<typeof sampbidxUrl>[0]) => `${sampbidxUrl(me)}/`;
 
 /** Items this person may see: by role, and by the features the Super Admin gave them (docs/SUPER_ADMIN.md). */
 export const visibleNav = (role: string | undefined, features?: Features) =>

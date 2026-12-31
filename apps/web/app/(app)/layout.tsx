@@ -16,7 +16,7 @@ import { ChatProvider, clearChatCache, useChat } from '@/components/chat/chat-pr
 import { canEdit, MeContext } from '@/components/me';
 import { CommandPalette } from '@/components/shell/command-palette';
 import { InsightsPanel, type Insights } from '@/components/shell/insights-panel';
-import { sampbidxUrl } from '@/components/shell/nav';
+import { sampbidxNewBidUrl, sampbidxUrl } from '@/components/shell/nav';
 import { Popover } from '@/components/shell/popover';
 import { InfoTip } from '@/components/help';
 import { ProductTour } from '@/components/shell/product-tour';
@@ -207,14 +207,19 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                     <div className="p-1.5 text-sm" data-tour="create">
                       {/* Projects are created from Projects → Create project only (one way in). */}
                       {sampbidxUrl(me) ? (
-                        <a href={`${sampbidxUrl(me)}/bids/new`} target="_blank" rel="noopener noreferrer" onClick={close} className="flex items-start gap-3 rounded-lg px-3 py-2 hover:bg-sunken" data-section="reports">
+                        <a href={sampbidxNewBidUrl(me)} target="_blank" rel="noopener noreferrer" onClick={close} className="flex items-start gap-3 rounded-lg px-3 py-2 hover:bg-sunken" data-section="reports">
                           <span className="sec-tile mt-0.5 h-8 w-8 rounded-[10px]" aria-hidden><Trophy className="h-4 w-4" /></span>
-                          <span><span className="block font-medium">New bid</span><span className="block text-xs text-muted">Opens SampBidx, where bids live</span></span>
+                          <span><span className="block font-medium">New bid</span><span className="block text-xs text-muted">Opens SampBidx in a new tab. Sign in, then press New bid on its Bids page.</span></span>
                         </a>
+                      ) : me.user.role === 'ADMIN' ? (
+                        <Link href="/settings/integrations#bidzo" onClick={close} className="flex items-start gap-3 rounded-lg px-3 py-2 hover:bg-sunken" data-section="reports">
+                          <span className="sec-tile mt-0.5 h-8 w-8 rounded-[10px]" aria-hidden><Trophy className="h-4 w-4" /></span>
+                          <span><span className="block font-medium">New bid</span><span className="block text-xs text-muted">Bids are created in SampBidx. Add its address in Settings → Integrations → SampBidx link to turn this on.</span></span>
+                        </Link>
                       ) : (
                         <div className="rounded-lg px-3 py-2 text-muted">
                           <div className="font-medium">New bid</div>
-                          <div className="text-xs">Bids are created in SampBidx. An admin can add its address in Settings → Integrations.</div>
+                          <div className="text-xs">Bids are created in SampBidx. Ask an admin to add its address in Settings → Integrations → SampBidx link.</div>
                         </div>
                       )}
                     </div>
