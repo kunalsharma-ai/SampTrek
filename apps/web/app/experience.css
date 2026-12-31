@@ -109,7 +109,7 @@ a.card:hover, .lift:hover { transform: translateY(-2px); }
 /* Buttons on the stage: the main one turns white, the others glass. */
 .sec-hero .btn-primary { background: #fff !important; background-image: none !important; color: color-mix(in srgb, var(--sec-a) 85%, #000) !important; box-shadow: 0 10px 24px -12px rgb(0 0 0 / 0.45) !important; }
 .sec-hero .btn-primary:hover:not(:disabled) { filter: none; background: rgb(255 255 255 / 0.92) !important; }
-.sec-hero .btn-ghost, .sec-hero .btn-secondary { background: rgb(255 255 255 / 0.14) !important; border-color: rgb(255 255 255 / 0.32) !important; color: #fff !important; backdrop-filter: blur(8px); }
+.sec-hero .btn-ghost, .sec-hero .btn-secondary { background: rgb(255 255 255 / 0.14) !important; border-color: rgb(255 255 255 / 0.32) !important; color: #fff !important; }
 .sec-hero .btn-ghost:hover:not(:disabled), .sec-hero .btn-secondary:hover:not(:disabled) { background: rgb(255 255 255 / 0.24) !important; }
 .sec-hero .btn-danger { box-shadow: 0 0 0 1px rgb(255 255 255 / 0.4); }
 .sec-hero select, .sec-hero input { color: rgb(var(--ink)); }
@@ -127,7 +127,7 @@ a.card:hover, .lift:hover { transform: translateY(-2px); }
 .stage-tile {
   display: flex; flex-direction: column; justify-content: space-between; gap: 0.6rem; min-height: 74px; padding: 0.7rem 0.75rem;
   border-radius: 14px; color: #fff; font-size: 0.8125rem; font-weight: 600; line-height: 1.2;
-  background: rgb(255 255 255 / 0.12); border: 1px solid rgb(255 255 255 / 0.22); backdrop-filter: blur(10px);
+  background: rgb(255 255 255 / 0.16); border: 1px solid rgb(255 255 255 / 0.24);
   transition: transform var(--dur) var(--ease-spring), background-color var(--dur) var(--ease-out);
 }
 .stage-tile:hover { transform: translateY(-3px); background: rgb(255 255 255 / 0.22); }
@@ -188,11 +188,12 @@ a.card:hover, .lift:hover { transform: translateY(-2px); }
 /* body.has-backdrop is set by the Backdrop component; no :has() on body (re-checked on every DOM change). */
 body.has-backdrop { background-image: none !important; background-color: transparent !important; }
 .st-backdrop { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; contain: strict; }
-.st-backdrop .blob { position: absolute; border-radius: 9999px; filter: blur(70px); opacity: 0.32; will-change: transform; }
+/* Soft edges come from the gradient itself, not filter: blur(70px), which Chrome redrew on every frame (15-19 fps on a normal laptop; speed work 2026-12-31). */
+.st-backdrop .blob { position: absolute; border-radius: 9999px; opacity: 0.32; will-change: transform; }
 [data-mode='dark'] .st-backdrop .blob { opacity: 0.38; }
-.st-backdrop .b1 { width: 46vw; height: 46vw; left: -10vw; top: -14vw; background: rgb(var(--brand)); animation: st-drift-1 28s ease-in-out 2 alternate; }
-.st-backdrop .b2 { width: 40vw; height: 40vw; right: -12vw; top: 10vh; background: rgb(var(--accent2)); animation: st-drift-2 34s ease-in-out 2 alternate; }
-.st-backdrop .b3 { width: 36vw; height: 36vw; left: 30vw; bottom: -18vw; background: rgb(var(--accent3)); opacity: 0.22; animation: st-drift-3 30s ease-in-out 2 alternate; }
+.st-backdrop .b1 { width: 46vw; height: 46vw; left: -10vw; top: -14vw; background: radial-gradient(closest-side, rgb(var(--brand)), rgb(var(--brand) / 0)); animation: st-drift-1 28s ease-in-out 2 alternate; }
+.st-backdrop .b2 { width: 40vw; height: 40vw; right: -12vw; top: 10vh; background: radial-gradient(closest-side, rgb(var(--accent2)), rgb(var(--accent2) / 0)); animation: st-drift-2 34s ease-in-out 2 alternate; }
+.st-backdrop .b3 { width: 36vw; height: 36vw; left: 30vw; bottom: -18vw; background: radial-gradient(closest-side, rgb(var(--accent3)), rgb(var(--accent3) / 0)); opacity: 0.22; animation: st-drift-3 30s ease-in-out 2 alternate; }
 @keyframes st-drift-1 { to { transform: translate3d(14vw, 10vh, 0) scale(1.15); } }
 @keyframes st-drift-2 { to { transform: translate3d(-12vw, 16vh, 0) scale(0.9); } }
 @keyframes st-drift-3 { to { transform: translate3d(-10vw, -12vh, 0) scale(1.2); } }

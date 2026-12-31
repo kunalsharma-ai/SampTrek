@@ -304,8 +304,13 @@ function Timeline({ series, windowKey }: { series: HealthData['series']; windowK
   );
 }
 
-function ProjectsTable({ rows }: { rows: ProjectRow[] }) {
-  if (!rows.length) return <Empty>No live projects and no traffic in this window.</Empty>;
+/** Projects drawn at a time: 300 projects drew 14,000 elements and scrolling stuttered (speed work 2026-12-31). */
+const PROJECTS_STEP = 50;
+
+function ProjectsTable({ rows: all }: { rows: ProjectRow[] }) {
+  const [shown, setShown] = useState(PROJECTS_STEP);
+  if (!all.length) return <Empty>No live projects and no traffic in this window.</Empty>;
+  const rows = all.slice(0, shown);
   return (
     <>
     <ul className="space-y-3 md:hidden">
@@ -372,6 +377,13 @@ function ProjectsTable({ rows }: { rows: ProjectRow[] }) {
         </tbody>
       </table>
     </div>
+    {all.length > shown && (
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted">
+        <span>Showing {shown} of {all.length} projects.</span>
+        <button className="btn-ghost px-3 py-1.5 text-xs" onClick={() => setShown((n) => n + PROJECTS_STEP)}>Show {Math.min(PROJECTS_STEP, all.length - shown)} more</button>
+        <button className="btn-ghost px-3 py-1.5 text-xs" onClick={() => setShown(all.length)}>Show all</button>
+      </div>
+    )}
     </>
   );
 }
