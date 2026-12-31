@@ -1,6 +1,6 @@
 'use client';
 import clsx from 'clsx';
-import { FolderPlus, KanbanSquare, MessagesSquare, Trophy, BarChart3, ChevronDown, ChevronUp, MousePointerClick, TrendingUp, Activity, ArrowDownRight, Banknote, Check, HandCoins, LayoutDashboard, Receipt, RotateCcw, ArrowUpRight, BadgeCheck, Building2, CircleDollarSign, Clock3, FileText, FolderKanban, Hourglass, Minus, Truck, X } from 'lucide-react';
+import { KanbanSquare, MessagesSquare, Trophy, BarChart3, ChevronDown, ChevronUp, MousePointerClick, TrendingUp, Activity, ArrowDownRight, Banknote, Check, HandCoins, LayoutDashboard, Receipt, RotateCcw, ArrowUpRight, BadgeCheck, Building2, CircleDollarSign, Clock3, FileText, FolderKanban, Hourglass, Minus, Truck, X } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Empty, ErrorBox, Loading, OutcomeChip, PageHeader, Progress, Section } from '@/components/ui';
@@ -425,7 +425,6 @@ const DETAILS_KEY = 'samptrek.dashboard.details';
 
 /** Quick ways in on the dashboard stage; only pages the person may open are shown (same rule as the menu). */
 const QUICK = [
-  { href: '/projects/new', label: 'New project', icon: FolderPlus },
   { href: '/projects/board', label: 'Project board', icon: KanbanSquare },
   { href: '/monitor', label: 'Fieldwork monitor', icon: Activity },
   { href: '/won-bids', label: 'Won bids', icon: Trophy },

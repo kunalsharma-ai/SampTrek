@@ -62,6 +62,8 @@ export default function ClientsPage() {
       const c = await post<{ id: string }>('/clients', body);
       // The logo goes up once the client exists; a failed logo does not undo the client.
       if (newLogo) await uploadLogo('client', c.id, newLogo).catch(setError);
+      // Without a picked logo the server fetches the company's own (docs/AUTO_LOGOS.md); show it once it is in.
+      else setTimeout(load, 6000);
       setNewLogo(null);
       setPanel(null);
       load();
@@ -77,6 +79,7 @@ export default function ClientsPage() {
       await patch(`/clients/${editing.id}`, body);
       setEditing(null);
       load();
+      setTimeout(load, 6000); // a new website brings its logo a moment later
     } catch (e) {
       setError(e);
       throw e;

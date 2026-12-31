@@ -137,8 +137,8 @@ export class PartyLogosController {
     const where = kind === 'client' ? { clientId: id } : { vendorId: id };
     await this.prisma.partyLogo.upsert({
       where,
-      create: { organizationId: u.organizationId, ...where, contentType: type, data, hash, bytes: file.size },
-      update: { contentType: type, data, hash, bytes: file.size },
+      create: { organizationId: u.organizationId, ...where, contentType: type, data, hash, bytes: file.size, source: 'upload' },
+      update: { contentType: type, data, hash, bytes: file.size, source: 'upload', sourceUrl: null },
     });
     await this.audit.record({ organizationId: u.organizationId, actorId: u.id, action: `${kind}.logo_upload`, entityType: kind === 'client' ? 'Client' : 'Vendor', entityId: id, detail: { type, bytes: file.size } });
     return { logoUrl: logoUrl(kind, id, hash), contentType: type, bytes: file.size };

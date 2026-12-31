@@ -103,6 +103,7 @@ model Organization {
   aiConversations        AiConversation[]
   aiActions              AiAction[]
   customOptions          CustomOption[]
+  customFieldDefs        CustomFieldDef[]
   partyLogos             PartyLogo[]
   clientUniqueLinks      ClientUniqueLink[]
   clientDashboardLinks   ClientDashboardLink[]
@@ -410,6 +411,9 @@ model User {
   passwordHash       String
   role               Role            @default(PROJECT_MANAGER)
   active             Boolean         @default(true)
+  /// Department and designation from Master data (CustomOption fields "department", "designation").
+  department         String?
+  designation        String?
   /// Set for CLIENT_USER (client portal) and VENDOR_USER (vendor portal) only.
   clientId           String?
   client             Client?         @relation(fields: [clientId], references: [id], onDelete: Cascade)
@@ -503,6 +507,10 @@ model Client {
   taxId            String?
   /// Client website, normalised to https://host[/path].
   website          String?
+  /// Client category from Master data (CustomOption field "clientCategory").
+  category         String?
+  /// Values of the organisation's custom fields for clients, keyed by CustomFieldDef.key.
+  customFields     Json?
   /// The client's id in SampBidx and in SampForce: a won bid finds its client by these first.
   sampbidxClientId  String?
   sampforceClientId String?
@@ -565,6 +573,10 @@ model Vendor {
   uidMacro               String?
   website                String?
   contactName            String?
+  /// Vendor category from Master data (CustomOption field "vendorCategory").
+  category               String?
+  /// Values of the organisation's custom fields for vendors, keyed by CustomFieldDef.key.
+  customFields           Json?
   contactEmail           String?
   contactPhone           String?
   createdAt              DateTime     @default(now())
@@ -642,6 +654,8 @@ model Project {
   vendorTitle             String?
   type                    ProjectType            @default(AD_HOC)
   category                String
+  /// Values of the organisation's custom fields for projects, keyed by CustomFieldDef.key.
+  customFields            Json?
   status                  ProjectStatus          @default(DRAFT)
   description             String?
   clientId                String
@@ -745,9 +759,36 @@ model CustomOption {
   field          String
   value          String
   createdById    String?
+  /// Master data: true hides a standard (built-in) value from every dropdown (docs/MASTER_DATA.md).
+  hidden         Boolean?
   createdAt      DateTime     @default(now())
 
   @@unique([organizationId, field, value])
+}
+
+/// A field an organisation adds to its client, vendor or project forms (docs/MASTER_DATA.md#custom-fields).
+/// Values live in the record's `customFields` JSON, keyed by `key`, which never changes once created.
+model CustomFieldDef {
+  id             String       @id @default(cuid()) @map("_id")
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  /// "client" | "vendor" | "project"
+  module         String
+  key            String
+  label          String
+  /// text | number | date | select | multiselect | checkbox | email | phone | url | file
+  type           String
+  /// Choices for select / multiselect.
+  options        String[]     @default([])
+  required       Boolean      @default(false)
+  active         Boolean      @default(true)
+  position       Int          @default(0)
+  help           String?
+  createdById    String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([organizationId, module, key])
 }
 
 model ProjectCountry {
@@ -1063,6 +1104,10 @@ model PartyLogo {
   data           Bytes
   hash           String
   bytes          Int
+  /// "auto" when fetched from the company's website (docs/AUTO_LOGOS.md), "upload" or null when uploaded.
+  source         String?
+  /// Where an automatic logo came from (the image URL).
+  sourceUrl      String?
   updatedAt      DateTime     @updatedAt
 }
 
@@ -2126,6 +2171,8 @@ model SharedFile {
   organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   kind           SharedFileKind @default(OTHER)
   name           String
+  /// Document category from Master data (CustomOption field "documentCategory").
+  category       String?
   contentType    String
   size           Int
   sha256         String

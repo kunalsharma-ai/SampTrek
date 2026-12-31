@@ -38,7 +38,7 @@ export function CommandHero({ firstName, canCreate, counts }: {
 
   const stages: Stage[] = [
     { label: 'Won bids', href: '/won-bids', icon: Trophy, tone: 'tone-amber' },
-    { label: 'Project setup', href: canCreate ? '/projects/new' : '/projects', icon: Settings2, tone: 'tone-violet', count: counts.draft, countLabel: 'draft' },
+    { label: 'Project setup', href: '/projects', icon: Settings2, tone: 'tone-violet', count: counts.draft, countLabel: 'draft' },
     { label: 'Gate & survey', href: '/projects', icon: ShieldCheck, tone: 'tone-blue' },
     { label: 'QA testing', href: '/projects', icon: FlaskConical, tone: 'tone-cyan', count: counts.test, countLabel: 'in test' },
     { label: 'Fieldwork', href: '/monitor', icon: Activity, tone: 'tone-green', count: counts.live, countLabel: 'live' },
@@ -74,8 +74,7 @@ export function CommandHero({ firstName, canCreate, counts }: {
             Welcome back{firstName ? `, ${firstName}` : ''}. From won bid to project closure, with {counts.live} live of {counts.total} {counts.total === 1 ? 'project' : 'projects'} in total.
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
-            {canCreate && <Link href="/projects/new" className="btn-primary">Create project <ArrowRight className="h-4 w-4" /></Link>}
-            <Link href="/projects" className="btn-ghost">All projects</Link>
+            <Link href="/projects" className="btn-primary">Projects <ArrowRight className="h-4 w-4" /></Link>
           </div>
         </div>
 

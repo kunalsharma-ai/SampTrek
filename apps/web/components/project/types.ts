@@ -70,6 +70,8 @@ export interface ProjectDetail {
   vendorTitle?: string | null;
   status: string;
   category: string;
+  /** Values of the organisation's custom project fields (Master data). */
+  customFields?: Record<string, unknown> | null;
   description: string | null;
   /** Pasted client quota / termination report; vendors see it (feedback 2026-11-23). */
   quotaNotes?: string | null;

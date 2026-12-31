@@ -1,4 +1,5 @@
 'use client';
+import { PeopleSelect } from '@/components/people/people-select';
 import clsx from 'clsx';
 import { CheckCircle2, Lock, Paperclip, Send, XCircle } from 'lucide-react';
 import Link from 'next/link';
@@ -127,13 +128,12 @@ export function RequestThread({ id, portal }: { id: string; portal: boolean }) {
           </dl>
           {editor && (
             <div className="mt-4 space-y-3 border-t border-line pt-4">
-              <label className="block text-xs text-muted">
+              <div className="block text-xs text-muted">
                 Owner
-                <select className="input mt-1" value={r.assignee?.id ?? ''} disabled={busy} onChange={(e) => run(() => patch(`${base}/${id}`, { assigneeId: e.target.value || null }))}>
-                  <option value="">Nobody</option>
-                  {staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                </select>
-              </label>
+                <div className="mt-1">
+                  <PeopleSelect people={staff.map((s) => ({ role: 'PROJECT_MANAGER', ...s }))} value={r.assignee?.id ?? ''} disabled={busy} emptyLabel="Nobody" onAdded={(p) => setStaff((st) => [...st, p])} onChange={(v) => run(() => patch(`${base}/${id}`, { assigneeId: v || null }))} />
+                </div>
+              </div>
               <label className="block text-xs text-muted">
                 Status
                 <select className="input mt-1" value={r.status} disabled={busy} onChange={(e) => run(() => patch(`${base}/${id}`, { status: e.target.value }))}>

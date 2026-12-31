@@ -1,9 +1,9 @@
 'use client';
 import clsx from 'clsx';
-import { ImageUp, Loader2, Trash2 } from 'lucide-react';
+import { Globe, ImageUp, Loader2, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { ErrorBox } from '@/components/ui';
-import { api, API_URL } from '@/lib/api';
+import { api, API_URL, post } from '@/lib/api';
 
 /** Logos are capped on the server (apps/api/src/parties/logos.ts). */
 export const MAX_LOGO_KB = 200;
@@ -112,6 +112,27 @@ export function LogoUpload({ kind, id, name, url, onChange, editable = true }: {
       setBusy(false);
     }
   }
+  /** Fetches the company's own logo from its website or contact email domain (docs/AUTO_LOGOS.md). */
+  async function auto(replaceUploaded = false) {
+    setError(null);
+    setNote(null);
+    setBusy(true);
+    try {
+      const r = await post<{ ok: boolean; logoUrl?: string | null; domain?: string | null; reason?: string }>(`/${kind}s/${id}/logo/auto`, { replaceUploaded });
+      if (r.ok && r.logoUrl) {
+        setCurrent(r.logoUrl);
+        onChange?.(r.logoUrl);
+        setNote(`Logo taken from ${r.domain}. You can still upload another one.`);
+      } else if (!replaceUploaded && r.reason?.includes('uploaded by hand') && confirm('This logo was uploaded by hand. Replace it with the one from the company’s website?')) {
+        setBusy(false);
+        return auto(true);
+      } else setNote(r.reason ?? 'No logo found. Upload one instead.');
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  }
   async function remove() {
     setError(null);
     setBusy(true);
@@ -137,6 +158,7 @@ export function LogoUpload({ kind, id, name, url, onChange, editable = true }: {
             <button type="button" className="btn-ghost h-8 px-2.5 text-xs" disabled={busy} onClick={() => input.current?.click()}>
               {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ImageUp className="h-3.5 w-3.5" />} {current ? 'Change logo' : 'Upload logo'}
             </button>
+            <button type="button" className="btn-ghost h-8 px-2.5 text-xs" disabled={busy} onClick={() => auto()} title="Takes the logo from the company’s website, or from the domain of a contact’s email"><Globe className="h-3.5 w-3.5" /> Get logo from website</button>
             {current && <button type="button" className="btn-ghost h-8 px-2.5 text-xs" disabled={busy} onClick={remove}><Trash2 className="h-3.5 w-3.5" /> Remove</button>}
           </div>
           <div className="mt-1 text-muted">{note ?? `PNG, JPG, GIF, WebP, AVIF, BMP, ICO or SVG, up to ${MAX_LOGO_KB} KB. Bigger pictures are made smaller for you.`}</div>

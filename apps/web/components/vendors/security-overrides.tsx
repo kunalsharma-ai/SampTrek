@@ -1,6 +1,6 @@
 'use client';
 import clsx from 'clsx';
-import { RotateCcw } from 'lucide-react';
+import { RotateCcw, ShieldCheck } from 'lucide-react';
 import { InfoTip } from '@/components/help';
 import { SECURITY_LABELS } from '@/lib/types';
 
@@ -60,7 +60,17 @@ export function SecurityOverridesEditor({ value, onChange, disabled, base = 'the
     else next[k] = v;
     onChange(next);
   };
+  const applyKeys = OVERRIDE_KEYS.filter((k) => k !== 'urlProtection');
+  const allOn = applyKeys.every((k) => (value[k] ?? projectValues?.[k] ?? true) === true);
   return (
+    <div className="space-y-3">
+    {!disabled && (
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-brand/30 bg-brand/5 px-3 py-2 text-xs">
+        <span className="min-w-0 flex-1 text-muted">Apply all turns every check on for this vendor (URL protection stays as it is). Save to keep it.</span>
+        <button type="button" className="btn-primary h-7 px-2.5 text-xs" disabled={allOn} onClick={() => onChange({ ...value, ...Object.fromEntries(applyKeys.map((k) => [k, true])) })}><ShieldCheck className="h-3.5 w-3.5" /> Apply all</button>
+        {Object.keys(value).length > 0 && <button type="button" className="btn-ghost h-7 px-2.5 text-xs" onClick={() => onChange({})}><RotateCcw className="h-3.5 w-3.5" /> Reset all to {base}</button>}
+      </div>
+    )}
     <div className="grid grid-cols-1 gap-x-8 gap-y-2.5 sm:grid-cols-2">
       {OVERRIDE_KEYS.map((k) => {
         const v = value[k];
@@ -84,6 +94,7 @@ export function SecurityOverridesEditor({ value, onChange, disabled, base = 'the
           </div>
         );
       })}
+    </div>
     </div>
   );
 }

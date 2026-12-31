@@ -1,6 +1,6 @@
 'use client';
 import clsx from 'clsx';
-import { Check, ChevronDown, Loader2, X } from 'lucide-react';
+import { Check, ChevronDown, Loader2, Plus, X } from 'lucide-react';
 import { KeyboardEvent, ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { COUNTRIES, COUNTRY_ALIASES, flag } from '@/lib/countries';
 import { useFieldIds } from './field';
@@ -15,6 +15,13 @@ type Common = {
   onSearch?: (q: string) => Promise<Option[]>;
   /** Lets the person add what they typed when nothing matches. */
   creatable?: boolean;
+  /**
+   * Shows a "+ Add new" row at the bottom of the list (Master data, docs/MASTER_DATA.md). With
+   * `onAddNew` it opens your own form (e.g. invite a team member) with what was typed; without it,
+   * on a creatable list, it adds what was typed or asks for it.
+   */
+  onAddNew?: (typed: string) => void;
+  addLabel?: string;
   emptyText?: string;
   className?: string;
 };
@@ -29,7 +36,8 @@ export const matches = (o: Option, q: string) => !q || norm(`${o.label} ${o.valu
  * ↑/↓ to move, Enter to pick, Escape to close, Backspace on an empty search removes the last chip.
  */
 export function Combobox(props: Single | Multi) {
-  const { options, placeholder, disabled, onSearch, creatable, emptyText = 'No matches', className } = props;
+  const { options, placeholder, disabled, onSearch, creatable, emptyText = 'No matches', className, onAddNew, addLabel } = props;
+  const [askNew, setAskNew] = useState(false);
   const f = useFieldIds();
   const listId = `${f.id}-list`;
   const [open, setOpen] = useState(false);
@@ -82,7 +90,16 @@ export function Combobox(props: Single | Multi) {
   }, [open]);
   useEffect(() => { list.current?.querySelector(`[data-i="${active}"]`)?.scrollIntoView({ block: 'nearest' }); }, [active]);
 
+  const showAdd = !disabled && (!!onAddNew || (!!creatable && !q.trim()));
+  function addNew() {
+    const typed = q.trim();
+    if (onAddNew) { setOpen(false); setQ(''); onAddNew(typed); return; }
+    if (typed) { pick({ value: typed, label: typed, keywords: '__create' }); return; }
+    setAskNew(true);
+    input.current?.focus();
+  }
   function pick(o: Option) {
+    setAskNew(false);
     const value = o.value;
     if (o.keywords === '__create') known.current.set(value, { value, label: value });
     if (props.multiple) {
@@ -136,10 +153,11 @@ export function Combobox(props: Single | Multi) {
           aria-invalid={f.invalid || undefined}
           disabled={disabled}
           className="min-w-[4rem] flex-1 border-0 bg-transparent p-0 text-sm text-ink outline-none placeholder:text-muted focus:ring-0 focus-visible:outline-none"
-          placeholder={props.multiple ? (props.value.length ? '' : placeholder) : singleLabel ? singleLabel.label : placeholder}
+          placeholder={askNew ? 'Type the new option, then press Enter' : props.multiple ? (props.value.length ? '' : placeholder) : singleLabel ? singleLabel.label : placeholder}
           value={!props.multiple && !open && singleLabel ? singleLabel.label : q}
           onChange={(e) => { setQ(e.target.value); setOpen(true); }}
           onFocus={() => setOpen(true)}
+          onBlur={() => setAskNew(false)}
           onKeyDown={key}
           autoComplete="off"
         />
@@ -178,6 +196,14 @@ export function Combobox(props: Single | Multi) {
               </li>
             );
           })}
+          {showAdd && (
+            <li role="presentation" className="sticky bottom-0 -mx-1 -mb-1 mt-1 border-t border-line bg-panel p-1">
+              <button type="button" className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm font-medium text-brand hover:bg-brand/10" onMouseDown={(e) => { e.preventDefault(); addNew(); }}>
+                <Plus className="h-4 w-4 shrink-0" aria-hidden />
+                <span className="min-w-0 flex-1 truncate">{q.trim() && !onAddNew ? `Add “${q.trim()}”` : addLabel ?? 'Add new'}</span>
+              </button>
+            </li>
+          )}
         </ul>
       )}
     </div>

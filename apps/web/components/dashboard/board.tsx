@@ -325,7 +325,7 @@ export function SupplierBars({ suppliers }: { suppliers: Board['suppliers'] }) {
 // ─── Quick actions ───
 export function QuickActions({ canEdit }: { canEdit: boolean }) {
   const actions = [
-    ...(canEdit ? [{ href: '/projects/new', label: 'New project', icon: Plus, tone: 'tone-violet' }] : []),
+    ...(canEdit ? [{ href: '/projects', label: 'Projects', icon: Plus, tone: 'tone-violet' }] : []),
     { href: '/monitor', label: 'Fieldwork', icon: FilePlus2, tone: 'tone-amber' },
     { href: '/vendors', label: 'Vendor scores', icon: Users, tone: 'tone-blue' },
     { href: '/won-bids', label: 'Won bids', icon: Truck, tone: 'tone-pink' },

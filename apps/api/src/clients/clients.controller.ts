@@ -13,6 +13,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { redirectConfigSchema } from '../redirects/redirect.types';
 import { LOGO_SELECT, withLogoUrl } from '../parties/logos';
 import { clientProjectsReport } from './client-report';
+import { AutoLogoService } from '../parties/auto-logo';
+import { CustomFieldsService, customValuesSchema } from '../custom-fields/custom-fields';
 
 /** Every contact needs a name and a way to reach them: a valid email, a valid phone, or both. */
 const contactSchema = z
@@ -36,6 +38,9 @@ const createSchema = z.object({
   redirectTemplate: redirectConfigSchema.optional(),
   billingAddress: z.string().trim().max(1000).nullable().optional(),
   taxId: z.string().trim().max(80).nullable().optional(),
+  /** Client category from Master data. */
+  category: z.string().trim().max(200).nullable().optional(),
+  customFields: customValuesSchema.optional(),
 });
 const updateSchema = z.object({
   name: z.string().trim().min(1).max(200).optional(),
@@ -47,6 +52,8 @@ const updateSchema = z.object({
   redirectTemplate: redirectConfigSchema.nullable().optional(),
   billingAddress: z.string().trim().max(1000).nullable().optional(),
   taxId: z.string().trim().max(80).nullable().optional(),
+  category: z.string().trim().max(200).nullable().optional(),
+  customFields: customValuesSchema.optional(),
 });
 
 /** One row of a bulk import (CSV columns, see the template on the Clients page). */
@@ -63,11 +70,11 @@ const importRowSchema = z.object({
 const statusSchema = z.object({ status: z.enum(['ACTIVE', 'INACTIVE']) });
 const importSchema = z.object({ rows: z.array(z.record(z.string(), z.unknown())).min(1).max(1000), dryRun: z.boolean().default(false) });
 
-const DETAIL = { id: true, name: true, code: true, status: true, website: true, contacts: { orderBy: { name: 'asc' } }, redirectTemplate: true, billingAddress: true, taxId: true, ...LOGO_SELECT } as const;
+const DETAIL = { id: true, name: true, code: true, status: true, website: true, contacts: { orderBy: { name: 'asc' } }, redirectTemplate: true, billingAddress: true, taxId: true, category: true, customFields: true, createdAt: true, ...LOGO_SELECT } as const;
 
 @Controller('clients')
 export class ClientsController {
-  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly entitlements: EntitlementsService) {}
+  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly entitlements: EntitlementsService, private readonly logos: AutoLogoService, private readonly fields: CustomFieldsService) {}
 
   /** ?status=ACTIVE lists only active clients (what Create project offers). */
   @Get()
@@ -75,7 +82,7 @@ export class ClientsController {
     const rows = await this.prisma.client.findMany({
       where: { organizationId: u.organizationId, ...(status === 'ACTIVE' || status === 'INACTIVE' ? { status } : {}) },
       orderBy: { name: 'asc' },
-      select: { id: true, name: true, code: true, status: true, website: true, contacts: { orderBy: { name: 'asc' } }, _count: { select: { projects: true } }, ...LOGO_SELECT },
+      select: { id: true, name: true, code: true, status: true, website: true, category: true, customFields: true, contacts: { orderBy: { name: 'asc' } }, _count: { select: { projects: true } }, ...LOGO_SELECT },
     });
     return rows.map((r) => withLogoUrl('client', r));
   }
@@ -108,6 +115,7 @@ export class ClientsController {
   async create(@CurrentUser() u: AuthUser, @Body(new ZodPipe(createSchema)) body: z.infer<typeof createSchema>) {
     await this.assertCodeFree(u.organizationId, body.code);
     await this.entitlements.assertLimit(u.organizationId, 'clients');
+    const customFields = await this.fields.clean(u.organizationId, 'client', body.customFields, null, true);
     const c = await this.prisma.client.create({
       data: {
         organizationId: u.organizationId,
@@ -118,11 +126,14 @@ export class ClientsController {
         redirectTemplate: body.redirectTemplate,
         billingAddress: body.billingAddress || null,
         taxId: body.taxId || null,
+        category: body.category || null,
+        ...(customFields !== undefined ? { customFields } : {}),
         contacts: { create: body.contacts.map((c) => ({ name: c.name, email: c.email ?? null, phone: c.phone ?? null })) },
       },
       include: { contacts: true },
     });
     await this.audit.record({ organizationId: u.organizationId, actorId: u.id, action: 'client.create', entityType: 'Client', entityId: c.id });
+    this.logos.later(u.organizationId, 'client', c.id);
     const { s2sSecret: _s, ...rest } = c;
     return rest;
   }
@@ -170,6 +181,7 @@ export class ClientsController {
           select: { id: true },
         });
         id = c.id;
+        this.logos.later(u.organizationId, 'client', c.id);
       }
       results.push({ row: i + 1, ok: true, name: r.name, code, id });
     }
@@ -184,11 +196,12 @@ export class ClientsController {
     const found = await this.prisma.client.findFirst({ where: { id, organizationId: u.organizationId }, include: { contacts: { include: { _count: { select: { projects: true } } } } } });
     if (!found) throw new NotFoundException();
     if (body.code && body.code !== found.code) await this.assertCodeFree(u.organizationId, body.code);
-    const { redirectTemplate, contacts, ...rest } = body;
+    const { redirectTemplate, contacts, customFields: rawCustom, ...rest } = body;
+    const customFields = await this.fields.clean(u.organizationId, 'client', rawCustom, found.customFields, false);
     await this.prisma.$transaction(async (tx) => {
       await tx.client.update({
         where: { id },
-        data: { ...rest, ...(redirectTemplate !== undefined ? { redirectTemplate: redirectTemplate ?? null } : {}) },
+        data: { ...rest, ...(rest.category !== undefined ? { category: rest.category || null } : {}), ...(customFields !== undefined ? { customFields } : {}), ...(redirectTemplate !== undefined ? { redirectTemplate: redirectTemplate ?? null } : {}) },
       });
       // SampBidx shows the client name of each project: a new name is a change it should read.
       if (rest.name !== undefined && rest.name !== found.name) await tx.project.updateMany({ where: { clientId: id }, data: { syncChangedAt: new Date() } });
@@ -220,6 +233,7 @@ export class ClientsController {
       }
     });
     await this.audit.record({ organizationId: u.organizationId, actorId: u.id, action: 'client.update', entityType: 'Client', entityId: id, detail: { ...body, contacts: contacts?.length } });
+    if (body.website !== undefined || contacts) this.logos.later(u.organizationId, 'client', id);
     return this.get(u, id);
   }
 

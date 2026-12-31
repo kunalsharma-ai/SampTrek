@@ -1,6 +1,6 @@
 'use client';
 import clsx from 'clsx';
-import { AlertTriangle, ClipboardPaste, Download, Upload, FileStack, LayoutTemplate, Plus, Search, Sparkles, Trash2, Trophy, Users } from 'lucide-react';
+import { AlertTriangle, ShieldCheck, ClipboardPaste, Download, Upload, FileStack, LayoutTemplate, Plus, Search, Sparkles, Trash2, Trophy, Users } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
@@ -24,6 +24,9 @@ import { COUNTRIES, countryName, flag } from '@/lib/countries';
 import { InfoTip } from '@/components/help';
 import { ContactPicker, PartyPicker, type ClientOpt, type PartyOpt } from '@/components/parties/quick-add';
 import { PartyContact } from '@/components/parties/contact-line';
+import { PeopleSelect } from '@/components/people/people-select';
+import { CustomFieldsInputs, customPayload, missingRequired, useCustomFieldDefs } from '@/components/custom-fields/custom-fields';
+import type { CustomValues } from '@/lib/master-data';
 import { CATEGORIES, RedirectMode, SECURITY_LABELS, type Option, type Question, type WonBid } from '@/lib/types';
 
 interface UserOpt { id: string; name: string; role: string }
@@ -99,6 +102,9 @@ function CreateProjectPage() {
   const [clients, setClients] = useState<ClientOpt[]>([]);
   const [users, setUsers] = useState<UserOpt[]>([]);
   const [info, setInfo] = useState(EMPTY_INFO);
+  // Custom project fields from Master data (docs/MASTER_DATA.md#custom-fields).
+  const customDefs = useCustomFieldDefs('project');
+  const [custom, setCustom] = useState<CustomValues>({});
   const [devices, setDevices] = useState<DeviceSettings>(withOs(null));
   const [security, setSecurity] = useState<Record<string, boolean>>({ gateSurvey: true, captcha: true });
   const [mode, setMode] = useState<RedirectMode>('HYBRID');
@@ -428,6 +434,12 @@ function CreateProjectPage() {
     }
     const above = chosen.filter((v) => v.cpi !== '' && minCpi !== null && Number(v.cpi) > minCpi);
     if (above.length && !confirm(`${above.map((v) => vendorOpts.find((o) => o.id === v.vendorId)?.name ?? 'A vendor').join(', ')}: payout is higher than the client CPI (${minCpi} ${currency}) in at least one market. Create the project anyway?`)) return;
+    const missingCustom = missingRequired(customDefs?.filter((d) => d.type !== 'file') ?? null, custom);
+    if (missingCustom.length) {
+      setError({ message: `Fill in ${missingCustom.join(', ')} (Project information).` });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
     const gate = security.gateSurvey ? gateQuestions.map(cleanQuestion) : [];
     if (gate.some((q) => questionProblems(q).length)) {
       setError({ message: 'Fix the gate survey questions first (they are marked in red).' });
@@ -446,6 +458,7 @@ function CreateProjectPage() {
         countries: rows.map(({ testSameAsLive, ...r }) => clean({ ...r, currency: undefined, liveSurveyUrl: sameLink ? '' : r.liveSurveyUrl, testSurveyUrl: sameLink ? '' : testSameAsLive ? r.liveSurveyUrl : r.testSurveyUrl })),
         vendors: chosen.map((v) => ({ vendorId: v.vendorId, ...(v.cpi === '' ? {} : { cpi: Number(v.cpi) }), uidParam: v.uidParam || 'vid', allowAboveCpi: above.includes(v) })),
         autoAssignVendors: false,
+        ...(customDefs?.some((d) => d.type !== 'file') ? { customFields: customPayload(customDefs.filter((d) => d.type !== 'file'), custom) } : {}),
         ...(gate.length ? { gateQuestions: gate } : {}),
         ...(wonBid?.status === 'NEW' ? { wonBidId: wonBid.id } : {}),
         ...(template ? { templateId: template.id } : {}),
@@ -606,14 +619,10 @@ function CreateProjectPage() {
                 </div>
               )}
               <Field label="Sales person">
-                <select className="input" value={info.salesPersonId} onChange={(e) => setInfo({ ...info, salesPersonId: e.target.value })}>
-                  <option value="">None</option>{users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-                </select>
+                <PeopleSelect people={users} value={info.salesPersonId} onChange={(id) => setInfo((i) => ({ ...i, salesPersonId: id }))} emptyLabel="None" addLabel="Add sales person" addRole="SALES" onAdded={(p) => setUsers((us) => [...us, p])} />
               </Field>
               <Field label="Project manager" hint="Defaults to you">
-                <select className="input" value={info.projectManagerId} onChange={(e) => setInfo({ ...info, projectManagerId: e.target.value })}>
-                  <option value="">Me</option>{users.filter((u) => ['ADMIN', 'PROJECT_MANAGER'].includes(u.role)).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-                </select>
+                <PeopleSelect people={users} roles={['ADMIN', 'PROJECT_MANAGER']} value={info.projectManagerId} onChange={(id) => setInfo((i) => ({ ...i, projectManagerId: id }))} emptyLabel="Me" addLabel="Add project manager" addRole="PROJECT_MANAGER" onAdded={(p) => setUsers((us) => [...us, p])} />
               </Field>
               <Field label="Bid reference (SampBidx)"><input className="input" value={info.bidReference} onChange={(e) => setInfo({ ...info, bidReference: e.target.value })} /></Field>
               <Field label="Fieldwork dates" hint="Used for pacing on the fieldwork monitor">
@@ -622,6 +631,7 @@ function CreateProjectPage() {
               <div className="sm:col-span-2">
                 <Field label="Description"><textarea className="input min-h-[96px]" value={info.description} onChange={(e) => setInfo({ ...info, description: e.target.value })} /></Field>
               </div>
+              <CustomFieldsInputs module="project" value={custom} onChange={setCustom} className="sm:col-span-2" />
             </div>
           </Section>
 
@@ -851,6 +861,20 @@ function CreateProjectPage() {
             </div>
           </Section>
           <Section title="Security and respondent quality">
+            {(() => {
+              const keys = Object.keys(SECURITY_LABELS).filter((k) => k !== 'urlProtection');
+              const on = keys.filter((k) => security[k]).length;
+              return (
+                <div className="mb-4 rounded-xl border border-brand/30 bg-brand/5 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold">{on} of {keys.length} checks on</span>
+                    <button type="button" className="btn-primary h-8 px-3 text-xs" onClick={() => setSecurity((s) => ({ ...s, ...Object.fromEntries(keys.map((k) => [k, true])) }))}><ShieldCheck className="h-3.5 w-3.5" /> Apply all</button>
+                  </div>
+                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-line" aria-hidden><div className="h-full rounded-full bg-brand transition-[width] duration-500" style={{ width: `${(on / keys.length) * 100}%` }} /></div>
+                  <p className="mt-1.5 text-xs text-muted">Turns on every check; they are saved with the project. URL protection stays off unless you turn it on, because vendors must sign links for it. Checks your plan does not include stay inactive.</p>
+                </div>
+              );
+            })()}
             <div className="space-y-3">
               {Object.entries(SECURITY_LABELS).map(([k, label]) => (
                 <div key={k} className="flex items-center justify-between text-sm">

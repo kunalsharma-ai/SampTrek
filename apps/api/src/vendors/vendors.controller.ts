@@ -15,6 +15,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { LOGO_SELECT, withLogoUrl } from '../parties/logos';
 import { isKnownMacro, macrosIn } from '../redirects/redirect-resolver';
 import { cleanOverrides, securityOverridesSchema } from '../survey/vendor-security';
+import { AutoLogoService } from '../parties/auto-logo';
+import { CustomFieldsService, customValuesSchema } from '../custom-fields/custom-fields';
 import { uidParam } from '../projects/projects.schemas';
 import { OUTCOME_STATUSES, parseVendorRedirectUrls, VendorRedirectUrls } from '../redirects/redirect.types';
 
@@ -75,6 +77,9 @@ const fields = {
   /** Link variable name and the placeholder the vendor's system fills, e.g. vid and {TID}. */
   uidParam: optional(uidParam),
   uidMacro: optional(z.string().trim().regex(/^(\{[A-Za-z0-9_]{1,40}\}|\[[A-Za-z0-9_]{1,40}\])$/, 'Write the placeholder as the vendor does, e.g. {TID} or [RID]')),
+  /** Vendor category from Master data. */
+  category: optional(z.string().trim().max(200)),
+  customFields: customValuesSchema.optional(),
 };
 const needsShare = (b: { autoAssign?: boolean; payoutSharePercent?: number | null }) => !b.autoAssign || b.payoutSharePercent != null;
 const SHARE_MESSAGE = { message: 'Set a payout share to auto assign this vendor (its payout in each new project comes from it)', path: ['payoutSharePercent'] };
@@ -106,7 +111,7 @@ const importSchema = z.object({ rows: z.array(z.record(z.string(), z.unknown()))
 
 const PUBLIC_FIELDS = {
   id: true, name: true, code: true, status: true, website: true, contactName: true, contactEmail: true, contactPhone: true,
-  redirectAllowedDomains: true, callbackUrlTemplate: true, redirectUrls: true, securityOverrides: true, payoutSharePercent: true, autoAssign: true, portalHidePayout: true, uidParam: true, uidMacro: true, createdAt: true, ...LOGO_SELECT,
+  redirectAllowedDomains: true, callbackUrlTemplate: true, redirectUrls: true, securityOverrides: true, payoutSharePercent: true, autoAssign: true, portalHidePayout: true, uidParam: true, uidMacro: true, category: true, customFields: true, createdAt: true, ...LOGO_SELECT,
 } as const;
 
 function cleanUrls(raw: Record<string, string | null | undefined> | undefined): VendorRedirectUrls {
@@ -129,7 +134,7 @@ function withRedirectHosts(domains: string[], urls: VendorRedirectUrls): string[
 
 @Controller('vendors')
 export class VendorsController {
-  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly entitlements: EntitlementsService) {}
+  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly entitlements: EntitlementsService, private readonly logos: AutoLogoService, private readonly fields: CustomFieldsService) {}
 
   /** ?status=ACTIVE lists only active vendors (what project forms offer). */
   @Get()
@@ -165,10 +170,13 @@ export class VendorsController {
     await this.assertCodeFree(u.organizationId, body.code);
     await this.entitlements.assertLimit(u.organizationId, 'vendors');
     const urls = cleanUrls(body.redirectUrls);
+    const { customFields: rawCustom, ...plain } = body;
+    const customFields = await this.fields.clean(u.organizationId, 'vendor', rawCustom, null, true);
     const v = await this.prisma.vendor.create({
       data: {
         organizationId: u.organizationId,
-        ...body,
+        ...plain,
+        ...(customFields !== undefined ? { customFields } : {}),
         securityOverrides: cleanOverrides(body.securityOverrides) ?? null,
         redirectUrls: Object.keys(urls).length ? urls : null,
         redirectAllowedDomains: withRedirectHosts(body.redirectAllowedDomains, urls),
@@ -177,6 +185,7 @@ export class VendorsController {
       select: PUBLIC_FIELDS,
     });
     await this.audit.record({ organizationId: u.organizationId, actorId: u.id, action: 'vendor.create', entityType: 'Vendor', entityId: v.id });
+    this.logos.later(u.organizationId, 'vendor', v.id);
     return withLogoUrl('vendor', v);
   }
 
@@ -228,6 +237,7 @@ export class VendorsController {
           select: { id: true },
         });
         id = v.id;
+        this.logos.later(u.organizationId, 'vendor', v.id);
       }
       results.push({ row: i + 1, ok: true, name: r.name, code, id });
     }
@@ -243,12 +253,14 @@ export class VendorsController {
     if (!found) throw new NotFoundException();
     if (body.code && body.code !== found.code) await this.assertCodeFree(u.organizationId, body.code);
     if (!needsShare({ autoAssign: body.autoAssign ?? found.autoAssign, payoutSharePercent: body.payoutSharePercent !== undefined ? body.payoutSharePercent : found.payoutSharePercent })) throw new BadRequestException(SHARE_MESSAGE.message);
-    const { redirectUrls, redirectAllowedDomains, securityOverrides, ...rest } = body;
+    const { redirectUrls, redirectAllowedDomains, securityOverrides, customFields: rawCustom, ...rest } = body;
+    const customFields = await this.fields.clean(u.organizationId, 'vendor', rawCustom, found.customFields, false);
     const urls = redirectUrls !== undefined ? cleanUrls(redirectUrls) : parseVendorRedirectUrls(found.redirectUrls);
     await this.prisma.vendor.update({
       where: { id },
       data: {
         ...rest,
+        ...(customFields !== undefined ? { customFields } : {}),
         ...(securityOverrides !== undefined ? { securityOverrides: cleanOverrides(securityOverrides) ?? null } : {}),
         ...(redirectUrls !== undefined ? { redirectUrls: Object.keys(urls).length ? urls : null } : {}),
         ...(redirectAllowedDomains !== undefined || redirectUrls !== undefined
@@ -257,6 +269,7 @@ export class VendorsController {
       },
     });
     await this.audit.record({ organizationId: u.organizationId, actorId: u.id, action: 'vendor.update', entityType: 'Vendor', entityId: id, detail: body });
+    if (body.website !== undefined || body.contactEmail !== undefined) this.logos.later(u.organizationId, 'vendor', id);
     return this.get(u, id);
   }
 

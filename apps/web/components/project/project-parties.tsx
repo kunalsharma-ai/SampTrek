@@ -5,7 +5,10 @@ import { CopyIcon } from '@/components/copy';
 import { AddableSelect } from '@/components/form/option-select';
 import { PartyContact } from '@/components/parties/contact-line';
 import { ContactPicker, PartyPicker, type ClientOpt } from '@/components/parties/quick-add';
+import { CustomFieldsInputs, CustomFieldValues, customPayload, missingRequired, useCustomFieldDefs } from '@/components/custom-fields/custom-fields';
+import { PeopleSelect, type Person } from '@/components/people/people-select';
 import { ErrorBox, Field } from '@/components/ui';
+import type { CustomValues } from '@/lib/master-data';
 import { get, patch } from '@/lib/api';
 import { CATEGORIES } from '@/lib/types';
 import type { ProjectDetail } from './types';
@@ -40,11 +43,12 @@ export function ProjectParties({ project, editable, reload }: { project: Project
         <PartyContact name={project.client.name} logoUrl={project.client.logoUrl} website={project.client.website} contact={project.clientContact ?? null} />
         {editable && !editContact && !details && (
           <div className="flex shrink-0 gap-1">
-            <button className="btn-ghost h-8 px-2.5 text-xs" onClick={() => setDetails(true)}><Pencil className="h-3.5 w-3.5" /> Client, category, PM</button>
+            <button className="btn-ghost h-8 px-2.5 text-xs" onClick={() => setDetails(true)}><Pencil className="h-3.5 w-3.5" /> Client, category, PM, more details</button>
             <button className="btn-ghost h-8 px-2.5 text-xs" onClick={() => setEditContact(true)}><Pencil className="h-3.5 w-3.5" /> Contact</button>
           </div>
         )}
       </div>
+      {!details && <CustomFieldValues module="project" value={project.customFields as CustomValues | null | undefined} className="rounded-lg border border-line p-3" />}
       {details && <DetailsForm project={project} onCancel={() => setDetails(false)} onSave={async (body) => { if (await save(body)) setDetails(false); }} />}
       {editContact && (
         <div className="flex items-center gap-2">
@@ -81,7 +85,7 @@ export function ProjectParties({ project, editable, reload }: { project: Project
   );
 }
 
-type UserOpt = { id: string; name: string; role: string; active?: boolean };
+type UserOpt = Person & { active?: boolean };
 
 /**
  * Client, category and project manager can be changed after the project is created, for a project
@@ -93,16 +97,20 @@ function DetailsForm({ project, onCancel, onSave }: { project: ProjectDetail; on
   const [clientId, setClientId] = useState(project.client.id);
   const [category, setCategory] = useState(project.category);
   const [pm, setPm] = useState(project.projectManager.id ?? '');
+  const [custom, setCustom] = useState<CustomValues>((project.customFields as CustomValues | null) ?? {});
+  const defs = useCustomFieldDefs('project');
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     get<ClientOpt[]>('/clients?status=ACTIVE').then((cs) => setClients(cs.some((c) => c.id === project.client.id) ? cs : [{ id: project.client.id, name: project.client.name, code: project.client.code ?? '', logoUrl: project.client.logoUrl, contacts: [] }, ...cs])).catch(() => {});
     get<UserOpt[]>('/users').then(setUsers).catch(() => {});
   }, [project.client.id, project.client.name, project.client.code, project.client.logoUrl]);
-  const managers = users.filter((x) => ['ADMIN', 'PROJECT_MANAGER'].includes(x.role) || x.id === pm);
+  const managers: Person[] = [...(users.some((x) => x.id === pm) ? [] : [{ id: pm, name: project.projectManager.name, role: 'PROJECT_MANAGER' }]), ...users.filter((x) => ['ADMIN', 'PROJECT_MANAGER'].includes(x.role) || x.id === pm)];
   const body: Record<string, unknown> = {};
   if (clientId && clientId !== project.client.id) body.clientId = clientId;
   if (category.trim() && category !== project.category) body.category = category.trim();
   if (pm && pm !== project.projectManager.id) body.projectManagerId = pm;
+  if (defs?.length && JSON.stringify(customPayload(defs, custom)) !== JSON.stringify(customPayload(defs, (project.customFields as CustomValues | null) ?? {}))) body.customFields = customPayload(defs, custom);
+  const missing = missingRequired(defs, custom);
   const changed = Object.keys(body).length > 0;
   return (
     <form
@@ -121,14 +129,13 @@ function DetailsForm({ project, onCancel, onSave }: { project: ProjectDetail; on
         <AddableSelect field="category" base={CATEGORIES} value={category} onChange={setCategory} />
       </Field>
       <Field label="Project manager">
-        <select className="input" value={pm} onChange={(e) => setPm(e.target.value)} aria-label="Project manager">
-          {!managers.some((x) => x.id === pm) && <option value={pm}>{project.projectManager.name}</option>}
-          {managers.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-        </select>
+        <PeopleSelect people={managers} value={pm} onChange={setPm} addLabel="Add project manager" addRole="PROJECT_MANAGER" onAdded={(p) => setUsers((us) => [...us, p])} />
       </Field>
-      <div className="flex justify-end gap-2 sm:col-span-3">
+      <CustomFieldsInputs module="project" value={custom} onChange={setCustom} owner={{ projectId: project.id }} className="sm:col-span-3 sm:grid-cols-3" />
+      <div className="flex items-center justify-end gap-2 sm:col-span-3">
+        {missing.length > 0 && <span className="mr-auto text-xs text-warn">Fill in {missing.join(', ')}.</span>}
         <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>
-        <button className="btn-primary" disabled={!changed || busy}>{busy ? 'Saving…' : 'Save details'}</button>
+        <button className="btn-primary" disabled={!changed || busy || missing.length > 0}>{busy ? 'Saving…' : 'Save details'}</button>
       </div>
     </form>
   );
