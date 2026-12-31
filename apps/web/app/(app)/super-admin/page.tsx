@@ -53,12 +53,12 @@ export default function SuperAdminOverview() {
                 {data.expiring.map((e) => {
                   const d = daysUntil(e.endsAt);
                   return (
-                    <li key={e.organization.id} className="flex items-center gap-3 py-2.5 text-sm">
+                    <li key={e.organization.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 text-sm">
                       {!e.live && <AlertTriangle className="h-4 w-4 shrink-0 text-bad" />}
-                      <Link href={`/super-admin/organizations/${e.organization.id}`} className="min-w-0 flex-1 truncate font-medium hover:underline">{e.organization.name}</Link>
+                      <Link href={`/super-admin/organizations/${e.organization.id}`} className="min-w-0 flex-1 basis-40 truncate font-medium hover:underline">{e.organization.name}</Link>
                       <span className="text-xs text-muted">{e.plan}</span>
                       <span className={clsx('chip', SUB_STATUS[e.status][1])}>{SUB_STATUS[e.status][0]}</span>
-                      <span className={clsx('w-28 text-right text-xs', d != null && d < 0 ? 'text-bad' : 'text-muted')}>{d == null ? '' : d < 0 ? `Ended ${day(e.endsAt)}` : d === 0 ? 'Ends today' : `${d} days · ${day(e.endsAt)}`}</span>
+                      <span className={clsx('text-right text-xs sm:w-28', d != null && d < 0 ? 'text-bad' : 'text-muted')}>{d == null ? '' : d < 0 ? `Ended ${day(e.endsAt)}` : d === 0 ? 'Ends today' : `${d} days · ${day(e.endsAt)}`}</span>
                     </li>
                   );
                 })}

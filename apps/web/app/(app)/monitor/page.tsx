@@ -25,7 +25,8 @@ export default function MonitorPage() {
   const loadResolved = useCallback(() => get<AlertRow[]>('/alerts?state=RESOLVED').then(setResolved).catch(setError), []);
   useEffect(() => {
     load();
-    const t = setInterval(load, 60_000);
+    // Not while the tab is in the background (speed work 2026-12-31).
+    const t = setInterval(() => document.visibilityState === 'visible' && load(), 60_000);
     return () => clearInterval(t);
   }, [load]);
   useEffect(() => {

@@ -1000,6 +1000,8 @@ model RespondentSession {
   @@index([organizationId, browserIdHash])
   @@index([organizationId, ipHash])
   @@index([organizationId, startedAt])
+  /// Approvals waiting, all-time outcome counts and finance tiles (bell, dashboard): speed work 2026-12-31.
+  @@index([organizationId, status, approval, isTest, projectId])
   @@index([invoiceId])
   @@index([vendorBillId])
 }
@@ -1151,10 +1153,14 @@ model RedirectExecution {
   durationMs    Int
   /// API destinations: the endpoint failed and the rule's fallback URL was used.
   apiFallback   Boolean            @default(false)
+  /// The session's organisation, copied so the 24-hour redirect counts need no join (speed work
+  /// 2026-12-31). Rows written before then have none.
+  organizationId String?
   createdAt     DateTime           @default(now())
 
   @@index([sessionId])
   @@index([createdAt])
+  @@index([organizationId, createdAt])
 }
 
 // ───────────────────────────── Callbacks (transactional outbox) ─────────────────────────────
