@@ -1,13 +1,14 @@
 'use client';
 import clsx from 'clsx';
 import {
-  Activity, ArrowRight, BadgeCheck, Bell, Bot, Briefcase, Building2, Check, ChevronDown, ChevronLeft, ChevronRight, Database, FlaskConical, FolderKanban,
+  Activity, ArrowRight, Bell, Bot, Briefcase, Building2, Check, ChevronDown, ChevronLeft, ChevronRight, Database, FlaskConical, FolderKanban,
   Gauge, Globe2, KeyRound, Languages, Layers, Library, LifeBuoy, Link2, Lock, Menu, MessagesSquare, Palette, PieChart, ReceiptText, Route, Send, ShieldCheck,
   Smartphone, Sparkles, Store, Trophy, Truck, Users, Wallet, X, BarChart3, type LucideIcon,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Art } from '@/components/art';
+import { LiveScene } from '@/components/live-scene';
 import { ProductLogo } from '@/components/brand-mark';
 import { prefersStill } from '@/components/motion';
 import { ThemeMenu } from '@/components/shell/theme-menu';
@@ -33,7 +34,11 @@ function useReveal() {
     if (prefersStill() || !('IntersectionObserver' in window)) { els.forEach((e) => e.classList.add('in')); return; }
     const io = new IntersectionObserver((list) => list.forEach((x) => { if (x.isIntersecting) { x.target.classList.add('in'); io.unobserve(x.target); } }), { rootMargin: '0px 0px -8% 0px', threshold: 0.08 });
     els.forEach((e) => io.observe(e));
-    return () => io.disconnect();
+    // Sections out of view pause their looping animations (data-on is set only while one is near the screen).
+    const secs = Array.from(document.querySelectorAll<HTMLElement>('.site section, .site footer'));
+    const vis = new IntersectionObserver((list) => list.forEach((x) => x.target.toggleAttribute('data-on', x.isIntersecting)), { rootMargin: '120px' });
+    secs.forEach((e) => vis.observe(e));
+    return () => { io.disconnect(); vis.disconnect(); };
   }, []);
 }
 
@@ -128,11 +133,8 @@ function Hero({ signup }: { signup: boolean }) {
         </div>
         <div className="stage" ref={stage} onMouseMove={onMove} onMouseLeave={reset}>
           <div className="screen"><Window title="Dashboard" src="/site/screens/dashboard.webp" alt="The SampTrek dashboard, filled with an invented company" eager /></div>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img className="island" src="/site/hero.webp" alt="" width={1188} height={847} fetchPriority="high" />
-          <div className="float a" aria-hidden><span className="ic ok"><BadgeCheck className="h-5 w-5" /></span><span><b>Complete recorded</b><small>Gate passed · on target</small></span></div>
+          <div className="island"><LiveScene kind="ops" className="ls-card" /></div>
           <div className="float b" aria-hidden><small>Completes this week</small><div className="bars">{WEEK.map((h, i) => <i key={i} style={{ height: `${h}%`, animationDelay: `${600 + i * 80}ms` }} />)}</div></div>
-          <div className="float c" aria-hidden><span className="ic"><PieChart className="h-5 w-5" /></span><span><b>Quota 82% filled</b><span className="meter"><i /></span></span></div>
         </div>
       </div>
     </section>
@@ -157,7 +159,14 @@ function Showcase() {
   const [i, pick, held] = useAutoStep(SCREENS.length, 6500);
   const tabs = useRef<HTMLDivElement>(null);
   const s: Screen = SCREENS[i];
-  useEffect(() => { tabs.current?.querySelector<HTMLElement>(`[data-i="${i}"]`)?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: prefersStill() ? 'auto' : 'smooth' }); }, [i]);
+  // Keep the active tab in view by scrolling the tab strip sideways only, never the page.
+  useEffect(() => {
+    const strip = tabs.current;
+    const el = strip?.querySelector<HTMLElement>(`[data-i="${i}"]`);
+    if (!strip || !el || strip.scrollWidth <= strip.clientWidth) return;
+    const at = strip.scrollLeft + el.getBoundingClientRect().left - strip.getBoundingClientRect().left;
+    strip.scrollTo({ left: at - (strip.clientWidth - el.offsetWidth) / 2, behavior: prefersStill() ? 'auto' : 'smooth' });
+  }, [i]);
   return (
     <section className="s-sec" id="product">
       <div className="s-wrap">

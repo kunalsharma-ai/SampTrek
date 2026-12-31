@@ -121,7 +121,7 @@ a.card:hover, .lift:hover { transform: translateY(-2px); }
 .sec-hero.sec-soft .sec-tile { background: linear-gradient(135deg, var(--sec-a), var(--sec-b)); border: 0; }
 .sec-hero .btn, .sec-hero .btn-primary, .sec-hero .btn-ghost { white-space: nowrap; }
 /* The 3D picture: its own column, never under text or buttons. */
-.sec-art { width: 132px; height: 132px; align-self: center; margin: -14px -6px -18px 0; flex: none; filter: drop-shadow(0 18px 22px rgb(0 0 0 / 0.28)); animation: st-float 6s ease-in-out 3; pointer-events: none; user-select: none; }
+.sec-art { width: 124px; height: 124px; align-self: center; margin: -10px 4px -10px 0; flex: none; }
 /* Quick ways in, as glass tiles under the title (the dashboard uses them). */
 .stage-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 0.6rem; width: 100%; margin-top: 0.9rem; }
 .stage-tile {
@@ -373,20 +373,16 @@ button:hover .avatar-ring { box-shadow: 0 0 0 2px rgb(var(--panel)), 0 0 0 4px r
 [data-vivid='off'] .nav-panel[data-open='true'] { background: rgb(var(--sidebar-ink) / 0.05); border-color: rgb(var(--sidebar-ink) / 0.08); }
 
 /* ─── Empty states with the section's 3D picture ─── */
-.empty-art { width: 116px; height: 116px; margin: 0 auto 0.5rem; filter: drop-shadow(0 14px 16px rgb(0 0 0 / 0.16)); animation: st-float 6s ease-in-out 3; }
+.empty-art { display: block; width: 104px; height: 104px; margin: 0 auto 0.5rem; }
 
 /* ─── Motion off for the parts above ─── */
-[data-motion='essential'] .sec-hero::after, [data-motion='essential'] .sec-art, [data-motion='essential'] .empty-art, [data-motion='essential'] .kpi .kbar > i, [data-motion='essential'] .spark path.l { animation: none !important; stroke-dashoffset: 0; }
+[data-motion='essential'] .sec-hero::after, [data-motion='essential'] .kpi .kbar > i, [data-motion='essential'] .spark path.l { animation: none !important; stroke-dashoffset: 0; }
 @media (prefers-reduced-motion: reduce) {
-  .sec-hero::after, .sec-art, .empty-art, .kpi .kbar > i, .spark path.l { animation: none !important; stroke-dashoffset: 0; }
+  .sec-hero::after, .kpi .kbar > i, .spark path.l { animation: none !important; stroke-dashoffset: 0; }
 }
 
-@media (min-width: 1280px) { .sec-art { width: 164px; height: 164px; margin: -22px -8px -26px 0; } }
+@media (min-width: 1280px) { .sec-art { width: 144px; height: 144px; margin: -16px 6px -16px 0; } }
 
 /* ─── Sign-in scene picture ─── */
-.auth-floor { position: absolute; left: 50%; bottom: 6%; width: 78%; height: 34%; transform: translateX(-50%); border-radius: 9999px; background: radial-gradient(closest-side, rgb(255 255 255 / 0.28), transparent); filter: blur(6px); }
-.auth-pic { filter: drop-shadow(0 30px 40px rgb(0 0 0 / 0.35)); animation: st-float 7s ease-in-out infinite; user-select: none; }
-[data-motion='essential'] .auth-pic { animation: none; }
-@media (prefers-reduced-motion: reduce) { .auth-pic { animation: none; } }
 
 @media (max-width: 639px) { .stage-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.45rem; } .stage-tile { min-height: 64px; padding: 0.55rem; font-size: 0.72rem; gap: 0.4rem; } .stage-tile .ti { width: 26px; height: 26px; } }

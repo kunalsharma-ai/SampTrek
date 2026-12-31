@@ -1,6 +1,24 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 
+/**
+ * Sets data-on on the element while it is on screen (with a small margin), so CSS can pause its animations
+ * the rest of the time. Animated emblems and moving scenes use it, so off-screen artwork costs nothing.
+ */
+export function useOnScreen<T extends Element>(ref: React.RefObject<T | null>, onChange?: (on: boolean) => void) {
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === 'undefined') { el?.setAttribute('data-on', ''); return; }
+    const io = new IntersectionObserver(([e]) => {
+      if (e.isIntersecting) el.setAttribute('data-on', ''); else el.removeAttribute('data-on');
+      onChange?.(e.isIntersecting);
+    }, { rootMargin: '80px' });
+    io.observe(el);
+    return () => io.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ref]);
+}
+
 /** True when animation should be skipped: the device asks for reduced motion, or Appearance → Motion is Essential. */
 export function prefersStill() {
   if (typeof window === 'undefined') return true;

@@ -1,10 +1,12 @@
 'use client';
 import clsx from 'clsx';
-import { Activity, BarChart3, Globe2, KeyRound, LifeBuoy, LockKeyhole, ReceiptText, ShieldCheck, Sparkles, Trophy, Users } from 'lucide-react';
+import { Activity, BarChart3, Globe2, LifeBuoy, ReceiptText, ShieldCheck, Trophy, Users } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { ProductLogo } from '@/components/brand-mark';
+import { Art } from '@/components/art';
 import { Backdrop } from '@/components/backdrop';
+import { LiveScene, type LiveSceneKind } from '@/components/live-scene';
 import { LanguageMenu } from '@/components/i18n';
 import { ThemeMenu } from '@/components/shell/theme-menu';
 import { prefersStill } from '@/components/motion';
@@ -20,48 +22,13 @@ const STORY = [
   { label: 'Invoicing', icon: ReceiptText, title: 'Reconciled, invoiced, closed', body: 'Approve completes, raise the invoice and pay vendors from the same record.' },
 ];
 
-/**
- * The scene beside the form: one of SampTrek's 3D pictures (a still WebP, see tools/art) on a soft light,
- * with small glass cards that show the kind of thing SampTrek tells you. The cards are examples, not data.
- * login = the project manager's desk, register = a project climbing from brief to report, reset = the shield.
- */
-const SCENES = {
-  login: { src: '/art/hero-desk.webp', w: 942, h: 712, cards: [
-    { at: 'left-[2%] top-[6%]', delay: '-1s', icon: Trophy, title: 'Won bid arrived', text: 'Draft project ready' },
-    { at: 'right-[0%] top-[18%]', delay: '-3s', icon: ShieldCheck, title: 'Gate passed', text: 'Human · unique · on target' },
-    { at: 'bottom-[2%] right-[2%]', delay: '-5s', icon: Activity, title: 'Quota 86% filled', bar: 86 },
-  ] },
-  register: { src: '/site/hero.webp', w: 1188, h: 847, cards: [
-    { at: 'left-[0%] top-[30%]', delay: '-1s', icon: Sparkles, title: 'Your workspace', text: 'Ready after approval' },
-    { at: 'right-[0%] bottom-[10%]', delay: '-4s', icon: ReceiptText, title: 'Invoice ready', text: 'Reconciled and approved' },
-  ] },
-  reset: { src: '/art/prop-account.webp', w: 420, h: 420, cards: [
-    { at: 'right-[6%] top-[10%]', delay: '-1s', icon: KeyRound, title: 'Link sent', text: 'Works once, for a short time' },
-    { at: 'bottom-[8%] left-[6%]', delay: '-3s', icon: LockKeyhole, title: 'Signed out elsewhere', text: 'When you change it' },
-  ] },
-} as const;
-
-function PictureScene({ variant }: { variant: keyof typeof SCENES }) {
-  const sc = SCENES[variant];
-  return (
-    <div className="relative mx-auto grid h-[290px] w-full max-w-[520px] place-items-center xl:h-[330px]">
-      <div className="auth-floor" aria-hidden />
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={sc.src} alt="" width={sc.w} height={sc.h} className={clsx('auth-pic relative max-h-full w-auto', variant === 'reset' ? 'h-[260px]' : 'h-full')} fetchPriority="high" draggable={false} />
-      {sc.cards.map((c) => (
-        <div key={c.title} className={clsx('float-card text-xs', c.at)} style={{ animationDelay: c.delay }}>
-          <div className="flex items-center gap-1.5 font-semibold"><c.icon className="h-3.5 w-3.5" />{c.title}</div>
-          {'bar' in c ? <div className="mt-1 h-1.5 w-28 overflow-hidden rounded-full bg-white/20"><div className="h-full rounded-full bg-white" style={{ width: `${c.bar}%` }} /></div> : <div className="opacity-80">{c.text}</div>}
-        </div>
-      ))}
-    </div>
-  );
-}
+/** The moving scene beside the form: respondents flowing into live fieldwork, a project's road, or the shield. */
+const SCENE: Record<'login' | 'register' | 'reset', LiveSceneKind> = { login: 'ops', register: 'journey', reset: 'secure' };
 
 /**
  * Signed-out pages (sign in, register, forgot and set password): a cinematic scene that tells the SampTrek
  * story on wide screens, the form on a glass card, and a top bar with Help & FAQ, theme and language.
- * `variant` changes the 3D picture: login = the project manager's desk, register = a project's climb, reset = the shield.
+ * `variant` changes the moving scene: login = live fieldwork, register = the project road, reset = the shield.
  * A white-labelled address shows its own name and tagline and never mentions Sampledge.
  */
 export function AuthShell({ children, variant = 'login', wide = false }: { children: React.ReactNode; variant?: 'login' | 'register' | 'reset'; wide?: boolean }) {
@@ -97,8 +64,8 @@ export function AuthShell({ children, variant = 'login', wide = false }: { child
         </div>
 
         <div className="auth-stage relative">
-          <div className="auth-parallax" style={{ transform: `rotateX(${tilt.x}deg) rotateY(${tilt.y}deg)` }} aria-hidden>
-            <PictureScene variant={variant} />
+          <div className="auth-parallax mx-auto max-w-[560px]" style={{ transform: `rotateX(${tilt.x}deg) rotateY(${tilt.y}deg)` }} aria-hidden>
+            <LiveScene kind={SCENE[variant]} />
           </div>
         </div>
 
@@ -142,8 +109,7 @@ export function AuthShell({ children, variant = 'login', wide = false }: { child
         <div className="auth-sky relative mt-3 overflow-hidden rounded-3xl p-5 text-white lg:hidden" aria-hidden>
           <div className="auth-stars" />
           <div className="relative flex items-center gap-3">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={variant === 'reset' ? '/art/prop-account.webp' : '/art/prop-projects.webp'} alt="" width={420} height={420} className="auth-pic -my-3 h-16 w-16 shrink-0" />
+            <Art name={variant === 'reset' ? 'gate' : variant === 'register' ? 'rocket' : 'fieldwork'} className="auth-emb -my-2 shrink-0" />
             <div key={step} className="rise-in min-w-0"><div className="truncate text-sm font-semibold">{s.title}</div><div className="truncate text-xs text-white/75">{tagline}</div></div>
           </div>
         </div>
