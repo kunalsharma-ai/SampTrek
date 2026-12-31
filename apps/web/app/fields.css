@@ -1,0 +1,97 @@
+/* Fields, dropdowns, option icons, countries and phone numbers (docs/ICONS_FLAGS_DROPDOWNS.md). */
+
+/* ── Colour families for icon chips: light first, then dark ── */
+.field-ico[data-tone], .opt-ico[data-tone] { color: rgb(var(--tone)); background: rgb(var(--tone) / 0.12); }
+[data-tone='violet'] { --tone: 124 58 237; }
+[data-tone='sky'] { --tone: 2 132 199; }
+[data-tone='emerald'] { --tone: 5 150 105; }
+[data-tone='amber'] { --tone: 217 119 6; }
+[data-tone='rose'] { --tone: 225 29 72; }
+[data-tone='teal'] { --tone: 13 148 136; }
+[data-tone='indigo'] { --tone: 79 70 229; }
+[data-tone='orange'] { --tone: 234 88 12; }
+[data-tone='pink'] { --tone: 219 39 119; }
+[data-tone='slate'] { --tone: 71 85 105; }
+[data-tone='cyan'] { --tone: 8 145 178; }
+[data-tone='lime'] { --tone: 77 124 15; }
+[data-mode='dark'] [data-tone='violet'] { --tone: 167 139 250; }
+[data-mode='dark'] [data-tone='sky'] { --tone: 56 189 248; }
+[data-mode='dark'] [data-tone='emerald'] { --tone: 52 211 153; }
+[data-mode='dark'] [data-tone='amber'] { --tone: 251 191 36; }
+[data-mode='dark'] [data-tone='rose'] { --tone: 251 113 133; }
+[data-mode='dark'] [data-tone='teal'] { --tone: 45 212 191; }
+[data-mode='dark'] [data-tone='indigo'] { --tone: 129 140 248; }
+[data-mode='dark'] [data-tone='orange'] { --tone: 251 146 60; }
+[data-mode='dark'] [data-tone='pink'] { --tone: 244 114 182; }
+[data-mode='dark'] [data-tone='slate'] { --tone: 148 163 184; }
+[data-mode='dark'] [data-tone='cyan'] { --tone: 34 211 238; }
+[data-mode='dark'] [data-tone='lime'] { --tone: 163 230 53; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-mode]) [data-tone='violet'] { --tone: 167 139 250; }
+  :root:not([data-mode]) [data-tone='sky'] { --tone: 56 189 248; }
+  :root:not([data-mode]) [data-tone='emerald'] { --tone: 52 211 153; }
+  :root:not([data-mode]) [data-tone='amber'] { --tone: 251 191 36; }
+  :root:not([data-mode]) [data-tone='rose'] { --tone: 251 113 133; }
+  :root:not([data-mode]) [data-tone='teal'] { --tone: 45 212 191; }
+  :root:not([data-mode]) [data-tone='indigo'] { --tone: 129 140 248; }
+  :root:not([data-mode]) [data-tone='orange'] { --tone: 251 146 60; }
+  :root:not([data-mode]) [data-tone='pink'] { --tone: 244 114 182; }
+  :root:not([data-mode]) [data-tone='slate'] { --tone: 148 163 184; }
+  :root:not([data-mode]) [data-tone='cyan'] { --tone: 34 211 238; }
+  :root:not([data-mode]) [data-tone='lime'] { --tone: 163 230 53; }
+}
+.field:focus-within .field-ico[data-tone], .float-field:focus-within .field-ico[data-tone] { color: #fff; background: linear-gradient(135deg, rgb(var(--tone)), rgb(var(--tone) / 0.7)); }
+
+/* ── Option icon chips ── */
+.opt-ico { display: inline-grid; place-items: center; flex: none; width: 1.35rem; height: 1.35rem; border-radius: 0.45rem; }
+.opt-ico.opt-none { background: transparent; }
+.opt-dot { width: 0.45rem; height: 0.45rem; border-radius: 999px; background: currentColor; opacity: 0.85; }
+.opt-flag { display: inline-grid; place-items: center; flex: none; width: 1.35rem; font-size: 1rem; line-height: 1; }
+
+/* ── Select (components/form/select.tsx) ── */
+.sel-native { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; margin: -1px !important; overflow: hidden !important; clip: rect(0 0 0 0) !important; border: 0 !important; opacity: 0; pointer-events: none; }
+.sel-btn { display: inline-flex; align-items: center; gap: 0.5rem; text-align: left; cursor: pointer; padding-right: 0.6rem; min-width: 0; transition: border-color 0.15s, box-shadow 0.15s, background-color 0.15s; }
+.sel-btn:disabled { cursor: not-allowed; opacity: 0.6; }
+.sel-btn:not(:disabled):hover { border-color: rgb(var(--brand) / 0.55); }
+.sel-btn.sel-open { border-color: rgb(var(--brand)); box-shadow: 0 0 0 3px rgb(var(--brand) / 0.18); }
+.sel-text { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sel-chev { width: 1rem; height: 1rem; flex: none; color: rgb(var(--muted)); transition: transform 0.2s ease; }
+.sel-open .sel-chev { transform: rotate(180deg); color: rgb(var(--brand)); }
+.sel-btn .opt-ico { width: 1.25rem; height: 1.25rem; }
+.sel-pop {
+  position: fixed; z-index: 90; display: flex; flex-direction: column; overflow: hidden;
+  border: 1px solid rgb(var(--line)); border-radius: 0.85rem; background: rgb(var(--panel));
+  box-shadow: 0 18px 40px -12px rgb(15 10 40 / 0.35), 0 2px 6px rgb(15 10 40 / 0.08);
+  transform-origin: top center; animation: sel-in 0.16s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+.sel-pop.sel-up { transform-origin: bottom center; }
+@keyframes sel-in { from { opacity: 0; transform: translateY(-4px) scale(0.97); } to { opacity: 1; transform: none; } }
+.sel-search { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.7rem; border-bottom: 1px solid rgb(var(--line)); }
+.sel-search input { flex: 1; min-width: 0; border: 0; background: transparent; font-size: 0.875rem; color: rgb(var(--ink)); outline: none; box-shadow: none; padding: 0; }
+.sel-list { overflow-y: auto; padding: 0.25rem; overscroll-behavior: contain; }
+.sel-group { padding: 0.5rem 0.6rem 0.25rem; font-size: 0.68rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: rgb(var(--muted)); }
+.sel-opt { display: flex; align-items: center; gap: 0.55rem; padding: 0.42rem 0.55rem; border-radius: 0.55rem; font-size: 0.875rem; color: rgb(var(--ink)); cursor: pointer; transition: background-color 0.12s, transform 0.12s; }
+.sel-opt.sel-active { background: rgb(var(--brand) / 0.09); }
+.sel-opt.sel-picked { font-weight: 600; }
+.sel-opt.sel-disabled { opacity: 0.45; cursor: not-allowed; }
+.sel-opt:active { transform: scale(0.99); }
+
+/* ── Combobox list opening (components/form/combobox.tsx) ── */
+.cbx-pop { transform-origin: top center; animation: sel-in 0.16s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
+
+/* ── Countries (components/country.tsx) ── */
+.country-tag { display: inline-flex; align-items: center; gap: 0.35rem; max-width: 100%; white-space: nowrap; vertical-align: middle; }
+.country-tag .flag { font-size: 1.05em; line-height: 1; }
+.country-name { overflow: hidden; text-overflow: ellipsis; }
+.country-dial { flex: none; border-radius: 999px; padding: 0 0.4rem; font-size: 0.72em; font-weight: 600; line-height: 1.45; color: rgb(var(--muted)); background: rgb(var(--sunken, var(--line)) / 0.9); font-variant-numeric: tabular-nums; }
+
+/* ── Phone number with a country picker (components/form/phone-input.tsx) ── */
+.phone-box { display: flex; align-items: stretch; padding: 0 !important; overflow: visible; }
+.phone-box:focus-within { border-color: rgb(var(--brand)); box-shadow: 0 0 0 3px rgb(var(--brand) / 0.18); }
+.phone-cc { display: inline-flex; align-items: center; gap: 0.35rem; padding: var(--field-y) 0.55rem var(--field-y) 0.7rem; line-height: 1.25rem; border: 0; border-right: 1px solid rgb(var(--line)); border-radius: inherit; border-top-right-radius: 0; border-bottom-right-radius: 0; background: rgb(var(--brand) / 0.05); font-size: 0.85rem; white-space: nowrap; cursor: pointer; }
+.phone-cc { border-right: 1px solid rgb(var(--line)) !important; }
+.phone-cc:hover { background: rgb(var(--brand) / 0.1); }
+.phone-box input { flex: 1; min-width: 0; border: 0; background: transparent; padding: var(--field-y) 0.75rem; line-height: 1.25rem; font-size: 0.875rem; outline: none; box-shadow: none; color: rgb(var(--ink)); font-size: inherit; }
+
+[data-motion='essential'] .sel-pop, [data-motion='essential'] .cbx-pop { animation: none; }
+@media (prefers-reduced-motion: reduce) { .sel-pop, .cbx-pop { animation: none; } .sel-chev, .sel-opt { transition: none; } }

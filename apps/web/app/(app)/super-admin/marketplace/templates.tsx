@@ -9,6 +9,7 @@ import { Copy, Eye, Loader2, Pencil, Plus, Power, Search, ShieldAlert, Trash2, X
 import { useCallback, useEffect, useState } from 'react';
 import { Empty, ErrorBox, Loading, Section } from '@/components/ui';
 import { api, get } from '@/lib/api';
+import { Select } from '@/components/form/select';
 
 type Panel = 't2o' | 'mfr' | 'mho';
 type Audience = 'cons' | 'b2b' | 'teen' | 'hcp' | 'pt' | 'cg' | 'tpt';
@@ -164,9 +165,9 @@ function Editor({ start, plans, orgs, close }: { start: Template | null; plans: 
           <label className="text-sm">Name<input className="input mt-1" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="Parents of young children" /></label>
           <label className="text-sm">One line users see<input className="input mt-1" value={blurb} maxLength={160} onChange={(e) => setBlurb(e.target.value)} placeholder="Mums and dads with a child under 5" /></label>
           <label className="text-sm">Panel audience
-            <select className="input mt-1" value={audience} onChange={(e) => { const a = e.target.value as Audience; if (sels.length && !confirm('Changing the audience removes the attributes chosen so far.')) return; setAudience(a); setGroup(AUDIENCES.find((x) => x[0] === a)![2]); setSels([]); }}>
+            <Select className="input mt-1" value={audience} onChange={(e) => { const a = e.target.value as Audience; if (sels.length && !confirm('Changing the audience removes the attributes chosen so far.')) return; setAudience(a); setGroup(AUDIENCES.find((x) => x[0] === a)![2]); setSels([]); }}>
               {AUDIENCES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-            </select>
+            </Select>
           </label>
           <div className="text-sm">Shown under
             <div className="mt-1 flex flex-wrap gap-1">{GROUPS.map(([k, l]) => <button key={k} type="button" onClick={() => setGroup(k)} className={clsx('rounded-full border px-3 py-1 text-xs', group === k ? 'border-brand bg-brand/10 font-semibold text-brand' : 'border-line')}>{l}</button>)}</div>

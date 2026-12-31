@@ -6,6 +6,7 @@ import { feature } from 'topojson-client';
 import type { GeometryCollection, Topology } from 'topojson-specification';
 import { Empty } from '@/components/ui';
 import { countryName, flag } from '@/lib/countries';
+import { Country } from '@/components/country';
 
 export interface Market { countryCode: string; clicks: number; completes: number; conversion: number; revenue: number; profit: number; margin: number | null; missing: string[]; liveMarkets: number }
 type Metric = 'completes' | 'revenue' | 'conversion';
@@ -70,7 +71,7 @@ export function MarketsMap({ markets, currency }: { markets: Market[]; currency:
           ))}
         </div>
         <div className="min-h-[1.25rem] text-xs text-muted" aria-live="polite">
-          {shown ? <><span className="font-medium text-ink">{flag(shown.countryCode)} {countryName(shown.countryCode)}</span> · {fmt(shown)} · {shown.clicks.toLocaleString()} clicks{shown.liveMarkets ? ` · ${shown.liveMarkets} live` : ''}</> : 'Hover a country for detail'}
+          {shown ? <><span className="font-medium text-ink"><Country code={shown.countryCode} /></span> · {fmt(shown)} · {shown.clicks.toLocaleString()} clicks{shown.liveMarkets ? ` · ${shown.liveMarkets} live` : ''}</> : 'Hover a country for detail'}
         </div>
       </div>
       <div className="grid gap-4 @2xl:grid-cols-[minmax(0,1fr)_14rem]">
@@ -112,7 +113,7 @@ export function MarketsMap({ markets, currency }: { markets: Market[]; currency:
           {[...markets].sort((a, b) => value(b) - value(a)).map((m) => (
             <li key={m.countryCode}>
               <button type="button" onMouseEnter={() => setFocus(m.countryCode)} onMouseLeave={() => setFocus(null)} onFocus={() => setFocus(m.countryCode)} onBlur={() => setFocus(null)} className={clsx('flex w-full items-center justify-between gap-2 px-1 py-1.5 text-left', focus === m.countryCode && 'bg-sunken')}>
-                <span className="min-w-0 truncate">{flag(m.countryCode)} {countryName(m.countryCode)}</span>
+                <span className="min-w-0 truncate"><Country code={m.countryCode} /></span>
                 <span className="shrink-0 tabular-nums text-muted">{metric === 'completes' ? compact.format(m.completes) : metric === 'revenue' ? money.format(m.revenue) : `${m.conversion}%`}{m.missing.length > 0 && metric === 'revenue' ? <span className="text-warn" title={`No rate for ${m.missing.join(', ')}`}> *</span> : null}</span>
               </button>
             </li>

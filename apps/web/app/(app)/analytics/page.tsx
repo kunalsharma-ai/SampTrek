@@ -8,6 +8,7 @@ import { Columns, Donut, HBar, Kpi, ProjectPicker, Spark, Tabs, Truncated, proje
 import { Empty, ErrorBox, Loading, PageHeader, StatusChip } from '@/components/ui';
 import { get } from '@/lib/api';
 import { downloadCsv } from '@/lib/csv';
+import { Select } from '@/components/form/select';
 
 type Item = { label: string; count: number; percent: number | null };
 interface Crosstab { row: { key: string; label: string }; col: { key: string; label: string }; base: number; columns: { label: string; base: number }[]; rows: { label: string; total: number; totalPercent: number | null; cells: { count: number; percent: number | null }[] }[] }
@@ -74,18 +75,18 @@ export default function AnalyticsPage() {
   const DimSelect = ({ id, label, value, onChange }: { id: string; label: string; value: string; onChange: (v: string) => void }) => (
     <label className="flex min-w-0 flex-col gap-1 text-xs text-muted" htmlFor={id}>
       {label}
-      <select id={id} className="input h-10 w-full min-w-0 sm:w-64" value={value} onChange={(e) => onChange(e.target.value)}>
+      <Select id={id} className="input h-10 w-full min-w-0 sm:w-64" value={value} onChange={(e) => onChange(e.target.value)}>
         <optgroup label="Respondent">{data.dimensions.filter((d) => d.kind === 'field').map((d) => <option key={d.key} value={d.key}>{d.label}</option>)}</optgroup>
         {questions.length > 0 && <optgroup label="Gate and prescreener questions">{questions.map((d) => <option key={d.key} value={d.key}>{d.label}</option>)}</optgroup>}
-      </select>
+      </Select>
     </label>
   );
   const BaseSelect = () => (
     <label className="flex flex-col gap-1 text-xs text-muted" htmlFor="an-base">
       Base
-      <select id="an-base" className="input h-10 w-full sm:w-56" value={data.base} onChange={(e) => change({ base: e.target.value as Base })}>
+      <Select id="an-base" className="input h-10 w-full sm:w-56" value={data.base} onChange={(e) => change({ base: e.target.value as Base })}>
         {BASES.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
-      </select>
+      </Select>
     </label>
   );
 
@@ -132,9 +133,9 @@ export default function AnalyticsPage() {
               <p className="mt-2 text-xs text-muted">Share of {baseLabel} (base {data.crosstab.base.toLocaleString()}).</p>
             </Panel>
             <Panel title={short(data.focus.label)} action={
-              <select aria-label="Question shown in the donut" className="input h-8 max-w-[11rem] py-0 text-xs" value={data.focus.key} onChange={(e) => change({ focus: e.target.value })}>
+              <Select aria-label="Question shown in the donut" className="input h-8 max-w-[11rem] py-0 text-xs" value={data.focus.key} onChange={(e) => change({ focus: e.target.value })}>
                 {data.dimensions.map((d) => <option key={d.key} value={d.key}>{short(d.label)}</option>)}
-              </select>
+              </Select>
             }>
               {data.focus.answered === 0 ? <Empty>No answers yet.</Empty> : <Donut items={data.focus.items} center={topFocus?.percent != null ? `${Math.round(topFocus.percent)}%` : '–'} sub={topFocus?.label.slice(0, 18) ?? ''} />}
             </Panel>

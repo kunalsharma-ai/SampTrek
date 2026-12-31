@@ -22,6 +22,7 @@ import { findHelp, helpForTab } from '@/lib/help';
 import { get, patch } from '@/lib/api';
 import { flag } from '@/lib/countries';
 import { hasFeature, SECURITY_LABELS } from '@/lib/types';
+import { countryLabel } from '@/components/country';
 
 const TABS = ['Dashboard', 'Overview', 'Marketplace', 'Client unique links', 'Vendors & links', 'Vendor unique links', 'Quotas & monitor', 'SampAudience', 'Gate & security', 'Respondent pages', 'Redirects', 'QA studio', 'Respondents', 'Answers', 'Reconcile & invoice', 'Files & requests', 'Team', 'History'] as const;
 // Each tab's code loads when the tab is first opened, so the project page opens with only the
@@ -152,7 +153,7 @@ export default function ProjectPage() {
             <span>· PM {p.projectManager.name}</span>
             <span title={`Planned LOI ${loi}`}>· Avg LOI {avgLoi}</span>
             <span title={`Planned IR ${ir}`}>· Avg IR {avgIr}</span>
-            <span>· {[...new Set(p.countries.map((c) => flag(c.countryCode)))].join(' ')}</span>
+            <span className="inline-flex flex-wrap gap-1">· {[...new Set(p.countries.map((c) => c.countryCode))].map((cc) => <span key={cc} className="flag" title={countryLabel(cc)}>{flag(cc)}</span>)}</span>
           </span>
         }
         actions={

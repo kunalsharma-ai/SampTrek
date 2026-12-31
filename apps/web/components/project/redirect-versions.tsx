@@ -6,6 +6,8 @@ import { ErrorBox, Section, StatusChip } from '@/components/ui';
 import { api, get, post } from '@/lib/api';
 import { flag } from '@/lib/countries';
 import { RedirectConfig, RedirectMode, RedirectRule, STATUS_LABEL } from '@/lib/types';
+import { Select } from '@/components/form/select';
+import { countryLabel } from '@/components/country';
 
 export interface Version {
   id: string; version: number; state: string; mode: RedirectMode; changeReason: string | null;
@@ -87,7 +89,7 @@ export function RedirectVersions({ projectId, versions, editable, vendorName, on
   }
 
   const scopeLabel = (s: { countryCode?: string; vendorId?: string }) =>
-    [s.vendorId && (vendorName[s.vendorId] ?? 'Vendor'), s.countryCode && `${flag(s.countryCode)} ${s.countryCode}`].filter(Boolean).join(' + ') || 'Project';
+    [s.vendorId && (vendorName[s.vendorId] ?? 'Vendor'), s.countryCode && `${countryLabel(s.countryCode)}`].filter(Boolean).join(' + ') || 'Project';
 
   return (
     <Section help="project.redirectVersions" title={<span className="flex items-center gap-2"><History className="h-4 w-4" /> Version history</span>}>
@@ -139,13 +141,13 @@ export function RedirectVersions({ projectId, versions, editable, vendorName, on
         <div className="mt-5 rounded-lg bg-sunken/60 p-4">
           <div className="flex flex-wrap items-end gap-2 text-sm">
             <span className="flex items-center gap-2 font-medium"><GitCompare className="h-4 w-4" /> Compare</span>
-            <select className="input w-auto" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="Compare from version">
+            <Select className="input w-auto" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="Compare from version">
               {versions.map((v) => <option key={v.id} value={v.id}>v{v.version} ({v.state.toLowerCase()})</option>)}
-            </select>
+            </Select>
             <span className="text-muted">with</span>
-            <select className="input w-auto" value={to} onChange={(e) => setTo(e.target.value)} aria-label="Compare to version">
+            <Select className="input w-auto" value={to} onChange={(e) => setTo(e.target.value)} aria-label="Compare to version">
               {versions.map((v) => <option key={v.id} value={v.id}>v{v.version} ({v.state.toLowerCase()})</option>)}
-            </select>
+            </Select>
             <button className="btn-ghost" disabled={!from || !to || from === to} onClick={compare}>Show changes</button>
           </div>
           {cmp && (

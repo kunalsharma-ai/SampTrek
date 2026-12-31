@@ -7,6 +7,7 @@ import { canEdit, useMe } from '@/components/me';
 import { Empty, ErrorBox, Field, Loading, PageHeader, Section, Toggle } from '@/components/ui';
 import { get, patch, post } from '@/lib/api';
 import type { Option } from '@/lib/types';
+import { Select } from '@/components/form/select';
 
 interface PortalUser {
   id: string; name: string; email: string; role: 'CLIENT_USER' | 'VENDOR_USER'; active: boolean; createdAt: string; lastLoginAt?: string | null; passwordSetAt?: string | null;
@@ -82,14 +83,14 @@ export default function PortalAccessPage() {
         <Section title="New portal user" className="mb-6">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <Field label="Portal">
-              <select className="input" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as 'client' | 'vendor', partyId: '' })}>
+              <Select className="input" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as 'client' | 'vendor', partyId: '' })}>
                 <option value="vendor">Vendor portal</option><option value="client">Client portal</option>
-              </select>
+              </Select>
             </Field>
             <Field label={form.kind === 'client' ? 'Client' : 'Vendor'}>
-              <select className="input" value={form.partyId} onChange={(e) => setForm({ ...form, partyId: e.target.value })}>
+              <Select className="input" value={form.partyId} onChange={(e) => setForm({ ...form, partyId: e.target.value })}>
                 <option value="">Choose…</option>{parties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
+              </Select>
             </Field>
             <Field label="Name"><input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
             <Field label="Email"><input className="input" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>

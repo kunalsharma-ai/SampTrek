@@ -7,6 +7,7 @@ import { createPortal } from 'react-dom';
 import { ErrorBox, Loading, StatusChip, money } from '@/components/ui';
 import { get } from '@/lib/api';
 import { writeWorkbook, type Cell, type ChartSpec } from '@/lib/xlsx-charts';
+import { Select } from '@/components/form/select';
 
 export interface ClientReportRow {
   id: string; name: string; projectCode: string; status: string; month: string; workOrderNo: string | null; currency: string;
@@ -120,9 +121,9 @@ export function ClientProjectsReport({ clientId }: { clientId: string; compact?:
         <div className="flex items-center gap-2">
           <label className="flex items-center gap-1.5 text-xs text-muted">
             Show
-            <select className="input w-auto py-1 text-xs" value={take} onChange={(e) => { setTake(Number(e.target.value)); setPage(0); }} aria-label="Projects per page">
+            <Select className="input w-auto py-1 text-xs" value={take} onChange={(e) => { setTake(Number(e.target.value)); setPage(0); }} aria-label="Projects per page">
               {[10, 25, 100].map((n) => <option key={n} value={n}>{n}</option>)}
-            </select>
+            </Select>
           </label>
           <button className="btn-primary px-3 py-1.5 text-xs" disabled={!data.rows.length} onClick={() => downloadClientReport(data)}><FileSpreadsheet className="h-3.5 w-3.5" /> Download Excel with charts</button>
         </div>

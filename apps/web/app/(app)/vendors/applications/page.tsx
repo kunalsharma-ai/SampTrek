@@ -7,6 +7,7 @@ import { canEdit, useMe } from '@/components/me';
 import { Empty, ErrorBox, Loading, PageHeader, Section } from '@/components/ui';
 import { api, get, post } from '@/lib/api';
 import { flag } from '@/lib/countries';
+import { Country } from '@/components/country';
 
 type Status = 'PENDING' | 'APPROVED' | 'REJECTED';
 interface Application {
@@ -120,7 +121,7 @@ export default function VendorApplicationsPage() {
                 <span className={clsx('chip', TONE[a.status])}>{LABEL[a.status]}</span>
               </div>
               <div className="mt-3 flex flex-wrap gap-1.5 text-xs">
-                {a.countries.map((c) => <span key={c} className="chip bg-sunken text-ink">{flag(c)} {c}</span>)}
+                {a.countries.map((c) => <span key={c} className="chip bg-sunken text-ink"><Country code={c} /></span>)}
                 {a.specialties.map((s) => <span key={s} className="chip bg-info/10 text-info">{s.toLowerCase()}</span>)}
                 {a.panelSize !== null && <span className="chip bg-sunken text-muted">{a.panelSize.toLocaleString()} panel members</span>}
               </div>

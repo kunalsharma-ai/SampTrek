@@ -13,6 +13,8 @@ import { flag } from '@/lib/countries';
 import { downloadFile } from '@/lib/download';
 import { CustomFieldsEditor, type CustomField, type InvoiceTemplate } from '@/components/settings/invoice-design';
 import Link2 from 'next/link';
+import { Select } from '@/components/form/select';
+import { Label } from '@/components/help';
 
 interface Invoice {
   id: string; number: string; status: 'DRAFT' | 'SENT' | 'PAID' | 'VOID'; currency: string; template: string | null; customFields: CustomField[]; subtotal: number; taxName: string | null; taxPercent: number; taxAmount: number; total: number; completes: number; notes: string | null;
@@ -154,16 +156,16 @@ export default function InvoicePage() {
           <div className="no-print mt-6 space-y-4 rounded-lg border border-line p-4">
             <div className="flex flex-wrap items-end gap-3">
               <label className="block text-sm">
-                <span className="label">Template for this invoice</span>
-                <select className="input w-auto" value={inv.template ?? ''} disabled={busy} onChange={(e) => change({ template: e.target.value || null })}>
+                <Label>Template for this invoice</Label>
+                <Select className="input w-auto" value={inv.template ?? ''} disabled={busy} onChange={(e) => change({ template: e.target.value || null })}>
                   <option value="">Our usual ({templates.find((t) => t.id === orgTemplate)?.name ?? 'Classic'})</option>
                   {templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-                </select>
+                </Select>
               </label>
               <Link2 href="/settings#invoice-design" className="pb-2 text-xs text-brand hover:underline">Change the design, signature and stamp</Link2>
             </div>
             <div>
-              <div className="label">Extra fields on this invoice</div>
+              <Label>Extra fields on this invoice</Label>
               <p className="mb-2 text-xs text-muted">For example PO number, vendor code or a reference the client asked for. Fields set in Settings print on every invoice too.</p>
               <CustomFieldsEditor value={fields} onChange={setFields} disabled={busy} />
               {fieldsDirty && <button className="btn-ghost mt-2" disabled={busy} onClick={() => change({ customFields: cleanFields })}>Save fields</button>}

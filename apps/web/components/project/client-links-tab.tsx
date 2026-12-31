@@ -9,6 +9,8 @@ import { countryName, flag } from '@/lib/countries';
 import { downloadFile } from '@/lib/download';
 import { downloadXlsx, isXlsx, readXlsx } from '@/lib/xlsx';
 import type { ProjectDetail } from './types';
+import { Select } from '@/components/form/select';
+import { Country, countryLabel } from '@/components/country';
 
 interface Market {
   id: string; countryCode: string; language: string; targetGroup: string | null; status: string;
@@ -24,7 +26,7 @@ interface LinkRow {
 }
 
 const PAGE = 100;
-const marketName = (m: Pick<Market, 'countryCode' | 'targetGroup' | 'language'>) => `${flag(m.countryCode)} ${countryName(m.countryCode)} (${m.language})${m.targetGroup ? ` · ${m.targetGroup}` : ''}`;
+const marketName = (m: Pick<Market, 'countryCode' | 'targetGroup' | 'language'>) => `${countryLabel(m.countryCode)} (${m.language})${m.targetGroup ? ` · ${m.targetGroup}` : ''}`;
 const when = (d: string | null) => (d ? new Date(d).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '');
 
 /** The links in an Excel sheet: the first cell of each row that holds an http(s) link. */
@@ -180,9 +182,9 @@ export function ClientLinksTab({ project, editable }: { project: ProjectDetail; 
         <Section help="project.clientLinks.upload" title={<span className="flex items-center gap-2"><Upload className="h-4 w-4 text-brand" /> Upload client links</span>}>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
             <Field label="Market">
-              <select className="input" value={form.countryId} onChange={(e) => { setForm({ ...form, countryId: e.target.value }); setReport(null); }}>
+              <Select className="input" value={form.countryId} onChange={(e) => { setForm({ ...form, countryId: e.target.value }); setReport(null); }}>
                 {summary.markets.map((m) => <option key={m.id} value={m.id}>{marketName(m)}</option>)}
-              </select>
+              </Select>
             </Field>
             <Field label="Name (optional)" hint="Shown in the list, e.g. “Wave 1”"><input className="input" maxLength={200} value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} /></Field>
             <Field label="File" hint="Excel (.xlsx), CSV or text: one link per row">
@@ -230,17 +232,17 @@ export function ClientLinksTab({ project, editable }: { project: ProjectDetail; 
       >
         <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
           <Field label="Market">
-            <select className="input" value={filter.countryId} onChange={(e) => { setFilter({ ...filter, countryId: e.target.value }); setPage(0); }}>
+            <Select className="input" value={filter.countryId} onChange={(e) => { setFilter({ ...filter, countryId: e.target.value }); setPage(0); }}>
               <option value="">All</option>
               {summary.markets.map((m) => <option key={m.id} value={m.id}>{marketName(m)}</option>)}
-            </select>
+            </Select>
           </Field>
           <Field label="Status">
-            <select className="input" value={filter.status} onChange={(e) => { setFilter({ ...filter, status: e.target.value }); setPage(0); }}>
+            <Select className="input" value={filter.status} onChange={(e) => { setFilter({ ...filter, status: e.target.value }); setPage(0); }}>
               <option value="">All</option>
               <option value="UNUSED">Unused</option>
               <option value="ASSIGNED">Given out</option>
-            </select>
+            </Select>
           </Field>
           <Field label="Find a link">
             <div className="relative">
@@ -265,7 +267,7 @@ export function ClientLinksTab({ project, editable }: { project: ProjectDetail; 
                     <tr key={l.id}>
                       <td className="td tabular-nums text-xs text-muted">{l.seq}</td>
                       <td className="td max-w-[320px]"><span className="flex items-center gap-1"><span className="truncate font-mono text-xs" title={l.url}>{l.url}</span><CopyIcon text={l.url} label="client link" /></span>{l.label && <span className="block truncate text-xs text-muted">{l.label}</span>}</td>
-                      <td className="td whitespace-nowrap text-sm">{flag(l.projectCountry.countryCode)} {l.projectCountry.countryCode}{l.projectCountry.targetGroup ? ` · ${l.projectCountry.targetGroup}` : ''}</td>
+                      <td className="td whitespace-nowrap text-sm"><Country code={l.projectCountry.countryCode} />{l.projectCountry.targetGroup ? ` · ${l.projectCountry.targetGroup}` : ''}</td>
                       <td className="td"><span className={clsx('chip', l.status === 'UNUSED' ? 'bg-ok/15 text-ok' : 'bg-info/15 text-info')}>{l.status === 'UNUSED' ? 'Unused' : 'Given out'}</span></td>
                       <td className="td font-mono text-xs">{l.session ? <span className="inline-flex items-center">{l.session.token.slice(0, 14)}…<CopyIcon text={l.session.token} label="respondent UID" /></span> : '–'}</td>
                       <td className="td text-sm">{l.session?.vendorAllocation.vendor.name ?? '–'}</td>

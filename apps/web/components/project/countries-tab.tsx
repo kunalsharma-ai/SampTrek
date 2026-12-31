@@ -14,6 +14,8 @@ import { COUNTRIES, countryName, flag } from '@/lib/countries';
 import { BulkFill } from './bulk-fill';
 import { ProjectParties } from './project-parties';
 import type { Country, ProjectDetail } from './types';
+import { Select } from '@/components/form/select';
+import { Country as CountryTag } from '@/components/country';
 
 const NO_STANDARD: string[] = [];
 
@@ -157,10 +159,10 @@ export function CountriesTab({ project, editable, reload, security }: { project:
               <div className="sm:col-span-2"><Field label="Test survey link" hint={surveyLinkProblem(adding.testSurveyUrl) ?? undefined}><input className="input" placeholder="https://survey.client.com/test?rid={uid}" value={adding.testSurveyUrl} onChange={(e) => setAdding({ ...adding, testSurveyUrl: e.target.value })} /></Field></div>
               <div className="sm:col-span-2">
                 <Field label="Use settings from" hint="Empty fields above are taken from this market">
-                  <select className="input" value={adding.copyFromCountryId} onChange={(e) => setAdding({ ...adding, copyFromCountryId: e.target.value })}>
+                  <Select className="input" value={adding.copyFromCountryId} onChange={(e) => setAdding({ ...adding, copyFromCountryId: e.target.value })}>
                     <option value="">{project.countries[0] ? `${marketName(project.countries[0])} (first market)` : 'None'}</option>
                     {project.countries.slice(1).map((c) => <option key={c.id} value={c.id}>{marketName(c)}</option>)}
-                  </select>
+                  </Select>
                 </Field>
               </div>
               <label className="flex items-center gap-2 self-end pb-2 text-sm sm:col-span-2">
@@ -217,16 +219,16 @@ export function CountriesTab({ project, editable, reload, security }: { project:
                   <tr key={c.id} className="bg-sunken/30">
                     {editable && <td className="td" />}
                     <td className="td">
-                      <div className="whitespace-nowrap">{flag(c.countryCode)} {countryName(c.countryCode)}</div>
+                      <div className="whitespace-nowrap"><CountryTag code={c.countryCode} /></div>
                       <div className="mt-1 flex gap-1">
                         <input className="input w-14 px-2 py-1 text-xs" aria-label="Language" defaultValue={c.language} onChange={(e) => setDraft({ ...draft, language: e.target.value })} />
                         <input className="input w-36 px-2 py-1 text-xs" aria-label="Target group" placeholder="Target group" defaultValue={c.targetGroup ?? ''} onChange={(e) => setDraft({ ...draft, targetGroup: e.target.value })} />
                       </div>
                     </td>
                     <td className="td">
-                      <select className="input px-2 py-1" value={draft.status ?? c.status} onChange={(e) => setDraft({ ...draft, status: e.target.value })}>
+                      <Select className="input px-2 py-1" value={draft.status ?? c.status} onChange={(e) => setDraft({ ...draft, status: e.target.value })}>
                         {['DRAFT', 'TEST', 'LIVE', 'HOLD', 'CLOSED'].map((s) => <option key={s}>{s}</option>)}
-                      </select>
+                      </Select>
                     </td>
                     <td className="td"><input className="input w-20 px-2 py-1" type="number" aria-label="Completes" defaultValue={c.targetCompletes} onChange={(e) => setDraft({ ...draft, targetCompletes: Number(e.target.value) })} /></td>
                     <td className="td"><input className="input w-16 px-2 py-1" type="number" aria-label="LOI" defaultValue={c.loiMinutes} onChange={(e) => setDraft({ ...draft, loiMinutes: Number(e.target.value) })} /></td>
@@ -246,7 +248,7 @@ export function CountriesTab({ project, editable, reload, security }: { project:
                   <tr key={c.id} className={clsx(selected.includes(c.id) && 'bg-brand/5')}>
                     {editable && <td className="td"><input type="checkbox" aria-label={`Select ${marketName(c)}`} checked={selected.includes(c.id)} onChange={(e) => setSelected((s) => (e.target.checked ? [...s, c.id] : s.filter((x) => x !== c.id)))} /></td>}
                     <td className="td">
-                      <div className="whitespace-nowrap">{flag(c.countryCode)} {countryName(c.countryCode)} <span className="text-muted">({c.language})</span></div>
+                      <div className="whitespace-nowrap"><CountryTag code={c.countryCode} /> <span className="text-muted">({c.language})</span></div>
                       {c.targetGroup && <div className="text-xs font-medium text-brand">{c.targetGroup}</div>}
                     </td>
                     <td className="td"><StatusChip status={c.status} /></td>

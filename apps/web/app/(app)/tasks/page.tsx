@@ -8,6 +8,7 @@ import { canEdit, useMe } from '@/components/me';
 import { Empty, ErrorBox, Loading, PageHeader, Section } from '@/components/ui';
 import { get, patch, post } from '@/lib/api';
 import { Label } from '@/components/help';
+import { Select } from '@/components/form/select';
 
 type Status = 'OPEN' | 'IN_PROGRESS' | 'DONE' | 'CANCELLED';
 type Priority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
@@ -91,15 +92,15 @@ export default function TasksPage() {
               <PeopleSelect people={people as PersonOpt[]} value={form.assigneeId} onChange={(id) => setForm((f) => ({ ...f, assigneeId: id }))} emptyLabel="Unassigned" addLabel="Add team member" onAdded={(p) => setPeople((ps) => [...ps, p as never])} />
             </label>
             <label className="block"><Label>Priority</Label>
-              <select className="input" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value as Priority })}>{(['LOW', 'MEDIUM', 'HIGH', 'URGENT'] as Priority[]).map((p) => <option key={p} value={p}>{p[0] + p.slice(1).toLowerCase()}</option>)}</select>
+              <Select className="input" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value as Priority })}>{(['LOW', 'MEDIUM', 'HIGH', 'URGENT'] as Priority[]).map((p) => <option key={p} value={p}>{p[0] + p.slice(1).toLowerCase()}</option>)}</Select>
             </label>
             <label className="block sm:col-span-2"><Label>Project</Label>
-              <select className="input" value={form.projectId} onChange={(e) => setForm({ ...form, projectId: e.target.value })}><option value="">No project</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.projectCode} · {p.name}</option>)}</select>
+              <Select className="input" value={form.projectId} onChange={(e) => setForm({ ...form, projectId: e.target.value })}><option value="">No project</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.projectCode} · {p.name}</option>)}</Select>
             </label>
             <label className="block"><Label>Due</Label><input type="date" className="input" value={form.dueAt} onChange={(e) => setForm({ ...form, dueAt: e.target.value })} /></label>
             <label className="block"><Label>Remind on</Label><input type="date" className="input" value={form.remindAt} onChange={(e) => setForm({ ...form, remindAt: e.target.value })} /></label>
             <label className="block sm:col-span-2"><Label>Waits for</Label>
-              <select className="input" value={form.blockedById} onChange={(e) => setForm({ ...form, blockedById: e.target.value })}><option value="">Nothing</option>{(tasks ?? []).filter((t) => t.status === 'OPEN' || t.status === 'IN_PROGRESS').map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}</select>
+              <Select className="input" value={form.blockedById} onChange={(e) => setForm({ ...form, blockedById: e.target.value })}><option value="">Nothing</option>{(tasks ?? []).filter((t) => t.status === 'OPEN' || t.status === 'IN_PROGRESS').map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}</Select>
             </label>
             <label className="block sm:col-span-2"><Label>Notes</Label><input className="input" value={form.description} maxLength={5000} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
           </div>
@@ -130,9 +131,9 @@ export default function TasksPage() {
                   <td className={clsx('td whitespace-nowrap', t.overdue && 'font-medium text-bad')}>{day(t.dueAt)}{t.overdue && ' · overdue'}</td>
                   <td className="td">
                     {mayChange(t) ? (
-                      <select className="input w-36 py-1 text-xs" aria-label={`Status of ${t.title}`} value={t.status} onChange={(e) => setStatus(t, e.target.value as Status)}>
+                      <Select className="input w-36 py-1 text-xs" aria-label={`Status of ${t.title}`} value={t.status} onChange={(e) => setStatus(t, e.target.value as Status)}>
                         {(Object.keys(STATUS_LABEL) as Status[]).filter((s) => editor || s !== 'CANCELLED').map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
-                      </select>
+                      </Select>
                     ) : STATUS_LABEL[t.status]}
                   </td>
                 </tr>

@@ -1,4 +1,5 @@
 'use client';
+import { FieldIcon } from './field-icon';
 import clsx from 'clsx';
 import { Info, X } from 'lucide-react';
 import { usePathname } from 'next/navigation';
@@ -163,7 +164,7 @@ export function FieldHelp({ id, label }: { id?: string; label?: ReactNode }) {
 export function Label({ children, help, className }: { children: ReactNode; help?: string; className?: string }) {
   return (
     <span className={clsx('label', className)}>
-      <span className="inline-flex items-center gap-1">{children}<FieldHelp id={help} label={typeof children === 'string' ? children : undefined} /></span>
+      <span className="inline-flex items-center gap-1.5">{typeof children === 'string' && <FieldIcon label={children} />}{children}<FieldHelp id={help} label={typeof children === 'string' ? children : undefined} /></span>
     </span>
   );
 }

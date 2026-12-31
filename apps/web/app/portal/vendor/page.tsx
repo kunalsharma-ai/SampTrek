@@ -13,6 +13,8 @@ import { get } from '@/lib/api';
 import { countryName, flag } from '@/lib/countries';
 import { downloadCsv } from '@/lib/csv';
 import { downloadFile } from '@/lib/download';
+import { Select } from '@/components/form/select';
+import { Country } from '@/components/country';
 
 interface Summary {
   vendor: { name: string; code: string };
@@ -143,7 +145,7 @@ function VendorPortal() {
                         <Link className="font-medium hover:text-brand hover:underline" href={`/portal/vendor/projects/${r.project.id}`}>{r.project.name}</Link>
                         <span className="block text-xs text-muted">{r.project.projectCode} · {r.project.category}</span>
                       </td>
-                      <td className="td whitespace-nowrap">{r.markets.map((m) => flag(m)).join(' ')} <span className="text-xs text-muted">{r.markets.join(', ')}</span></td>
+                      <td className="td whitespace-nowrap"><span className="flex flex-wrap gap-x-3 gap-y-1">{r.markets.map((m) => <Country key={m} code={m} />)}</span></td>
                       <td className="td"><span className={clsx('chip', r.accepting ? 'bg-ok/15 text-ok' : 'bg-sunken text-muted')}>{r.accepting ? 'Accepting traffic' : 'Not accepting'}</span></td>
                       <td className="td"><Progress value={r.completes} max={r.target} /></td>
                       <td className="td text-right tabular-nums">{r.clicks}</td>
@@ -173,10 +175,10 @@ function VendorPortal() {
           title="Respondents (latest 500)"
           actions={
             <div className="flex flex-wrap items-center gap-2">
-              <select className="input w-64 py-1.5" value={allocFilter} onChange={(e) => setAllocFilter(e.target.value)} aria-label="Filter by project">
+              <Select className="input w-64 py-1.5" value={allocFilter} onChange={(e) => setAllocFilter(e.target.value)} aria-label="Filter by project">
                 <option value="">All projects</option>
                 {allocs?.map((a) => <option key={a.id} value={a.id}>{a.project.projectCode} · {a.countryCode}</option>)}
-              </select>
+              </Select>
               <button
                 className="btn-ghost px-2.5 py-1.5 text-xs"
                 disabled={!sessions?.length}
@@ -203,7 +205,7 @@ function VendorPortal() {
                     <tr key={s.id} className={s.isTest ? 'opacity-70' : undefined}>
                       <td className="td font-mono text-xs"><Copyable text={s.vendorRespondentId} label="respondent ID" />{s.isTest && <span className="chip ml-2 bg-info/15 text-info">test</span>}</td>
                       <td className="td">{s.project.projectCode}</td>
-                      <td className="td">{flag(s.projectCountry.countryCode)} {s.projectCountry.countryCode}</td>
+                      <td className="td"><Country code={s.projectCountry.countryCode} /></td>
                       <td className="td"><OutcomeChip status={s.status} /></td>
                       <td className="td text-xs">{s.approval === 'NOT_APPLICABLE' ? '–' : s.approval.toLowerCase()}</td>
                       {!summary.hidePayout && <td className="td tabular-nums">{s.payout ? money(s.payout, s.projectCountry.currency) : '–'}</td>}

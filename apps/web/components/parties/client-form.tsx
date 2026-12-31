@@ -8,6 +8,7 @@ import { get } from '@/lib/api';
 import { CLIENT_CATEGORIES, type CustomValues } from '@/lib/master-data';
 import { checkPhone, checkWebsite, normaliseWebsite } from '@/lib/contact-rules';
 import { suggestCode } from '@/lib/suggest';
+import { canManageOptions, useMe } from '@/components/me';
 
 export interface ClientDetail {
   id: string; name: string; code: string; status: string; website: string | null;
@@ -27,6 +28,7 @@ export function suggestWebsites(name: string) {
 
 /** Add or edit a client. The same checks run on the server (contact-fields.ts). */
 export function ClientForm({ client, taken, onSubmit, onCancel }: { client?: ClientDetail; taken: string[]; onSubmit: (body: Record<string, unknown>) => Promise<void>; onCancel: () => void }) {
+  const manageOptions = canManageOptions(useMe());
   const others = taken.filter((c) => c !== client?.code);
   const categories = useOptionList('clientCategory', CLIENT_CATEGORIES);
   const defs = useCustomFieldDefs('client');
@@ -57,7 +59,7 @@ export function ClientForm({ client, taken, onSubmit, onCancel }: { client?: Cli
             },
           },
           {
-            name: 'category', type: 'select', label: 'Category', creatable: true, span: 'full', placeholder: 'Choose or type to add',
+            name: 'category', type: 'select', label: 'Category', creatable: manageOptions, span: 'full', placeholder: 'Choose or type to add',
             options: [...categories.all, ...(client?.category && !categories.all.includes(client.category) ? [client.category] : [])].map((c) => ({ value: c, label: c })),
             hint: 'From Master data. Type a new one to add it for everyone.',
           },
@@ -69,7 +71,7 @@ export function ClientForm({ client, taken, onSubmit, onCancel }: { client?: Cli
         fields: [{ name: 'contacts', type: 'group', label: 'Contacts', itemLabel: 'Contact', minItems: 1, maxItems: 20, fields: [
           { name: 'name', type: 'text', label: 'Name', required: true, maxLength: 200 },
           { name: 'email', type: 'email', label: 'Email', required: true },
-          { name: 'phone', type: 'text', label: 'Phone', placeholder: '+44 20 7946 0000', validate: checkPhone },
+          { name: 'phone', type: 'phone', label: 'Phone', placeholder: '98765 43210', validate: checkPhone },
         ], validate: (v) => {
           const emails = ((v as { email?: string }[]) ?? []).map((c) => c.email?.trim().toLowerCase()).filter(Boolean);
           return new Set(emails).size !== emails.length ? 'Two contacts use the same email address.' : null;

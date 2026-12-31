@@ -4,6 +4,7 @@ import { ActivityList } from '@/components/super-admin/activity-list';
 import { ErrorBox, Loading, PageHeader, Section } from '@/components/ui';
 import { get } from '@/lib/api';
 import type { ActivityItem, OrgSummary } from '@/lib/super-admin';
+import { Select } from '@/components/form/select';
 
 const KINDS: [string, string][] = [['', 'Everything'], ['auth.', 'Sign-ins'], ['user.', 'Team changes'], ['project', 'Projects'], ['integration', 'Integrations'], ['superadmin.', 'Super Admin'], ['invoice', 'Invoices'], ['org.', 'Registrations']];
 
@@ -25,8 +26,8 @@ export default function ActivityPage() {
       <PageHeader title="Activity" subtitle="Everything admins, their users and you did, in every organisation: sign-ins, team changes, projects, integrations and your own changes." />
       <ErrorBox error={error} />
       <div className="mb-4 flex flex-wrap gap-2">
-        <select className="input h-9 w-auto py-0 text-sm" value={org} onChange={(e) => setOrg(e.target.value)} aria-label="Organisation"><option value="">All organisations</option>{orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select>
-        <select className="input h-9 w-auto py-0 text-sm" value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Kind">{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+        <Select className="input h-9 w-auto py-0 text-sm" value={org} onChange={(e) => setOrg(e.target.value)} aria-label="Organisation"><option value="">All organisations</option>{orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</Select>
+        <Select className="input h-9 w-auto py-0 text-sm" value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Kind">{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select>
       </div>
       <Section title="Latest first">
         {!items ? <Loading /> : <ActivityList items={items} />}

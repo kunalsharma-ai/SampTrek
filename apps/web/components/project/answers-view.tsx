@@ -7,6 +7,8 @@ import { flag } from '@/lib/countries';
 import { downloadCsv } from '@/lib/csv';
 import { STATUS_LABEL } from '@/lib/types';
 import { Label } from '@/components/help';
+import { Select } from '@/components/form/select';
+import { Country, countryLabel } from '@/components/country';
 
 interface Q { section: 'gate' | 'prescreen'; id: string; type: string; text: string; options?: { id: string; label: string }[] }
 interface Ans { value: unknown; label: string }
@@ -71,19 +73,19 @@ export function AnswersView({ projectId, projectCode }: { projectId: string; pro
     <div className="space-y-6">
       <div className="flex flex-wrap items-end gap-3">
         <label className="block"><Label>Status</Label>
-          <select className="input" value={status} onChange={(e) => setStatus(e.target.value)}>
+          <Select className="input" value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="">All statuses</option>
             {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s] ?? s}</option>)}
-          </select>
+          </Select>
         </label>
         <label className="block"><Label>Market</Label>
-          <select className="input" value={country} onChange={(e) => setCountry(e.target.value)}>
+          <Select className="input" value={country} onChange={(e) => setCountry(e.target.value)}>
             <option value="">All markets</option>
-            {data?.countries.map((c) => <option key={c} value={c}>{flag(c)} {c}</option>)}
-          </select>
+            {data?.countries.map((c) => <option key={c} value={c}>{countryLabel(c)}</option>)}
+          </Select>
         </label>
         <label className="block min-w-0 max-w-full"><Label>Answered</Label>
-          <select className="input max-w-full" value={filter ? `${filter.section}.${filter.question}.${filter.option}` : ''} onChange={(e) => {
+          <Select className="input max-w-full" value={filter ? `${filter.section}.${filter.question}.${filter.option}` : ''} onChange={(e) => {
             const [section, question, option] = e.target.value.split('.');
             setFilter(e.target.value ? { section, question, option } : null);
           }}>
@@ -93,7 +95,7 @@ export function AnswersView({ projectId, projectCode }: { projectId: string; pro
                 {q.options!.map((o) => <option key={o.id} value={`${key(q)}.${o.id}`}>{o.label}</option>)}
               </optgroup>
             ))}
-          </select>
+          </Select>
         </label>
         <label className="flex items-center gap-2 pb-2 text-sm text-muted"><input type="checkbox" checked={includeTest} onChange={(e) => setIncludeTest(e.target.checked)} /> Include test</label>
         <button className="btn-ghost ml-auto" onClick={exportCsv} disabled={exporting || !data?.total}><Download className="h-4 w-4" /> {exporting ? 'Exporting…' : 'Export CSV'}</button>
@@ -161,7 +163,7 @@ export function AnswersView({ projectId, projectCode }: { projectId: string; pro
                     {data.rows.map((r) => (
                       <tr key={r.id} className={r.isTest ? 'opacity-70' : undefined}>
                         <td className="td sticky left-0 bg-panel font-mono text-xs">{r.vendorRespondentId}{r.isTest && <span className="ml-2 chip bg-info/15 text-info">test</span>}</td>
-                        <td className="td whitespace-nowrap">{flag(r.country)} {r.country}</td>
+                        <td className="td whitespace-nowrap"><Country code={r.country} /></td>
                         <td className="td whitespace-nowrap">{r.vendor.name}</td>
                         <td className="td"><OutcomeChip status={r.status} />{r.reason && <div className="mt-0.5 max-w-[180px] text-xs text-muted">{r.reason}</div>}</td>
                         <td className="td whitespace-nowrap text-xs text-muted">{new Date(r.startedAt).toLocaleString()}</td>

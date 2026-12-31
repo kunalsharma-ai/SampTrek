@@ -15,6 +15,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ErrorBox, Loading } from '@/components/ui';
 import { api, get } from '@/lib/api';
 import { countryName, flag } from '@/lib/countries';
+import { Select } from '@/components/form/select';
+import { Country } from '@/components/country';
+import { ClearOptionIcon } from '@/components/field-icon';
 
 type Panel = 't2o' | 'mfr' | 'mho';
 type Audience = 'cons' | 'b2b' | 'teen' | 'hcp' | 'pt' | 'cg' | 'tpt';
@@ -283,7 +286,7 @@ export function MarketplaceTab({ projectId, editable, openOverview }: { projectI
                         <label key={m.id} className={clsx('mk-tilt block cursor-pointer rounded-2xl border-2 p-3 transition', on ? 'border-blue-600 bg-blue-50/60 dark:bg-blue-500/10' : 'border-line bg-panel opacity-80')}>
                           <div className="flex items-center gap-2 text-sm font-semibold">
                             <input type="checkbox" className="h-4 w-4 accent-blue-600" checked={on} disabled={!editable} onChange={() => setExcluded((x) => (on ? [...x, m.id] : x.filter((y) => y !== m.id)))} />
-                            <span className="flag mr-0.5" aria-hidden>{flag(m.countryCode)}</span>{countryName(m.countryCode)}
+                            <Country code={m.countryCode} />
                           </div>
                           {(m.targetGroup || tab.markets.filter((x) => x.countryCode === m.countryCode).length > 1) && <div className="mt-0.5 text-xs text-muted">{[m.language, m.targetGroup].filter(Boolean).join(' · ')}</div>}
                           <div className="mt-2 grid grid-cols-3 gap-1 text-center text-xs">
@@ -417,7 +420,7 @@ function Chosen({ s, update, answers, countries, editable, toggle, remove, load,
               const n = pickedIn(c);
               return (
                 <button key={c} role="tab" aria-selected={country === c} onClick={() => setCountry(c)} className={clsx('flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 text-xs font-semibold', country === c ? 'border-blue-600 bg-blue-600 text-white' : 'border-line bg-panel')}>
-                  <span className="flag" aria-hidden>{flag(c)}</span>{countryName(c)}
+                  <Country code={c} />
                   {n === 0 && s.chosen.length > 0 ? <span className="rounded-full bg-amber-400 px-1.5 text-[10px] text-amber-950">pick</span> : n ? <span className={clsx('rounded-full px-1.5 text-[10px]', country === c ? 'bg-white/25' : 'bg-blue-100 text-blue-800')}>{n}</span> : null}
                 </button>
               );
@@ -455,6 +458,7 @@ function Chosen({ s, update, answers, countries, editable, toggle, remove, load,
           return (
             <label key={o.value} className={clsx('flex min-h-[44px] cursor-pointer items-center gap-3 rounded-xl border px-3 py-2 text-sm transition', on ? 'border-blue-500 bg-blue-50 dark:bg-blue-500/10' : 'border-transparent hover:bg-sunken', !editable && 'cursor-default')}>
               <input type="checkbox" className="h-4 w-4 flex-none accent-blue-600" checked={on} disabled={!editable} onChange={() => toggle(s, o.value)} />
+              <ClearOptionIcon label={o.label} />
               <span className="min-w-0 flex-1 leading-snug">{o.label}</span>
               {showShare && <span className="flex-none text-xs tabular-nums text-muted" title="Share of people in this audience">{o.sharePct < 1 ? '<1' : Math.round(o.sharePct)}%</span>}
             </label>
@@ -709,7 +713,7 @@ function PriceStep({ quote, tab, excluded, price, setPrice, editable, flush }: {
               const pos = Math.max(2, Math.min(98, v < q.minimumCpi! ? (v / q.minimumCpi!) * 35 : v < q.recommendedCpi! ? 35 + ((v - q.minimumCpi!) / Math.max(0.01, q.recommendedCpi! - q.minimumCpi!)) * 30 : 65 + Math.min(1, (v - q.recommendedCpi!) / q.recommendedCpi!) * 33));
               return (
                 <div key={m.id} className="grid items-center gap-3 rounded-2xl border border-line p-3 sm:grid-cols-[180px_120px_1fr]">
-                  <div className="text-sm font-semibold"><span className="flag mr-1" aria-hidden>{flag(m.countryCode)}</span>{countryName(m.countryCode)}</div>
+                  <div className="text-sm font-semibold"><Country code={m.countryCode} /></div>
                   <input type="number" min={0.01} step={0.05} className="input" aria-label={`Price per complete in ${countryName(m.countryCode)}`} disabled={!editable} value={v} onChange={(e) => setPrice({ mode: 'manual', cpi: { ...price.cpi, [m.id]: Number(e.target.value) } })} />
                   <div>
                     <div className="relative h-3 rounded-full bg-[linear-gradient(90deg,#fecaca_0%,#fecaca_35%,#fde68a_35%,#fde68a_65%,#bbf7d0_65%)]"><span className="mk-slide absolute -top-1 h-5 w-1 rounded bg-slate-900 dark:bg-white" style={{ left: `${pos}%` }} /></div>
@@ -732,7 +736,7 @@ function PriceStep({ quote, tab, excluded, price, setPrice, editable, flush }: {
               const q = quote.markets.find((x) => x.id === m.id);
               return (
                 <tr key={m.id} className="border-t border-line">
-                  <td className="py-2.5 font-semibold"><span className="flag mr-1" aria-hidden>{flag(m.countryCode)}</span>{countryName(m.countryCode)}</td>
+                  <td className="py-2.5 font-semibold"><Country code={m.countryCode} /></td>
                   <td className="tabular-nums">{int(m.completes)}</td>
                   {q?.error ? <td colSpan={4} className="text-bad">{q.error}</td> : <>
                     <td className={clsx('font-semibold tabular-nums', q?.belowMinimum && 'text-amber-600')}>{money(q?.cpi ?? 0, cur)}</td>
@@ -798,7 +802,7 @@ function PriceStep({ quote, tab, excluded, price, setPrice, editable, flush }: {
                 const done = l.completes[m.countryId] ?? 0, rel = released[m.countryId] ?? 0;
                 return (
                   <tr key={m.countryId} className="border-t border-line">
-                    <td className="w-40 py-2.5 font-semibold"><span className="flag mr-1" aria-hidden>{flag(m.countryCode)}</span>{countryName(m.countryCode)}</td>
+                    <td className="w-40 py-2.5 font-semibold"><Country code={m.countryCode} /></td>
                     <td className="px-3"><div className="relative h-3 overflow-hidden rounded-full bg-sunken"><div className="absolute inset-y-0 left-0 rounded-full bg-blue-200 dark:bg-blue-500/40" style={{ width: `${Math.min(100, (rel / m.completes) * 100)}%` }} /><div className="mk-grow absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-blue-600 to-cyan-400" style={{ width: `${Math.min(100, (done / m.completes) * 100)}%` }} /></div></td>
                     <td className="w-48 text-xs tabular-nums text-muted">{int(done)} done · {int(rel)} released of {int(m.completes)}</td>
                   </tr>
@@ -877,7 +881,7 @@ function PriceStep({ quote, tab, excluded, price, setPrice, editable, flush }: {
                       ))}
                     </div>
                   )}
-                  {autoMode === 'interval' && <label className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted">Next batch every <input type="number" min={auto.unit === 'minutes' ? 5 : 1} className="input w-20" value={auto.every} onChange={(e) => setAuto({ ...auto, every: Math.max(1, Number(e.target.value) || 1) })} aria-label="Every" /><select className="input w-28" value={auto.unit} onChange={(e) => setAuto({ ...auto, unit: e.target.value as 'minutes' | 'hours' })} aria-label="Unit"><option value="minutes">minutes</option><option value="hours">hours</option></select>after the last one</label>}
+                  {autoMode === 'interval' && <label className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted">Next batch every <input type="number" min={auto.unit === 'minutes' ? 5 : 1} className="input w-20" value={auto.every} onChange={(e) => setAuto({ ...auto, every: Math.max(1, Number(e.target.value) || 1) })} aria-label="Every" /><Select className="input w-28" value={auto.unit} onChange={(e) => setAuto({ ...auto, unit: e.target.value as 'minutes' | 'hours' })} aria-label="Unit"><option value="minutes">minutes</option><option value="hours">hours</option></Select>after the last one</label>}
                   {autoMode === 'percent' && <label className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted">Next batch when <input type="number" min={1} max={100} className="input w-20" value={auto.pct} onChange={(e) => setAuto({ ...auto, pct: Math.min(100, Math.max(1, Number(e.target.value) || 50)) })} aria-label="Percent" />% of the last batch is complete in every country</label>}
                 </div>
               )}

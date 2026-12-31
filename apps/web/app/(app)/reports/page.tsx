@@ -16,6 +16,8 @@ import { get } from '@/lib/api';
 import { flag } from '@/lib/countries';
 import { downloadCsv } from '@/lib/csv';
 import { STATUS_LABEL } from '@/lib/types';
+import { Select } from '@/components/form/select';
+import { Country, countryLabel } from '@/components/country';
 
 const TABS = ['Overall', 'Conversion', 'Clients', 'Vendors', 'Clicks', 'Answers'] as const;
 type Tab = (typeof TABS)[number];
@@ -211,7 +213,7 @@ function GroupedTab({ filters, kind, money, onMoney }: { filters: Filters; kind:
   const { data, error } = useLatest<Summary>(`/reports/summary${filterQuery(filters, { groupBy })}`);
   const name = kind === 'client' ? (byMarket ? 'Market' : 'Client') : 'Vendor';
   const sub = kind === 'vendor' && byMarket ? 'Market' : undefined;
-  const rows = data?.rows.map((r) => (groupBy === 'country' ? { ...r, label: `${flag(r.label)} ${r.label}` } : r)) ?? [];
+  const rows = data?.rows.map((r) => (groupBy === 'country' ? { ...r, label: `${countryLabel(r.label)}` } : r)) ?? [];
   return (
     <>
       {data && <MoneyModeBar mode={money} onMode={onMoney} fx={data.fx} rows={[data.totals, ...rows]} />}
@@ -251,10 +253,10 @@ function Pager({ page, total, size, onPage }: { page: number; total: number; siz
 
 function StatusFilter({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (
-    <select className="input w-44 py-1.5" value={value} onChange={(e) => onChange(e.target.value)} aria-label="Filter by status">
+    <Select className="input w-44 py-1.5" value={value} onChange={(e) => onChange(e.target.value)} aria-label="Filter by status">
       <option value="">All statuses</option>
       {Object.entries(STATUS_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-    </select>
+    </Select>
   );
 }
 
@@ -316,7 +318,7 @@ function ConversionTab({ filters }: { filters: Filters }) {
                     <td className="td max-w-[180px] truncate font-mono text-xs" title={`Session token ${s.token}`}>{s.uid}</td>
                     <td className="td"><Link href={`/projects/${s.projectId}`} className="hover:text-brand">{s.projectCode}</Link></td>
                     <td className="td max-w-[160px] truncate">{s.client}</td>
-                    <td className="td">{flag(s.countryCode)} {s.countryCode}</td>
+                    <td className="td"><Country code={s.countryCode} /></td>
                     <td className="td max-w-[160px] truncate">{s.vendor}</td>
                     <td className="td"><OutcomeChip status={s.status} />{s.statusDetail && <span className="ml-1.5 text-xs text-muted">{s.statusDetail.toLowerCase().replace(/_/g, ' ')}</span>}{s.verified && <span className="chip ml-1.5 bg-info/15 text-info" title="Confirmed server to server">S2S</span>}</td>
                     <td className="td text-xs">{s.approval === 'NOT_APPLICABLE' ? '–' : s.approval.toLowerCase()}</td>
@@ -378,7 +380,7 @@ function ClicksTab({ filters }: { filters: Filters }) {
                         <td className="td">{e.status ? <OutcomeChip status={e.status} /> : '–'}</td>
                         <td className="td text-xs">{e.source.toLowerCase().replace(/_/g, ' ')}</td>
                         <td className="td">{e.projectCode}</td>
-                        <td className="td">{flag(e.countryCode)} {e.countryCode}</td>
+                        <td className="td"><Country code={e.countryCode} /></td>
                         <td className="td max-w-[160px] truncate">{e.vendor}</td>
                         <td className="td max-w-[180px] truncate font-mono text-xs">{e.uid}</td>
                       </tr>
@@ -402,10 +404,10 @@ function AnswersTab({ projectId, options, onPick }: { projectId: string; options
     return (
       <Section title="Gate survey and prescreener answers">
         <p className="mb-3 text-sm text-muted">Answers are reported per project, because each project asks its own questions. Pick a project:</p>
-        <select className="input max-w-md" value="" onChange={(e) => onPick(e.target.value)} aria-label="Project">
+        <Select className="input max-w-md" value="" onChange={(e) => onPick(e.target.value)} aria-label="Project">
           <option value="">Choose a project…</option>
           {options?.projects.map((p) => <option key={p.id} value={p.id}>{p.projectCode} · {p.name}</option>)}
-        </select>
+        </Select>
       </Section>
     );
   }
