@@ -1,13 +1,13 @@
 'use client';
-import { BadgeCheck, Building2, CalendarClock, CalendarDays, FolderKanban, ShieldCheck, TrendingUp, Users } from 'lucide-react';
+import { BadgeCheck, Building2, CalendarClock, CalendarDays, Filter, FolderKanban, PieChart, Rocket, ShieldCheck, TrendingUp, Truck, Users } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { get } from '@/lib/api';
-import { HeroFx, StoryLook } from './look';
-import { Funnel, Gauge as GaugeChart, HeatStrip, ProjectTable, ShareDonut, StatusStrip, Views } from './story-charts';
-import { Filter, PieChart } from 'lucide-react';
-import { ScoreBadge, StoryProjects } from './story-parts';
-import { dateText, fmt, PartyAvatar, ScoreRing, StatusDonut, StoryCard, Timeline, TrendChart, type Milestone, type ProjectRow, type Quality, type Security, type Totals, type Week } from './story-ui';
+import { Bullet, day, daysFromNow, Dial, EmptyState, Heading, nf, pct, Spark } from '@/components/dash/kit';
+import { StoryLook } from './look';
+import { Funnel, ShareDonut, StatusStrip } from './story-charts';
+import { ScoreBadge } from './story-parts';
+import { PartyAvatar, Timeline, TrendChart, type Milestone, type ProjectRow, type Quality, type Security, type Totals, type Week } from './story-ui';
 
 interface HomeStoryData {
   counts: Record<string, number> & { total: number; clients: number; activeClients: number; vendors: number; activeVendors: number };
@@ -18,93 +18,103 @@ interface HomeStoryData {
 }
 
 /**
- * The executive part of the home dashboard: business-wide quality and security, 12-week fieldwork, projects by
- * status, projects in field, deadlines, best clients and vendors, milestones. Data from GET /story/home.
+ * Home dashboard, design "Command deck" (docs/DASHBOARD_DESIGNS.md): a bento board in indigo, pink and sky. Tiles of
+ * different sizes: the business pulse dial, counters with sparklines, the projects race, the deadline clock,
+ * status, 12-week traffic, shares, leader boards and milestones. Data from GET /story/home.
  */
 export function HomeStory() {
   const [d, setD] = useState<HomeStoryData | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => { get<HomeStoryData>('/story/home').then(setD).catch(() => setFailed(true)); }, []);
   if (failed) return null;
-  if (!d) return <div className="story-grid g-3"><div className="skeleton h-64" /><div className="skeleton h-64" /><div className="skeleton h-64" /></div>;
-  const now = Date.now();
+  if (!d) return <div className="hz-bento mt-2"><div className="skeleton h-64" /><div className="skeleton h-64" /><div className="skeleton h-64" /><div className="skeleton h-64" /></div>;
+  const running = (d.counts.LIVE ?? 0) + (d.counts.TEST ?? 0) + (d.counts.HOLD ?? 0);
+  const weeks = d.trend;
+  const completes12 = weeks.reduce((a, w) => a + w.completes, 0), clicks12 = weeks.reduce((a, w) => a + w.clicks, 0);
   return (
     <StoryLook section="dashboard" className="mt-2">
-      <StoryCard title="All projects by status" icon={FolderKanban} hint="Click a tile to open those projects."><StatusStrip counts={d.counts} href={(s) => `/projects?status=${s}`} /></StoryCard>
-      <div className="story-grid g-12">
-        <StoryCard className="fx-host" title="Quality and security" icon={ShieldCheck} hint="Across all projects; security counts the projects running now.">
-          <HeroFx milestones={d.milestones} />
-          <div className="flex flex-wrap items-start justify-around gap-4">
-            <ScoreRing value={d.quality.score} label="Quality score" icon={BadgeCheck} tone="auto" size={124} sub={d.quality.score === null ? `Shows after ${d.quality.minClicks} clicks` : `${d.quality.band} · ${fmt(d.totals.clicks)} clicks`} />
-            <ScoreRing value={d.security.score} label="Security" icon={ShieldCheck} tone="auto" size={124} sub={d.security.projects ? `${d.security.projects} project${d.security.projects === 1 ? '' : 's'}` : 'No projects yet'} />
-          </div>
-          {d.approvals > 0 && <p className="mt-3 rounded-lg bg-warn/10 px-3 py-2 text-xs text-warn">{fmt(d.approvals)} complete{d.approvals === 1 ? '' : 's'} waiting for client approval.</p>}
-        </StoryCard>
-        <StoryCard title="Fieldwork, last 12 weeks" icon={TrendingUp}><TrendChart weeks={d.trend} /></StoryCard>
-      </div>
+      <div className="dz dz-home">
+        <div className="hz-bento">
+          <section className="hz-pulse w2 h2 dz-rise">
+            <h3>Business pulse</h3>
+            <Dial value={d.quality.score} label="Quality score" size={280} sub={d.quality.score === null ? `Shows after ${d.quality.minClicks} clicks` : `${d.quality.band} · ${nf(d.totals.clicks)} clicks`} />
+            <div className="hp-pair">
+              <Link href="/projects?status=LIVE"><b>{d.security.score ?? '–'}</b><small><ShieldCheck className="mr-1 inline h-3 w-3" />Security score · {d.security.projects} project{d.security.projects === 1 ? '' : 's'}</small></Link>
+              <Link href="/projects"><b>{nf(d.approvals)}</b><small><BadgeCheck className="mr-1 inline h-3 w-3" />Completes waiting for client approval</small></Link>
+              <div><b>{pct(d.quality.conversion)}</b><small>Conversion (IR) across all projects</small></div>
+              <div><b>{pct(d.quality.acceptance)}</b><small>Client acceptance{d.quality.acceptance === null ? ' · after 10 decided' : ''}</small></div>
+            </div>
+          </section>
 
-      <div className="story-grid g-21">
-        <StoryCard title="Projects in field" icon={FolderKanban} actions={<Link href="/projects?status=LIVE" className="text-xs font-medium text-brand hover:underline">All live projects</Link>} hint="Test, live and on-hold projects with the most progress first.">
-          <Views cards={<StoryProjects rows={d.projects} />} table={<ProjectTable rows={d.projects} />} />
-        </StoryCard>
-        <div className="grid gap-4">
-          <StoryCard title="Projects by status" icon={FolderKanban}><StatusDonut counts={d.counts} href={(s) => `/projects?status=${s}`} /></StoryCard>
-          <StoryCard title="Upcoming deadlines" icon={CalendarClock}>
+          <Link href="/projects?status=LIVE" className="dz-panel hz-count lift dz-rise" style={{ ['--d' as string]: 1 }}>
+            <span className="hc-lab"><Rocket className="mr-1 inline h-3 w-3" />Projects running</span>
+            <span className="hc-big">{nf(running)}</span>
+            <small className="text-xs text-muted">{d.counts.LIVE ?? 0} live · {d.counts.TEST ?? 0} test · {d.counts.HOLD ?? 0} on hold · {nf(d.counts.total)} total</small>
+            <Spark values={weeks.map((w) => w.clicks)} label="Clicks per week" />
+          </Link>
+          <div className="dz-panel hz-count dz-rise" style={{ ['--d' as string]: 2 }}>
+            <span className="hc-lab"><TrendingUp className="mr-1 inline h-3 w-3" />Completes · 12 weeks</span>
+            <span className="hc-big">{nf(completes12)}</span>
+            <small className="text-xs text-muted">from {nf(clicks12)} clicks</small>
+            <Spark values={weeks.map((w) => w.completes)} label="Completes per week" />
+          </div>
+          <Link href="/clients" className="dz-panel hz-count lift dz-rise" style={{ ['--d' as string]: 3 }}>
+            <span className="hc-lab"><Building2 className="mr-1 inline h-3 w-3" />Clients</span>
+            <span className="hc-big">{nf(d.counts.activeClients)}</span>
+            <small className="text-xs text-muted">active of {nf(d.counts.clients)}</small>
+            <Bullet value={d.counts.activeClients} target={d.counts.clients} />
+          </Link>
+          <Link href="/vendors" className="dz-panel hz-count lift dz-rise" style={{ ['--d' as string]: 4 }}>
+            <span className="hc-lab"><Truck className="mr-1 inline h-3 w-3" />Vendors</span>
+            <span className="hc-big">{nf(d.counts.activeVendors)}</span>
+            <small className="text-xs text-muted">active of {nf(d.counts.vendors)}</small>
+            <Bullet value={d.counts.activeVendors} target={d.counts.vendors} />
+          </Link>
+
+          <section className="dz-panel w2">
+            <Heading kicker="In field" icon={FolderKanban} title="Projects race" actions={<Link href="/projects?status=LIVE" className="dz-link">All live</Link>} />
+            {d.projects.length ? (
+              <div className="hz-race">
+                {d.projects.map((p, i) => (
+                  <Link key={p.id} href={`/projects/${p.id}`}>
+                    <span className="hr-rank">{i + 1}</span>
+                    <span className="min-w-0"><b translate="no">{p.code} · {p.name}</b><Bullet value={p.completes} target={p.target} tone={p.progress !== null && p.progress >= 1 ? 'ok' : undefined} /></span>
+                    <span className="hr-end">{pct(p.progress)}</span>
+                  </Link>
+                ))}
+              </div>
+            ) : <EmptyState icon={FolderKanban} title="Nothing in field" text="Test, live and on-hold projects race here by progress." />}
+          </section>
+          <section className="dz-panel w2">
+            <Heading kicker="Clock" icon={CalendarClock} title="Upcoming deadlines" />
             {d.deadlines.length ? (
-              <div className="story-list">
+              <div className="hz-clock">
                 {d.deadlines.map((p) => {
-                  const days = Math.ceil((new Date(p.fieldEndAt!).getTime() - now) / 86_400_000);
-                  return (
-                    <Link key={p.id} href={`/projects/${p.id}`}>
-                      <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl text-xs font-bold ${days < 0 ? 'bg-bad/15 text-bad' : days <= 2 ? 'bg-warn/15 text-warn' : 'bg-brand/10 text-brand'}`}>{days < 0 ? `${-days}d` : `${days}d`}</span>
-                      <span className="sl-main"><b translate="no">{p.code} · {p.name}</b><small>{days < 0 ? 'Ended' : 'Ends'} {dateText(p.fieldEndAt)} · {p.progress === null ? '–' : `${Math.round(p.progress * 100)}%`} done</small></span>
-                    </Link>
-                  );
+                  const n = daysFromNow(p.fieldEndAt!);
+                  return <Link key={p.id} href={`/projects/${p.id}`}><span className={`hk-days ${n < 0 ? 'late' : n <= 2 ? 'soon' : ''}`}>{Math.abs(n)}<small>{n < 0 ? 'late' : 'days'}</small></span><span className="min-w-0"><b translate="no">{p.code} · {p.name}</b><small>{n < 0 ? 'Ended' : 'Ends'} {day(p.fieldEndAt)} · {pct(p.progress)} done</small></span></Link>;
                 })}
               </div>
-            ) : <p className="text-sm text-muted">No running project has a field end date coming up.</p>}
-          </StoryCard>
+            ) : <EmptyState icon={CalendarClock} title="No deadlines coming up" text="Running projects with a field end date show here." />}
+          </section>
+
+          <section className="dz-panel w4"><Heading kicker="Portfolio" icon={FolderKanban} title="All projects by status" actions={<span className="text-xs text-muted">Click a tile to open those projects</span>} /><StatusStrip counts={d.counts} href={(s) => `/projects?status=${s}`} /></section>
+
+          <section className="dz-panel w2"><Heading kicker="Traffic" icon={TrendingUp} title="Fieldwork, last 12 weeks" /><TrendChart weeks={d.trend} /></section>
+          <section className="dz-panel w2"><Heading kicker="Funnel" icon={Filter} title="Every live click" /><Funnel t={d.totals} /></section>
+
+          <section className="dz-panel w2"><Heading kicker="Share" icon={PieChart} title="Completes by client" /><ShareDonut unit="completes" empty="No completes yet." items={d.clients.map((c) => ({ label: c.name, value: c.completes, logoUrl: c.logoUrl, href: `/clients/${c.id}` }))} /></section>
+          <section className="dz-panel w2"><Heading kicker="Share" icon={PieChart} title="Completes by vendor" /><ShareDonut unit="completes" empty="No completes yet." items={d.vendors.map((v) => ({ label: v.name, value: v.completes, logoUrl: v.logoUrl, href: `/vendors/${v.id}` }))} /></section>
+
+          <section className="dz-panel">
+            <Heading kicker="Leaders" icon={Building2} title="Top clients" actions={<Link href="/clients" className="dz-link">Clients</Link>} />
+            {d.clients.length ? <div className="hz-race">{d.clients.map((c, i) => <Link key={c.id} href={`/clients/${c.id}`}><span className="hr-rank">{i + 1}</span><span className="flex min-w-0 items-center gap-2"><PartyAvatar name={c.name} logoUrl={c.logoUrl} size="sm" /><span className="min-w-0"><b translate="no">{c.name}</b><small className="text-[11px] text-muted">{c.projects} projects · {c.live} live</small></span></span><span className="hr-end">{nf(c.completes)}</span></Link>)}</div> : <EmptyState icon={Building2} title="No client projects yet" />}
+          </section>
+          <section className="dz-panel">
+            <Heading kicker="Leaders" icon={Users} title="Top vendors" actions={<Link href="/vendors" className="dz-link">Vendors</Link>} />
+            {d.vendors.length ? <div className="hz-race">{d.vendors.map((v, i) => <Link key={v.id} href={`/vendors/${v.id}`}><span className="hr-rank">{i + 1}</span><span className="flex min-w-0 items-center gap-2"><PartyAvatar name={v.name} logoUrl={v.logoUrl} size="sm" /><span className="min-w-0"><b translate="no">{v.name}</b><small className="text-[11px] text-muted">IR {pct(v.conversion)}</small></span></span><span className="hr-end"><ScoreBadge value={v.quality} title="Quality score" /></span></Link>)}</div> : <EmptyState icon={Users} title="No vendor traffic yet" />}
+          </section>
+          <section className="dz-panel w2"><Heading kicker="Activity" icon={CalendarDays} title="Milestones" /><Timeline items={d.milestones} /></section>
         </div>
-      </div>
-
-      <div className="story-grid g-3">
-        <StoryCard title="Respondent funnel" icon={Filter} hint="Every live click across all projects."><Funnel t={d.totals} /></StoryCard>
-        <StoryCard title="Completes by client" icon={PieChart}><ShareDonut unit="completes" empty="No completes yet." items={d.clients.map((c) => ({ label: c.name, value: c.completes, href: `/clients/${c.id}` }))} /></StoryCard>
-        <StoryCard title="Completes by vendor" icon={PieChart}><ShareDonut unit="completes" empty="No completes yet." items={d.vendors.map((v) => ({ label: v.name, value: v.completes, href: `/vendors/${v.id}` }))} /></StoryCard>
-      </div>
-      <div className="story-grid g-21">
-        <StoryCard title="Weekly activity" icon={CalendarDays}><HeatStrip weeks={d.trend} /></StoryCard>
-        <StoryCard title="Conversion (IR)" icon={TrendingUp}><GaugeChart value={d.quality.conversion} label="Completes of those who reached the survey" sub={`${fmt(d.totals.completes)} completes`} /></StoryCard>
-      </div>
-
-      <div className="story-grid g-3">
-        <StoryCard title="Client performance" icon={Building2} actions={<Link href="/clients" className="text-xs font-medium text-brand hover:underline">Clients</Link>}>
-          {d.clients.length ? (
-            <div className="story-list">
-              {d.clients.map((c) => (
-                <Link key={c.id} href={`/clients/${c.id}`}>
-                  <PartyAvatar name={c.name} logoUrl={c.logoUrl} size="sm" />
-                  <span className="sl-main"><b translate="no">{c.name}</b><small>{c.projects} project{c.projects === 1 ? '' : 's'} · {c.live} live</small></span>
-                  <span className="sl-end"><b>{fmt(c.completes)}</b><ScoreBadge value={c.quality} title="Quality score" /></span>
-                </Link>
-              ))}
-            </div>
-          ) : <p className="text-sm text-muted">No client has a project yet.</p>}
-        </StoryCard>
-        <StoryCard title="Vendor performance" icon={Users} actions={<Link href="/vendors" className="text-xs font-medium text-brand hover:underline">Vendors</Link>}>
-          {d.vendors.length ? (
-            <div className="story-list">
-              {d.vendors.map((v) => (
-                <Link key={v.id} href={`/vendors/${v.id}`}>
-                  <PartyAvatar name={v.name} logoUrl={v.logoUrl} size="sm" />
-                  <span className="sl-main"><b translate="no">{v.name}</b><small>{fmt(v.clicks)} clicks · IR {v.conversion === null ? '–' : `${Math.round(v.conversion * 100)}%`}</small></span>
-                  <span className="sl-end"><b>{fmt(v.completes)}</b><ScoreBadge value={v.quality} title="Quality score" /></span>
-                </Link>
-              ))}
-            </div>
-          ) : <p className="text-sm text-muted">No vendor has sent traffic yet.</p>}
-        </StoryCard>
-        <StoryCard title="Milestones" icon={CalendarDays}><Timeline items={d.milestones} /></StoryCard>
       </div>
     </StoryLook>
   );
