@@ -10,6 +10,7 @@ import { api, get, post } from '@/lib/api';
 import { LimitFields, limitBody, limitForm, UsageBars } from '@/components/super-admin/limits';
 import { ACCESS_LABEL, ago, day, ORG_STATUS, ROLE_LABEL, SUB_STATUS, type ActivityItem, type Catalog, type FeatureRow, type LimitDef, type OrgDetail, type OrgUser, type Plan, type SubStatus } from '@/lib/super-admin';
 import { Label } from '@/components/help';
+import { Select } from '@/components/form/select';
 
 type Tab = 'subscription' | 'traffic' | 'features' | 'people' | 'activity' | 'integrations';
 const TABS: [Tab, string][] = [['subscription', 'Subscription'], ['traffic', 'Traffic'], ['features', 'Features'], ['people', 'People'], ['activity', 'Activity'], ['integrations', 'Integrations']];
@@ -108,10 +109,10 @@ function SubscriptionTab({ org, run }: { org: OrgDetail; run: Run }) {
       <Section title={org.subscription ? 'Subscription' : 'No subscription yet: this organisation has every feature'}>
         <form onSubmit={save} className="grid gap-4 sm:grid-cols-2">
           <label className="block"><Label>Plan</Label>
-            <select className="input" value={form.planCode} onChange={(e) => setForm({ ...form, planCode: e.target.value })}>{plans.map((p) => <option key={p.code} value={p.code}>{p.name}{p.active ? '' : ' (off)'}</option>)}</select>
+            <Select className="input" value={form.planCode} onChange={(e) => setForm({ ...form, planCode: e.target.value })}>{plans.map((p) => <option key={p.code} value={p.code}>{p.name}{p.active ? '' : ' (off)'}</option>)}</Select>
           </label>
           <label className="block"><Label>Status</Label>
-            <select className="input" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as SubStatus })}>{(Object.keys(SUB_STATUS) as SubStatus[]).map((k) => <option key={k} value={k}>{SUB_STATUS[k][0]}</option>)}</select>
+            <Select className="input" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as SubStatus })}>{(Object.keys(SUB_STATUS) as SubStatus[]).map((k) => <option key={k} value={k}>{SUB_STATUS[k][0]}</option>)}</Select>
             <span className="mt-1 block text-xs text-muted">{{ TRIAL: 'Works until the trial end date.', ACTIVE: 'Works until the end date (none = no end).', PAST_DUE: 'Still works: a late renewal.', EXPIRED: 'No access until renewed.', CANCELLED: 'No access.' }[form.status]}</span>
           </label>
           {form.status === 'TRIAL'

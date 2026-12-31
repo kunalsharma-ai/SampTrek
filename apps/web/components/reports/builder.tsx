@@ -21,6 +21,7 @@ import { countryName, flag } from '@/lib/countries';
 import { downloadCsv } from '@/lib/csv';
 import { STATUS_LABEL } from '@/lib/types';
 import { downloadXlsx } from '@/lib/xlsx';
+import { countryLabel } from '@/components/country';
 
 export type ReportKind = 'overall' | 'client' | 'vendor' | 'conversion';
 type Dim = 'client' | 'contact' | 'vendor' | 'project' | 'pm' | 'sales' | 'type' | 'category' | 'market' | 'country' | 'targetGroup' | 'device' | 'os';
@@ -220,7 +221,7 @@ function show(c: Col, r: Row, currency: string): string {
     case 'approval': return APPROVAL_LABEL[String(v)] ?? String(v);
     default:
       if (c.key === 'projectType') return TYPE_LABEL[String(v)] ?? String(v);
-      if (c.key === 'countryCode') return `${flag(String(v))} ${String(v)}`;
+      if (c.key === 'countryCode') return countryLabel(String(v));
       return String(v);
   }
 }
@@ -386,7 +387,7 @@ export function ReportBuilder({ kind }: { kind: ReportKind }) {
             {kind !== 'conversion' && kind !== 'vendor' && <Field label="Sales person"><Combobox multiple options={o(opts?.salesPeople)} value={f.salesPersonIds} onChange={(v) => setF({ ...f, salesPersonIds: v })} placeholder="Anyone" /></Field>}
             {kind === 'conversion' && <Field label="Response status"><Combobox multiple options={(opts?.statuses ?? []).map((s) => ({ value: s, label: statusName(s) }))} value={f.statuses} onChange={(v) => setF({ ...f, statuses: v })} placeholder="Every status" /></Field>}
             {kind === 'conversion' && <Field label="Conversion status"><Combobox multiple options={Object.entries(APPROVAL_LABEL).map(([value, label]) => ({ value, label }))} value={f.approvals} onChange={(v) => setF({ ...f, approvals: v })} placeholder="Any" /></Field>}
-            <Field label="Country"><Combobox multiple options={(opts?.countries ?? []).map((c) => ({ value: c, label: `${flag(c)} ${countryName(c)}` }))} value={f.countryCodes} onChange={(v) => setF({ ...f, countryCodes: v })} placeholder="All countries" /></Field>
+            <Field label="Country"><Combobox multiple options={(opts?.countries ?? []).map((c) => ({ value: c, label: `${countryLabel(c)}` }))} value={f.countryCodes} onChange={(v) => setF({ ...f, countryCodes: v })} placeholder="All countries" /></Field>
           </div>
           <div className="flex flex-wrap gap-2">
             <button className="btn-primary" onClick={apply} disabled={loading}><Play className="h-4 w-4" /> Run report</button>

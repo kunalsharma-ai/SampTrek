@@ -8,6 +8,8 @@ import { get } from '@/lib/api';
 import { countryName, flag } from '@/lib/countries';
 import { downloadCsv } from '@/lib/csv';
 import { downloadXlsx } from '@/lib/xlsx';
+import { Select } from '@/components/form/select';
+import { Country } from '@/components/country';
 
 interface Row {
   uid: string;
@@ -39,7 +41,7 @@ const BASE_COLS: Col[] = [
   { key: 'uid', label: 'UID', text: (r) => r.uid, cell: (r) => <span className="font-mono text-xs">{r.uid}</span> },
   { key: 'respondentId', label: 'Respondent ID', text: (r) => r.respondentId, cell: (r) => <span className="font-mono text-xs">{r.respondentId}{r.test && <span className="ml-1.5 chip bg-info/15 text-info">test</span>}</span> },
   { key: 'vendor', label: 'Vendor (ID)', text: (r) => r.vendor },
-  { key: 'country', label: 'Country', text: (r) => countryName(r.country), cell: (r) => <span className="whitespace-nowrap">{flag(r.country)} {countryName(r.country)}</span> },
+  { key: 'country', label: 'Country', text: (r) => countryName(r.country), cell: (r) => <span className="whitespace-nowrap"><Country code={r.country} /></span> },
   { key: 'ipId', label: 'IP used', text: (r) => r.ipId ?? '', cell: (r) => <span className="font-mono text-xs" title="Hashed IP ID: the same ID means the same IP address">{r.ipId ?? '–'}</span> },
   { key: 'targetGroup', label: 'Target group', text: (r) => r.targetGroup ?? '' },
   { key: 'loi', label: 'LOI (min)', text: (r) => (r.loiMinutes == null ? '' : String(r.loiMinutes)) },
@@ -168,13 +170,13 @@ export function RespondentReport({ projectId, projectCode, vendorId, title, stat
           </label>
           <label className="flex items-center gap-2 text-xs text-muted">
             Show
-            <select className="input w-auto py-1.5" value={take} onChange={(e) => { setTake(Number(e.target.value)); setPage(0); }} aria-label="Entries per page">
+            <Select className="input w-auto py-1.5" value={take} onChange={(e) => { setTake(Number(e.target.value)); setPage(0); }} aria-label="Entries per page">
               {[10, 25, 50, 100].map((n) => <option key={n} value={n}>{n} entries</option>)}
-            </select>
+            </Select>
           </label>
-          <select className="input w-auto py-1.5 text-xs" value={status} onChange={(e) => { setStatus(e.target.value); setPage(0); }} aria-label="Outcome">
+          <Select className="input w-auto py-1.5 text-xs" value={status} onChange={(e) => { setStatus(e.target.value); setPage(0); }} aria-label="Outcome">
             {filters.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
-          </select>
+          </Select>
           {!vendorView && <label className="flex items-center gap-1.5 text-xs text-muted"><input type="checkbox" checked={includeTest} onChange={(e) => { setIncludeTest(e.target.checked); setPage(0); }} /> Test entries</label>}
           <div className="relative" ref={chooserRef}>
             <button className="btn-ghost px-2.5 py-1.5 text-xs" aria-expanded={chooser} onClick={() => setChooser(!chooser)}><Columns3 className="h-3.5 w-3.5" /> Fields ({shown.length}/{cols.length})</button>

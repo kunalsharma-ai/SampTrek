@@ -11,6 +11,7 @@ import { Empty, ErrorBox, Loading, PageHeader, Section, StatusChip } from '@/com
 import { get, post } from '@/lib/api';
 import { countryName, flag } from '@/lib/countries';
 import type { WonBid } from '@/lib/types';
+import { Country } from '@/components/country';
 
 const TABS = [
   { id: 'NEW', label: 'Waiting for setup' },
@@ -202,7 +203,7 @@ function WonBids() {
                               <tbody className="divide-y divide-line">
                                 {b.countries.map((c) => (
                                   <tr key={`${c.countryCode}${c.language ?? ''}`}>
-                                    <td className="td">{flag(c.countryCode)} {countryName(c.countryCode)}{c.language ? <span className="text-xs text-muted"> · {c.language}</span> : c.languageName ? <span className="text-xs text-muted"> · {c.languageName}</span> : null}{c.created && <span className="chip ml-2 bg-ok/15 text-ok">on the project</span>}</td>
+                                    <td className="td"><Country code={c.countryCode} />{c.language ? <span className="text-xs text-muted"> · {c.language}</span> : c.languageName ? <span className="text-xs text-muted"> · {c.languageName}</span> : null}{c.created && <span className="chip ml-2 bg-ok/15 text-ok">on the project</span>}</td>
                                     <td className="td text-right tabular-nums">{n0(c.sampleSize)}</td>
                                     <td className="td text-right tabular-nums">{n0(c.loiMinutes, ' min')}</td>
                                     <td className="td text-right tabular-nums">{n0(c.incidencePct, '%')}</td>

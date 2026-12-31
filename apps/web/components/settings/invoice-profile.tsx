@@ -3,6 +3,7 @@ import { FileText } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ErrorBox, Field, Loading, Section } from '@/components/ui';
 import { api, get } from '@/lib/api';
+import { PhoneInput } from '@/components/form/phone-input';
 
 type Profile = { legalName: string | null; address: string | null; taxId: string | null; email: string | null; phone: string | null; bankDetails: string | null; footer: string | null };
 const KEYS: (keyof Profile)[] = ['legalName', 'address', 'taxId', 'email', 'phone', 'bankDetails', 'footer'];
@@ -35,7 +36,7 @@ export function InvoiceProfileSettings({ isAdmin }: { isAdmin: boolean }) {
           <Field label="Address"><textarea className="input min-h-[5rem]" maxLength={1000} value={p.address} onChange={(e) => set('address', e.target.value)} /></Field>
           <Field label="Payment details" hint="Bank account, IBAN or SWIFT, UPI"><textarea className="input min-h-[5rem]" maxLength={1000} value={p.bankDetails} onChange={(e) => set('bankDetails', e.target.value)} /></Field>
           <Field label="Billing email"><input className="input" type="email" maxLength={200} value={p.email} onChange={(e) => set('email', e.target.value)} /></Field>
-          <Field label="Phone"><input className="input" maxLength={60} value={p.phone} onChange={(e) => set('phone', e.target.value)} /></Field>
+          <Field label="Phone"><PhoneInput maxLength={60} value={p.phone ?? ''} onChange={(v) => set('phone', v)} /></Field>
           <div className="md:col-span-2"><Field label="Footer" hint="A line at the foot of each page, for example registration details"><input className="input" maxLength={300} value={p.footer} onChange={(e) => set('footer', e.target.value)} /></Field></div>
           {isAdmin && <div className="flex justify-end md:col-span-2"><button className="btn-primary" onClick={save}>{saved ? 'Saved' : 'Save invoice details'}</button></div>}
         </fieldset>

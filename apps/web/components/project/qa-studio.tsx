@@ -7,6 +7,8 @@ import { post } from '@/lib/api';
 import { countryName, flag } from '@/lib/countries';
 import { OUTCOME_STATUSES, OutcomeStatus, STATUS_LABEL } from '@/lib/types';
 import type { ProjectDetail } from './types';
+import { Select } from '@/components/form/select';
+import { countryLabel } from '@/components/country';
 
 interface SimResult {
   input: { status: OutcomeStatus; uid: string; version: string; mode: string };
@@ -52,22 +54,22 @@ export function QaStudio({ project }: { project: ProjectDetail }) {
         ) : null}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_1fr_auto_auto]">
           <Field label="Country">
-            <select className="input" value={countryCode} onChange={(e) => { setCountry(e.target.value); setVendor(''); }}>
-              {project.countries.map((c) => <option key={c.id} value={c.countryCode}>{flag(c.countryCode)} {countryName(c.countryCode)}</option>)}
-            </select>
+            <Select className="input" value={countryCode} onChange={(e) => { setCountry(e.target.value); setVendor(''); }}>
+              {project.countries.map((c) => <option key={c.id} value={c.countryCode}>{countryLabel(c.countryCode)}</option>)}
+            </Select>
           </Field>
           <Field label="Vendor">
-            <select className="input" value={vid} onChange={(e) => setVendor(e.target.value)}>
+            <Select className="input" value={vid} onChange={(e) => setVendor(e.target.value)}>
               {vendors.map((a) => <option key={a.vendorId} value={a.vendorId}>{a.vendor.name}</option>)}
-            </select>
+            </Select>
           </Field>
           <Field label="Test UID"><input className="input font-mono text-xs" value={uid} onChange={(e) => setUid(e.target.value)} /></Field>
           <div className="flex items-end"><button className="btn-primary" disabled={busy || !vid} onClick={() => run(OUTCOME_STATUSES)}>Run all 8 statuses</button></div>
           <div className="flex items-end">
-            <select className="input" value="" disabled={busy || !vid} onChange={(e) => e.target.value && run([e.target.value as OutcomeStatus])} aria-label="Run one status">
+            <Select className="input" value="" disabled={busy || !vid} onChange={(e) => e.target.value && run([e.target.value as OutcomeStatus])} aria-label="Run one status">
               <option value="">Run one…</option>
               {OUTCOME_STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
-            </select>
+            </Select>
           </div>
         </div>
         {testLink && (

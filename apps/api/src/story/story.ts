@@ -80,7 +80,7 @@ export function securityOf(projects: { status: string; security: unknown }[]) {
 const PROJECT_SELECT = {
     id: true, projectCode: true, name: true, status: true, category: true, security: true, fieldStartAt: true, fieldEndAt: true, createdAt: true, completedAt: true, closedAt: true, clientId: true,
     projectManager: { select: { id: true, name: true } }, salesPerson: { select: { id: true, name: true } },
-    countries: { select: { countryCode: true, targetCompletes: true, completes: true, currency: true, status: true } },
+    countries: { select: { id: true, countryCode: true, targetCompletes: true, completes: true, currency: true, status: true, cpi: true, loiMinutes: true, irPercent: true } },
     _count: { select: { tasks: { where: { status: { in: ['OPEN', 'IN_PROGRESS'] } } } } },
 } satisfies Prisma.ProjectSelect;
 
@@ -181,7 +181,7 @@ export class StoryService {
   async client(org: string, id: string) {
     const c = await this.prisma.client.findFirst({
       where: { id, organizationId: org },
-      select: { id: true, name: true, code: true, status: true, website: true, billingAddress: true, taxId: true, createdAt: true, createdFrom: true, contacts: { orderBy: { name: 'asc' }, select: { id: true, name: true, email: true, phone: true } }, ...LOGO_SELECT },
+      select: { id: true, name: true, code: true, status: true, category: true, website: true, billingAddress: true, taxId: true, createdAt: true, createdFrom: true, contacts: { orderBy: { name: 'asc' }, select: { id: true, name: true, email: true, phone: true } }, ...LOGO_SELECT },
     });
     if (!c) throw new NotFoundException();
     const projects = await this.loadProjects({ organizationId: org, clientId: id });
@@ -193,6 +193,10 @@ export class StoryService {
       this.prisma.ticket.findMany({ where: { organizationId: org, clientId: id, status: { not: 'CLOSED' } }, orderBy: { lastMessageAt: 'desc' }, take: 8, select: { id: true, number: true, subject: true, status: true, kind: true, lastMessageAt: true } }),
       this.prisma.sharedFile.findMany({ where: { organizationId: org, clientId: id }, orderBy: { createdAt: 'desc' }, take: 8, select: { id: true, name: true, kind: true, size: true, createdAt: true } }),
       this.prisma.invoice.groupBy({ by: ['status', 'currency'], where: { organizationId: org, clientId: id }, _sum: { total: true }, _count: true }),
+    ]);
+    const [invoiceList, followUps] = await Promise.all([
+      this.prisma.invoice.findMany({ where: { organizationId: org, clientId: id }, orderBy: { createdAt: 'desc' }, take: 60, select: { id: true, number: true, status: true, currency: true, total: true, completes: true, issuedAt: true, dueAt: true, paidAt: true, createdAt: true, projectId: true } }),
+      ids.length ? this.prisma.task.findMany({ where: { organizationId: org, projectId: { in: ids }, status: { in: ['OPEN', 'IN_PROGRESS'] } }, orderBy: [{ dueAt: 'asc' }], take: 10, select: { id: true, title: true, status: true, priority: true, dueAt: true, projectId: true, assignee: { select: { id: true, name: true } } } }) : Promise.resolve([]),
     ]);
     const vendorTotals = await this.totals(org, { vendorAllocationId: { $in: allocs.map((a) => a.id) } }, 'vendorAllocationId');
     const vendors = new Map<string, { id: string; name: string; code: string; status: string; logoUrl: string | null; projects: Set<string>; completes: number; t: Totals }>();
@@ -225,13 +229,15 @@ export class StoryService {
       tickets,
       files,
       invoices: invoices.map((i) => ({ status: i.status, currency: i.currency, count: i._count, total: Math.round((i._sum.total ?? 0) * 100) / 100 })),
+      invoiceList: invoiceList.map((i) => ({ ...i, total: Math.round(i.total * 100) / 100, project: names.get(i.projectId)?.code ?? null })),
+      followUps: followUps.map((t) => ({ ...t, project: t.projectId ? names.get(t.projectId)?.code ?? null : null })),
     };
   }
 
   async vendor(org: string, id: string) {
     const v = await this.prisma.vendor.findFirst({
       where: { id, organizationId: org },
-      select: { id: true, name: true, code: true, status: true, website: true, contactName: true, contactEmail: true, contactPhone: true, payoutSharePercent: true, autoAssign: true, securityOverrides: true, createdAt: true, capacity: { select: { countryCode: true } }, ...LOGO_SELECT },
+      select: { id: true, name: true, code: true, status: true, category: true, uidParam: true, portalHidePayout: true, website: true, contactName: true, contactEmail: true, contactPhone: true, payoutSharePercent: true, autoAssign: true, securityOverrides: true, createdAt: true, capacity: { select: { countryCode: true } }, ...LOGO_SELECT },
     });
     if (!v) throw new NotFoundException();
     const allocs = await this.prisma.vendorAllocation.findMany({
@@ -248,6 +254,18 @@ export class StoryService {
       this.prisma.vendorBill.groupBy({ by: ['status', 'currency'], where: { organizationId: org, vendorId: id }, _sum: { total: true }, _count: true }),
       this.prisma.client.findMany({ where: { organizationId: org, id: { in: [...new Set(projects.map((p) => p.clientId))] } }, select: { id: true, name: true, code: true, ...LOGO_SELECT } }),
     ]);
+    const [billList, portalUsers] = await Promise.all([
+      this.prisma.vendorBill.findMany({ where: { organizationId: org, vendorId: id }, orderBy: { createdAt: 'desc' }, take: 60, select: { id: true, number: true, status: true, currency: true, total: true, completes: true, approvedAt: true, dueAt: true, paidAt: true, createdAt: true, paymentMode: true } }),
+      this.prisma.user.count({ where: { organizationId: org, vendorId: id } }).catch(() => 0),
+    ]);
+    // Rate card: the payout per complete this vendor has been given, per market and currency.
+    const rates = new Map<string, { countryCode: string; currency: string; min: number; max: number; sum: number; n: number; completes: number }>();
+    for (const a of allocs) {
+      const k = `${a.projectCountry.countryCode}|${a.projectCountry.currency}`;
+      const r = rates.get(k) ?? { countryCode: a.projectCountry.countryCode, currency: a.projectCountry.currency, min: a.cpi, max: a.cpi, sum: 0, n: 0, completes: 0 };
+      r.min = Math.min(r.min, a.cpi); r.max = Math.max(r.max, a.cpi); r.sum += a.cpi; r.n++; r.completes += a.completes;
+      rates.set(k, r);
+    }
     const perProject = new Map<string, { target: number; completes: number; links: number; active: number }>();
     for (const a of allocs) {
       const r = perProject.get(a.projectCountry.projectId) ?? { target: 0, completes: 0, links: 0, active: 0 };
@@ -277,6 +295,9 @@ export class StoryService {
       tickets,
       files,
       bills: bills.map((b) => ({ status: b.status, currency: b.currency, count: b._count, total: Math.round((b._sum.total ?? 0) * 100) / 100 })),
+      billList: billList.map((b) => ({ ...b, total: Math.round(b.total * 100) / 100 })),
+      rateCard: [...rates.values()].map(({ sum, n, ...r }) => ({ ...r, avg: Math.round((sum / n) * 100) / 100, links: n })).sort((a, b) => b.completes - a.completes),
+      portalUsers,
     };
   }
 
@@ -287,7 +308,7 @@ export class StoryService {
       this.totals(org, { projectId: id }, 'vendorAllocationId'),
       this.weekly(org, { projectId: id }),
       this.prisma.vendorAllocation.findMany({ where: { projectCountry: { projectId: id } }, select: { id: true, status: true, targetCompletes: true, completes: true, projectCountry: { select: { countryCode: true } }, vendor: { select: { id: true, name: true, code: true, ...LOGO_SELECT } } } }),
-      this.prisma.task.findMany({ where: { organizationId: org, projectId: id }, orderBy: [{ status: 'asc' }, { dueAt: 'asc' }], take: 60, select: { id: true, title: true, status: true, priority: true, dueAt: true, assignee: { select: { id: true, name: true } } } }),
+      this.prisma.task.findMany({ where: { organizationId: org, projectId: id }, orderBy: [{ status: 'asc' }, { dueAt: 'asc' }], take: 60, select: { id: true, title: true, status: true, priority: true, dueAt: true, createdAt: true, completedAt: true, assignee: { select: { id: true, name: true } } } }),
       this.prisma.client.findFirst({ where: { id: p.clientId, organizationId: org }, select: { id: true, name: true, code: true, website: true, ...LOGO_SELECT } }),
       this.prisma.respondentSession.count({ where: { organizationId: org, projectId: id, isTest: false, status: 'COMPLETE', approval: 'PENDING' } }),
       this.prisma.projectComment.findMany({ where: { projectId: id }, select: { authorId: true }, distinct: ['authorId'], take: 20 }).catch(() => [] as { authorId: string }[]),
@@ -300,6 +321,17 @@ export class StoryService {
       if (t) for (const k of Object.keys(v.t) as (keyof Totals)[]) v.t[k] += t[k];
       vendors.set(a.vendor.id, v);
     }
+    // Money per currency: budget = client CPI × target per market; earned and vendor cost from the completes.
+    const byCountry = await this.totals(org, { projectId: id }, 'projectCountryId');
+    const money = new Map<string, { currency: string; budget: number; revenue: number; cost: number; vendorBudget: number }>();
+    for (const c of p.countries) {
+      const m = money.get(c.currency) ?? { currency: c.currency, budget: 0, revenue: 0, cost: 0, vendorBudget: 0 };
+      m.budget += c.cpi * c.targetCompletes;
+      const t = byCountry.per.get(c.id);
+      if (t) { m.revenue += t.revenue; m.cost += t.payout; }
+      money.set(c.currency, m);
+    }
+    const r2 = (n: number) => Math.round(n * 100) / 100;
     const memberIds = [...new Set([...team.map((t) => t.authorId), ...tasks.map((t) => t.assignee?.id).filter(Boolean) as string[]])].filter((x) => x !== p.projectManager.id && x !== p.salesPerson?.id);
     const members = memberIds.length ? await this.prisma.user.findMany({ where: { id: { in: memberIds }, organizationId: org }, select: { id: true, name: true, role: true } }) : [];
     const now = Date.now();
@@ -311,13 +343,15 @@ export class StoryService {
       quality: qualityOf(stats.all),
       security: { ...security, scope: 'project' },
       trend,
-      markets: p.countries.map((c) => ({ countryCode: c.countryCode, status: c.status, target: c.targetCompletes, completes: c.completes, progress: c.targetCompletes ? Math.min(1, c.completes / c.targetCompletes) : null })),
+      markets: p.countries.map((c) => ({ countryCode: c.countryCode, status: c.status, target: c.targetCompletes, completes: c.completes, progress: c.targetCompletes ? Math.min(1, c.completes / c.targetCompletes) : null, loi: c.loiMinutes, ir: c.irPercent })),
+      money: [...money.values()].map((m) => ({ currency: m.currency, budget: r2(m.budget), revenue: r2(m.revenue), cost: r2(m.cost), profit: r2(m.revenue - m.cost) })),
       vendors: [...vendors.values()].map(({ t, ...v }) => ({ ...v, clicks: t.clicks, quality: qualityOf(t).score, conversion: qualityOf(t).conversion })).sort((a, b) => b.completes - a.completes),
       tasks: {
         open: tasks.filter((t) => t.status === 'OPEN' || t.status === 'IN_PROGRESS').length,
         done: tasks.filter((t) => t.status === 'DONE').length,
         overdue: tasks.filter((t) => (t.status === 'OPEN' || t.status === 'IN_PROGRESS') && t.dueAt && t.dueAt.getTime() < now).length,
         upcoming: tasks.filter((t) => (t.status === 'OPEN' || t.status === 'IN_PROGRESS')).slice(0, 6),
+        all: tasks.filter((t) => t.status !== 'CANCELLED').slice(0, 24),
       },
       team: { manager: p.projectManager, sales: p.salesPerson, members },
       approvals,

@@ -3,6 +3,7 @@ import clsx from 'clsx';
 import { Check } from 'lucide-react';
 import { KeyboardEvent, ReactNode, useRef } from 'react';
 import { useFieldIds } from './field';
+import { ClearOptionIcon } from '@/components/field-icon';
 
 export interface Choice { value: string; label: string; description?: string; icon?: ReactNode; disabled?: boolean }
 
@@ -33,7 +34,7 @@ export function RadioCards({ items, value, onChange, columns = 3 }: { items: Cho
           <button key={i.value} type="button" role="radio" aria-checked={on} data-value={i.value} disabled={i.disabled} tabIndex={i.value === focusable ? 0 : -1} onClick={() => onChange(i.value)}
             className={clsx('relative flex items-start gap-3 rounded-lg border p-3 text-left transition-[border-color,box-shadow,background-color] duration-[var(--dur)]',
               on ? 'border-brand bg-brand/5 shadow-[0_0_0_1px_rgb(var(--brand))]' : 'border-line bg-panel hover:border-muted/60', i.disabled && 'cursor-not-allowed opacity-50')}>
-            {i.icon && <span className={clsx('mt-0.5 shrink-0', on ? 'text-brand' : 'text-muted')}>{i.icon}</span>}
+            {i.icon ? <span className={clsx('mt-0.5 shrink-0', on ? 'text-brand' : 'text-muted')}>{i.icon}</span> : typeof i.label === 'string' && <ClearOptionIcon label={i.label} />}
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-medium">{i.label}</span>
               {i.description && <span className="mt-0.5 block text-xs text-muted">{i.description}</span>}
@@ -67,6 +68,7 @@ export function CheckboxGroup({ items, value, onChange, columns = 2, selectAll }
               <span className={clsx('mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded border transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-brand peer-focus-visible:ring-offset-1', on ? 'border-brand bg-brand text-brand-ink' : 'border-line bg-panel')} aria-hidden>
                 {on && <Check className="h-3 w-3" strokeWidth={3} />}
               </span>
+              {typeof i.label === 'string' && <ClearOptionIcon label={i.label} className="-my-0.5" />}
               <span className="min-w-0 text-sm">{i.label}{i.description && <span className="block text-xs text-muted">{i.description}</span>}</span>
             </label>
           );

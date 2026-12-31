@@ -15,6 +15,8 @@ import { VENDOR_FALLBACK, VENDOR_REDIRECT_MACRO } from '@/lib/contact-rules';
 import { RedirectSigning } from './redirect-signing';
 import { RedirectVersions, Version } from './redirect-versions';
 import type { ProjectDetail } from './types';
+import { Select } from '@/components/form/select';
+import { Country, countryLabel } from '@/components/country';
 
 interface Issue { level: 'error' | 'warning'; message: string; status?: string; scope?: { countryCode?: string; vendorId?: string } }
 interface Policy {
@@ -305,9 +307,9 @@ export function RedirectsTab({ project, editable, reload }: { project: ProjectDe
                   <tr key={s}>
                     <td className="td font-medium">{STATUS_LABEL[s]}</td>
                     <td className="td">
-                      <select className="input w-28 px-2 py-1" disabled={ro || mode !== 'HYBRID'} value={r ? (mode === 'HYBRID' ? r.type : mode) : mode === 'HYBRID' ? 'DYNAMIC' : mode} onChange={(e) => setProjectRule(s, { type: e.target.value as RuleType, ...(e.target.value === 'API' && usesVendor(r) ? { url: '' } : {}) })}>
+                      <Select className="input w-28 px-2 py-1" disabled={ro || mode !== 'HYBRID'} value={r ? (mode === 'HYBRID' ? r.type : mode) : mode === 'HYBRID' ? 'DYNAMIC' : mode} onChange={(e) => setProjectRule(s, { type: e.target.value as RuleType, ...(e.target.value === 'API' && usesVendor(r) ? { url: '' } : {}) })}>
                         <option value="STATIC">Static</option><option value="DYNAMIC">Dynamic</option>{mode === 'HYBRID' && <option value="API">API</option>}
-                      </select>
+                      </Select>
                     </td>
                     <td className="td w-full">
                       {r?.type !== 'API' && (
@@ -356,7 +358,7 @@ export function RedirectsTab({ project, editable, reload }: { project: ProjectDe
               <tbody className="divide-y divide-line">
                 {overrides.map((r, i) => (
                   <tr key={i}>
-                    <td className="td">{[r.scope?.vendorId && vendorName[r.scope.vendorId], r.scope?.countryCode && `${flag(r.scope.countryCode)} ${r.scope.countryCode}`].filter(Boolean).join(' + ')}</td>
+                    <td className="td">{[r.scope?.vendorId && vendorName[r.scope.vendorId], r.scope?.countryCode && `${countryLabel(r.scope.countryCode)}`].filter(Boolean).join(' + ')}</td>
                     <td className="td">{STATUS_LABEL[r.status]}</td>
                     <td className="td">{(mode === 'HYBRID' ? r.type : mode).toLowerCase()}</td>
                     <td className="td min-w-[280px]">
@@ -376,24 +378,24 @@ export function RedirectsTab({ project, editable, reload }: { project: ProjectDe
         {editable && (
           <div className="grid grid-cols-1 gap-3 rounded-lg bg-sunken/60 p-4 md:grid-cols-[200px_200px_150px_110px_1fr_auto]">
             <Field label="Country" help="redirect.override.country">
-              <select className="input" value={override.countryCode ?? ''} onChange={(e) => setOverride({ ...override, countryCode: e.target.value || undefined })}>
-                <option value="">Any</option>{policy.countries.length > 1 && <option value={EACH}>Every market (one rule each)</option>}{policy.countries.map((c) => <option key={c} value={c}>{flag(c)} {c}</option>)}
-              </select>
+              <Select className="input" value={override.countryCode ?? ''} onChange={(e) => setOverride({ ...override, countryCode: e.target.value || undefined })}>
+                <option value="">Any</option>{policy.countries.length > 1 && <option value={EACH}>Every market (one rule each)</option>}{policy.countries.map((c) => <option key={c} value={c}>{countryLabel(c)}</option>)}
+              </Select>
             </Field>
             <Field label="Vendor" help="redirect.override.vendor">
-              <select className="input" value={override.vendorId ?? ''} onChange={(e) => setOverride({ ...override, vendorId: e.target.value || undefined })}>
+              <Select className="input" value={override.vendorId ?? ''} onChange={(e) => setOverride({ ...override, vendorId: e.target.value || undefined })}>
                 <option value="">Any</option>{policy.vendors.length > 1 && <option value={EACH}>Every vendor (one rule each)</option>}{policy.vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
-              </select>
+              </Select>
             </Field>
             <Field label="Status" help="redirect.override.status">
-              <select className="input" value={override.status} onChange={(e) => setOverride({ ...override, status: e.target.value as OutcomeStatus })}>
+              <Select className="input" value={override.status} onChange={(e) => setOverride({ ...override, status: e.target.value as OutcomeStatus })}>
                 {OUTCOME_STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}<option value={EACH}>Every status</option>
-              </select>
+              </Select>
             </Field>
             <Field label="Type">
-              <select className="input" disabled={mode !== 'HYBRID'} value={mode === 'HYBRID' ? override.type : mode} onChange={(e) => setOverride({ ...override, type: e.target.value as RuleType })}>
+              <Select className="input" disabled={mode !== 'HYBRID'} value={mode === 'HYBRID' ? override.type : mode} onChange={(e) => setOverride({ ...override, type: e.target.value as RuleType })}>
                 <option value="STATIC">Static</option><option value="DYNAMIC">Dynamic</option>{mode === 'HYBRID' && <option value="API">API</option>}
-              </select>
+              </Select>
             </Field>
             <Field label={mode === 'HYBRID' && override.type === 'API' ? 'Endpoint' : 'URL'}>
               <input className="input font-mono text-xs" value={override.url ?? ''} onChange={(e) => setOverride({ ...override, url: e.target.value })} />
@@ -409,13 +411,13 @@ export function RedirectsTab({ project, editable, reload }: { project: ProjectDe
         <div className="space-y-2">
           {config.params.map((p, i) => (
             <div key={i} className="grid items-center gap-2 sm:grid-cols-[170px_1fr_200px_110px_40px]">
-              <select className="input" disabled={ro} value={p.canonical} onChange={(e) => setParam(i, { canonical: e.target.value })}>
+              <Select className="input" disabled={ro} value={p.canonical} onChange={(e) => setParam(i, { canonical: e.target.value })}>
                 {CANONICAL.map((c) => <option key={c} value={c}>{CANONICAL_LABEL[c]}</option>)}
-              </select>
+              </Select>
               <input className="input font-mono text-xs" disabled={ro} value={p.alias} onChange={(e) => setParam(i, { alias: e.target.value })} aria-label="Parameter name" />
-              <select className="input" disabled={ro} value={p.scope?.vendorId ?? ''} onChange={(e) => setParam(i, { scope: e.target.value ? { vendorId: e.target.value } : undefined })}>
+              <Select className="input" disabled={ro} value={p.scope?.vendorId ?? ''} onChange={(e) => setParam(i, { scope: e.target.value ? { vendorId: e.target.value } : undefined })}>
                 <option value="">All vendors</option>{policy.vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
-              </select>
+              </Select>
               <label className="flex items-center gap-2 text-xs text-muted"><input type="checkbox" disabled={ro} checked={p.required} onChange={(e) => setParam(i, { required: e.target.checked })} /> Required</label>
               {editable && <button className="btn-ghost p-1.5" aria-label="Remove mapping" onClick={() => edit({ ...config, params: config.params.filter((_, n) => n !== i) })}><Trash2 className="h-3.5 w-3.5" /></button>}
             </div>
@@ -452,7 +454,7 @@ export function RedirectsTab({ project, editable, reload }: { project: ProjectDe
               <tbody className="divide-y divide-line">
                 {effective.map((r, i) => (
                   <tr key={i} className={r.usedFallback ? 'bg-warn/5' : undefined}>
-                    <td className="td">{flag(r.countryCode)} {r.countryCode}</td>
+                    <td className="td"><Country code={r.countryCode} /></td>
                     <td className="td">{r.vendor.name}</td>
                     <td className="td">{STATUS_LABEL[r.status]}</td>
                     <td className="td text-xs">{r.source ?? <span className="text-warn">fallback</span>}{r.type && <span className="text-muted"> · {r.type.toLowerCase()}</span>}</td>

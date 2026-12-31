@@ -9,6 +9,7 @@ import { ModelTab } from './model';
 import { RateCardTab, SimulatorTab } from './rate-card';
 import { SimpleMarketplace } from './simple';
 import { TemplatesTab } from './templates';
+import { Select } from '@/components/form/select';
 
 type Panel = 't2o' | 'mfr' | 'mho';
 type State = '' | 'on' | 'off' | 'restricted' | 'blocked';
@@ -145,12 +146,12 @@ function Catalogue({ summary, reload }: { summary: Summary; reload: () => void }
       <Section title="Import a panel workbook" actions={
         <>
           {p.active && (
-            <select className="input h-9 w-auto text-sm" disabled={busy} value="" aria-label={`Download ${p.name}`} onChange={(e) => {
+            <Select className="input h-9 w-auto text-sm" disabled={busy} value="" aria-label={`Download ${p.name}`} onChange={(e) => {
               const f = e.target.value; e.target.value = '';
               if (f) downloadFile(`/super-admin/marketplace/catalogue/${p.panel}/export?format=${f}`, `${p.name} attributes and options.${f}`).catch(setError);
             }}>
               <option value="">Download {p.name}…</option><option value="xlsx">Excel (.xlsx)</option><option value="csv">CSV</option><option value="docx">Word (.docx)</option><option value="html">HTML</option>
-            </select>
+            </Select>
           )}
           <input ref={file} type="file" accept=".xlsx,.csv,.docx,.html,.htm" className="hidden" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
           <button className="btn-primary" disabled={busy} onClick={() => file.current?.click()}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}{busy ? 'Importing…' : 'Choose file'}</button>
@@ -227,12 +228,12 @@ function Attributes({ panel, summary }: { panel: Panel; summary: Summary }) {
     <Section title="Attributes">
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="relative"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted" /><input className="input w-64 pl-8" placeholder="Search name, key or section" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-        <select className="input w-48" value={audience} onChange={(e) => setAudience(e.target.value)} aria-label="Audience">
+        <Select className="input w-48" value={audience} onChange={(e) => setAudience(e.target.value)} aria-label="Audience">
           <option value="">All audiences</option>{audiences.map((a) => <option key={a} value={a}>{summary.audiences[a] ?? a}</option>)}
-        </select>
-        <select className="input w-56" value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category">
+        </Select>
+        <Select className="input w-56" value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category">
           <option value="">All categories</option>{summary.categories.map((c) => <option key={c}>{c}</option>)}
-        </select>
+        </Select>
         <label className="flex items-center gap-2 text-sm"><Toggle checked={filterable} onChange={setFilterable} />Hide personal data</label>
       </div>
       <ErrorBox error={error} />
@@ -394,23 +395,23 @@ function Targeting({ summary, reload }: { summary: Summary; reload: () => void }
       </div>
       <Section title="Targeting availability" actions={
         <div className="flex items-center gap-2">
-          <select className="input h-9 w-auto text-sm" value="" aria-label="Download sheet" onChange={(e) => { const f = e.target.value; e.target.value = ''; if (f) downloadFile(`/super-admin/marketplace/attributes/export?format=${f}${panel ? `&panel=${panel}` : ''}`, `targeting-availability.${f}`).catch(setError); }}>
+          <Select className="input h-9 w-auto text-sm" value="" aria-label="Download sheet" onChange={(e) => { const f = e.target.value; e.target.value = ''; if (f) downloadFile(`/super-admin/marketplace/attributes/export?format=${f}${panel ? `&panel=${panel}` : ''}`, `targeting-availability.${f}`).catch(setError); }}>
             <option value="">Download sheet…</option><option value="xlsx">Excel (.xlsx)</option><option value="csv">CSV</option>
-          </select>
+          </Select>
           <input ref={sheet} type="file" accept=".xlsx,.csv,.docx,.html,.htm" className="hidden" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
           <button className="btn-ghost h-9 text-sm" disabled={!!busy} onClick={() => sheet.current?.click()}>{busy === 'sheet' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}Upload sheet</button>
         </div>}>
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <div className="relative"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted" /><input className="input w-64 pl-8" placeholder="Search name, question or key" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-          <select className="input w-48" value={panel} onChange={(e) => setPanel(e.target.value as Panel | '')} aria-label="Panel">
+          <Select className="input w-48" value={panel} onChange={(e) => setPanel(e.target.value as Panel | '')} aria-label="Panel">
             <option value="">All panels</option>{summary.panels.map((p) => <option key={p.panel} value={p.panel}>{p.name}</option>)}
-          </select>
-          <select className="input w-48" value={state} onChange={(e) => setState(e.target.value as State)} aria-label="Availability">
+          </Select>
+          <Select className="input w-48" value={state} onChange={(e) => setState(e.target.value as State)} aria-label="Availability">
             <option value="">Everything</option><option value="on">Offered</option><option value="off">Switched off</option><option value="blocked">Never offered</option>
-          </select>
-          <select className="input w-auto" value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))} aria-label="Rows per page">
+          </Select>
+          <Select className="input w-auto" value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))} aria-label="Rows per page">
             {[25, 50, 100, 200].map((n) => <option key={n} value={n}>{n} per page</option>)}
-          </select>
+          </Select>
         </div>
         {note && <div className="mb-3 flex items-center gap-2 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800"><CheckCircle2 className="h-4 w-4" />{note}</div>}
         <ErrorBox error={error} />

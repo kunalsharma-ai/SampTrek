@@ -9,6 +9,7 @@ import { canEdit, useMe } from '@/components/me';
 import { ErrorBox, Loading } from '@/components/ui';
 import { api, get } from '@/lib/api';
 import { Label } from '@/components/help';
+import { Select } from '@/components/form/select';
 
 const amt = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2, minimumFractionDigits: 2 });
 
@@ -74,7 +75,7 @@ export default function BillPage() {
       )}
       {editable && bill.status === 'APPROVED' && (
         <div className="no-print card mb-4 flex flex-wrap items-end gap-3 p-4">
-          <label><Label>Mode of payment</Label><select className="input w-44" value={payMode} onChange={(e) => setPayMode(e.target.value)}>{Object.entries(PAYMENT_MODES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+          <label><Label>Mode of payment</Label><Select className="input w-44" value={payMode} onChange={(e) => setPayMode(e.target.value)}>{Object.entries(PAYMENT_MODES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></label>
           <label><Label>Paid on</Label><input type="date" className="input w-40" max={new Date().toISOString().slice(0, 10)} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} /></label>
           <label><Label>Payment reference</Label><input className="input w-56" placeholder="Bank transfer ID" maxLength={120} value={payRef} onChange={(e) => setPayRef(e.target.value)} /></label>
           <button className="btn-primary" disabled={busy || !paidOn} onClick={() => change({ status: 'PAID', paymentMode: payMode, paidOn, ...(payRef.trim() ? { paymentReference: payRef.trim() } : {}) }, `Record payment of ${bill.currency} ${amt.format(bill.total)} to ${bill.vendor.name} by ${PAYMENT_MODES[payMode]} on ${paidOn}?`)}>Mark as paid</button>

@@ -10,6 +10,7 @@ import { ArrowLeft, Check, ChevronRight, Loader2, RotateCcw, Search, X } from 'l
 import { ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { ErrorBox, Loading } from '@/components/ui';
 import { api, get } from '@/lib/api';
+import { Select } from '@/components/form/select';
 
 type Panel = 't2o' | 'mfr' | 'mho';
 type View = 'home' | 'prices' | 'targets' | 'reach' | 'check';
@@ -462,10 +463,10 @@ function Answers({ r, pending, setPending, onClose }: { r: Question; pending: Pe
         </div>
         {countries.length > 0 && (
           <label className="mt-4 flex items-center gap-2 text-sm text-muted">Country
-            <select className="input w-48" value={country} onChange={(e) => setCountry(e.target.value)}>
+            <Select className="input w-48" value={country} onChange={(e) => setCountry(e.target.value)}>
               <option value="">All countries</option>
               {countries.map((c) => <option key={c} value={c}>{c}</option>)}
-            </select>
+            </Select>
           </label>
         )}
         {error ? <ErrorBox error={error} /> : null}
@@ -559,8 +560,8 @@ function CheckPrice({ card, onExpert }: { card: Card; onExpert: () => void }) {
       <h2 className="text-2xl font-semibold text-ink">Check a price</h2>
       <p className="mt-1 text-sm text-muted">This uses the saved rate card, the same way a Marketplace user is priced.</p>
       <div className="mt-4 grid gap-3 rounded-2xl bg-white p-5 shadow-sm sm:grid-cols-2 lg:grid-cols-5">
-        <L label="Country"><select className="input" value={country} onChange={(e) => setCountry(e.target.value)}>{markets.map((m) => <option key={m[0]} value={card.data.iso[m[0]]}>{m[0]}</option>)}</select></L>
-        <L label="Who"><select className="input" value={audience} onChange={(e) => setAudience(e.target.value)}>{AUDIENCE_NAMES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></L>
+        <L label="Country"><Select className="input" value={country} onChange={(e) => setCountry(e.target.value)}>{markets.map((m) => <option key={m[0]} value={card.data.iso[m[0]]}>{m[0]}</option>)}</Select></L>
+        <L label="Who"><Select className="input" value={audience} onChange={(e) => setAudience(e.target.value)}>{AUDIENCE_NAMES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></L>
         <L label="Survey length (minutes)"><input type="number" className="input" min={1} max={60} value={loi} onChange={(e) => setLoi(Math.max(1, Number(e.target.value)))} /></L>
         <L label="How many qualify (%)"><input type="number" className="input" min={1} max={100} value={ir} onChange={(e) => setIr(Math.max(1, Number(e.target.value)))} /></L>
         <L label="Completes"><input type="number" className="input" min={1} value={n} onChange={(e) => setN(Math.max(1, Number(e.target.value)))} /></L>

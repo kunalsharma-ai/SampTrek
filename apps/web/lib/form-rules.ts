@@ -10,7 +10,7 @@ export interface DayRange { from: string | null; to: string | null }
 
 export type Values = Record<string, unknown>;
 export type FieldType =
-  | 'text' | 'email' | 'url' | 'number' | 'textarea' | 'richtext'
+  | 'text' | 'email' | 'url' | 'number' | 'textarea' | 'richtext' | 'phone'
   | 'select' | 'multiselect' | 'country' | 'countries' | 'currency'
   | 'date' | 'daterange' | 'radiocards' | 'checkboxes' | 'segmented' | 'switch' | 'tags' | 'file' | 'group' | 'color';
 

@@ -9,6 +9,10 @@ import { api, get, patch } from '@/lib/api';
 import { flag } from '@/lib/countries';
 import { Label } from '@/components/help';
 import { InfoTip } from '@/components/help';
+import { Select } from '@/components/form/select';
+import { Country } from '@/components/country';
+import { AddableSelect } from '@/components/form/option-select';
+import { QUOTA_GROUPS } from '@/lib/master-data';
 
 type Source = 'device' | 'gate' | 'prescreen';
 export interface Condition { source: Source; questionId?: string; values?: string[]; min?: number; max?: number }
@@ -74,7 +78,7 @@ export function QuotasTab({ project, editable }: { project: ProjectDetail; edita
           <Section
             key={c.id}
             help="project.quotaMarket"
-            title={<span className="flex items-center gap-2">{flag(c.countryCode)} {c.countryCode} · {c.language.toUpperCase()} <StatusChip status={c.status} /></span>}
+            title={<span className="flex items-center gap-2"><Country code={c.countryCode} /> · {c.language.toUpperCase()} <StatusChip status={c.status} /></span>}
             actions={
               <div className="flex items-center gap-3">
                 <span className="text-xs text-muted tabular-nums">{c.completes} / {c.targetCompletes} market completes</span>
@@ -201,14 +205,14 @@ function CellEditor({ view, project, country, onClose, onSaved }: { view: QuotaV
 
   const choiceFields = fields.filter((f) => f.q.type !== 'number');
   return (
-    <Section help="project.quotaMarket" title={<span>{flag(country.countryCode)} {country.countryCode} · edit quota cells</span>} actions={<button className="btn-ghost px-2 py-1 text-xs" onClick={onClose}><X className="h-3.5 w-3.5" /> Cancel</button>}>
+    <Section help="project.quotaMarket" title={<span><Country code={country.countryCode} /> · edit quota cells</span>} actions={<button className="btn-ghost px-2 py-1 text-xs" onClick={onClose}><X className="h-3.5 w-3.5" /> Cancel</button>}>
       <div className="mb-4 flex flex-wrap items-end gap-2 rounded-lg border border-dashed border-line p-3">
         <label className="min-w-[220px] flex-1">
           <Label>Quick add: one cell per answer of</Label>
-          <select className="input" value={from} onChange={(e) => setFrom(e.target.value)}>
+          <Select className="input" value={from} onChange={(e) => setFrom(e.target.value)}>
             <option value="">Choose a question…</option>
             {choiceFields.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}
-          </select>
+          </Select>
         </label>
         <button className="btn-ghost" disabled={!from} onClick={addGroup}><Wand2 className="h-4 w-4" /> Add cells</button>
         <span className="w-full text-xs text-muted">Targets start as an even split of the market target ({country.targetCompletes}); adjust them below.</span>
@@ -219,7 +223,7 @@ function CellEditor({ view, project, country, onClose, onSaved }: { view: QuotaV
         {cells.map((cell, i) => (
           <div key={cell.id ?? `new-${i}`} className="rounded-lg border border-line p-3">
             <div className="grid gap-2 sm:grid-cols-[1fr_1.4fr_110px_auto]">
-              <label><Label>Group</Label><input className="input" placeholder="e.g. Gender" value={cell.group} onChange={(e) => set(i, { group: e.target.value })} /></label>
+              <div><Label>Group</Label><AddableSelect field="quotaGroup" base={QUOTA_GROUPS} value={cell.group} onChange={(v) => set(i, { group: v })} placeholder="e.g. Gender" clearable /></div>
               <label><Label>Cell name</Label><input className="input" value={cell.name} onChange={(e) => set(i, { name: e.target.value })} /></label>
               <label><Label>Target</Label><input className="input tabular-nums" type="number" min={1} value={cell.target} onChange={(e) => set(i, { target: Number(e.target.value) })} /></label>
               <div className="flex items-end">
@@ -233,10 +237,10 @@ function CellEditor({ view, project, country, onClose, onSaved }: { view: QuotaV
                 return (
                   <div key={j} className="flex flex-wrap items-center gap-2 rounded-md bg-sunken/60 p-2">
                     {j > 0 && <span className="text-xs font-medium text-muted">and</span>}
-                    <select className="input w-auto max-w-full flex-1 py-1 text-sm sm:max-w-[280px]" value={keyOf(c)} onChange={(e) => setCond(i, j, condFromKey(e.target.value))} aria-label="Question">
+                    <Select className="input w-auto max-w-full flex-1 py-1 text-sm sm:max-w-[280px]" value={keyOf(c)} onChange={(e) => setCond(i, j, condFromKey(e.target.value))} aria-label="Question">
                       {!q && <option value={keyOf(c)}>{c.questionId} (missing)</option>}
                       {fields.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}
-                    </select>
+                    </Select>
                     {c.source === 'device' && <InfoTip id="quota.device" />}
                     {q?.type === 'number' ? (
                       <span className="flex items-center gap-1 text-sm">

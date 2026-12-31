@@ -9,6 +9,7 @@ import { EMAIL } from '@/lib/contact-rules';
 import { maskEmail } from '@/lib/mask';
 import { suggestCode } from '@/lib/suggest';
 import { LogoPicker, PartyLogo, uploadLogo } from './logo';
+import { PhoneInput } from '@/components/form/phone-input';
 
 export interface PartyOpt { id: string; name: string; code: string; status?: string; logoUrl?: string | null }
 export interface ContactOpt { id: string; name: string; email: string | null; phone: string | null }
@@ -125,7 +126,7 @@ export function QuickAddContact({ client, initialName, onCreated, onClose }: { c
         <Field label="Name *"><input className="input" autoFocus value={name} onChange={(e) => setName(e.target.value)} /></Field>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Email *"><input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
-          <Field label="Phone"><input className="input" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+44 20 7946 0000" /></Field>
+          <Field label="Phone"><PhoneInput value={phone} onChange={setPhone} /></Field>
         </div>
         <ErrorBox error={error} />
         <div className="flex justify-end gap-2">

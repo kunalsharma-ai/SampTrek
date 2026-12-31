@@ -15,6 +15,7 @@ the list. The old **Dropdown options** page now opens Master data.
 | Department | User.department | yes |
 | Designation | User.designation | yes |
 | Document category | SharedFile.category | yes |
+| Quota group | QuotaCell.group | yes |
 | Language | market language | no (live links use it) |
 | Link variable (UID parameter) | vendor uidParam | no (live links use it) |
 
@@ -66,6 +67,12 @@ Types: text, number, date, dropdown, multi-select, checkbox, email, phone, URL, 
 - Deleting a field asks first and shows how many records have a value for it.
 
 API: `GET/POST /custom-fields`, `PATCH/DELETE /custom-fields/:id`, `GET /custom-fields/usage?module=`.
+
+## Who may change master data
+
+Feature **Master data** in Features & access (Admins and project managers by default). People
+without it can pick values but not add, rename or hide them. The Super Admin can switch it off
+per organisation. Reading options never needs it.
 
 ## Departments and designations
 

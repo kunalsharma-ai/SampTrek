@@ -7,6 +7,8 @@ import { Empty, ErrorBox, Loading, PageHeader, Progress, Section, StatusChip, mo
 import { get, post } from '@/lib/api';
 import { countryName, flag } from '@/lib/countries';
 import { downloadCsv } from '@/lib/csv';
+import { Select } from '@/components/form/select';
+import { Country } from '@/components/country';
 
 interface Detail {
   id: string; projectCode: string; workOrderNo: string | null; name: string; status: string; category: string;
@@ -85,7 +87,7 @@ export default function ClientProject() {
             <tbody className="divide-y divide-line">
               {d.countries.map((c) => (
                 <tr key={c.id}>
-                  <td className="td">{flag(c.countryCode)} {countryName(c.countryCode)} <span className="text-muted">({c.language})</span>{c.targetGroup && <div className="text-xs text-muted">{c.targetGroup}</div>}</td>
+                  <td className="td"><Country code={c.countryCode} /> <span className="text-muted">({c.language})</span>{c.targetGroup && <div className="text-xs text-muted">{c.targetGroup}</div>}</td>
                   <td className="td"><StatusChip status={c.status} /></td>
                   <td className="td"><Progress value={c.completes} max={c.targetCompletes} /></td>
                   <td className="td">{c.loiMinutes} min</td>
@@ -105,9 +107,9 @@ export default function ClientProject() {
         title="Completes"
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <select className="input w-40 py-1.5" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter by approval">
+            <Select className="input w-40 py-1.5" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter by approval">
               <option value="PENDING">Pending</option><option value="APPROVED">Approved</option><option value="REJECTED">Rejected</option><option value="">All</option>
-            </select>
+            </Select>
             <button
               className="btn-ghost px-2.5 py-1.5 text-xs"
               disabled={!rows?.length}
@@ -148,7 +150,7 @@ export default function ClientProject() {
                       )}
                     </td>
                     <td className="td font-mono text-xs">{r.token}{r.outcomeVerified && <span title="Confirmed by your survey platform"><ShieldCheck className="ml-1.5 inline h-3.5 w-3.5 text-ok" /></span>}</td>
-                    <td className="td">{flag(r.projectCountry.countryCode)} {r.projectCountry.countryCode}</td>
+                    <td className="td"><Country code={r.projectCountry.countryCode} /></td>
                     <td className="td text-xs">{r.approval.toLowerCase()}</td>
                     <td className="td tabular-nums">{r.revenue ? money(r.revenue, r.projectCountry.currency) : '–'}</td>
                     <td className="td text-xs text-muted">{new Date(r.outcomeAt).toLocaleString()}</td>

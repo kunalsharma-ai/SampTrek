@@ -12,6 +12,7 @@ import { CATEGORIES } from '@/lib/types';
 import { PROJECT_STATUS_STYLE, canBulkMove } from '@/lib/project-status';
 import clsx from 'clsx';
 import { useCustomOptions } from '@/components/form/option-select';
+import { Select } from '@/components/form/select';
 
 interface Row {
   id: string; projectCode: string; workOrderNo: string | null; name: string; status: string; category: string;
@@ -224,10 +225,10 @@ export default function ProjectsPage() {
           <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted" />
           <input className="input pl-9" placeholder="Search name, project ID or work order" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
         </label>
-        <select className="input" value={category} onChange={(e) => { setCategory(e.target.value); setPage(1); }} aria-label="Category">
+        <Select className="input" value={category} onChange={(e) => { setCategory(e.target.value); setPage(1); }} aria-label="Category">
           <option value="">All categories</option>
           {[...CATEGORIES, ...ownCategories.filter((c) => !CATEGORIES.includes(c))].map((c) => <option key={c}>{c}</option>)}
-        </select>
+        </Select>
       </div>
       <ErrorBox error={error} />
       {(picked.length > 0 || bulk.note) && (

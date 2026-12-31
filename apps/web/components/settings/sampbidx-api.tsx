@@ -8,6 +8,7 @@ import { Copy } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ErrorBox, Field, Toggle } from '@/components/ui';
 import { api, get, post } from '@/lib/api';
+import { Select } from '@/components/form/select';
 
 interface Conn {
   apiBase: string;
@@ -116,10 +117,10 @@ export function SampBidxApiConnection({ isAdmin }: { isAdmin: boolean }) {
 
       <div className="flex flex-wrap items-end gap-4 border-t border-line pt-4">
         <Field label="Standard project manager" hint="When the bid owner is not an active admin or project manager here.">
-          <select className="input w-64" value={c.defaultPmId ?? ''} onChange={(e) => save({ defaultPmId: e.target.value || null })} disabled={!isAdmin}>
+          <Select className="input w-64" value={c.defaultPmId ?? ''} onChange={(e) => save({ defaultPmId: e.target.value || null })} disabled={!isAdmin}>
             <option value="">The person who made the key</option>
             {c.people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
+          </Select>
         </Field>
         <div className="pb-2"><Toggle checked={c.createClients} onChange={(v) => isAdmin && save({ createClients: v })} label="Create unknown clients (marked “from SampBidx”)" /></div>
         {saved && <span className="pb-2 text-ok" role="status">Saved</span>}
