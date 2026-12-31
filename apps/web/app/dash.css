@@ -156,7 +156,7 @@
     linear-gradient(150deg, #052e2f, #073b3a 45%, #0b2530);
   box-shadow: 0 30px 60px -40px rgb(13 148 136 / 0.9); }
 .cz-hero::before { content: ''; position: absolute; inset: 0; z-index: -1; background-image: repeating-linear-gradient(115deg, rgb(255 255 255 / 0.045) 0 1px, transparent 1px 22px); }
-.cz-hero::after { content: ''; position: absolute; right: -80px; top: -80px; z-index: -1; width: 320px; height: 320px; border-radius: 50%; border: 1px solid rgb(255 255 255 / 0.12); box-shadow: 0 0 0 40px rgb(255 255 255 / 0.03), 0 0 0 80px rgb(255 255 255 / 0.02); animation: cz-breathe 9s ease-in-out infinite; }
+.cz-hero::after { content: ''; position: absolute; right: -80px; top: -80px; z-index: -1; width: 320px; height: 320px; border-radius: 50%; border: 1px solid rgb(255 255 255 / 0.12); box-shadow: 0 0 0 40px rgb(255 255 255 / 0.03), 0 0 0 80px rgb(255 255 255 / 0.02); animation: cz-breathe 9s ease-in-out 3; }
 @keyframes cz-breathe { 50% { transform: scale(1.06); } }
 @media (min-width: 1100px) { .cz-hero { grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr); align-items: stretch; } }
 .cz-id { display: flex; flex-wrap: wrap; gap: 1.1rem; align-items: flex-start; }
