@@ -124,7 +124,7 @@ export function Sidebar({ mobileOpen, onClose, badges = {} }: { mobileOpen: bool
     const holdsActive = g === activeGroup;
     const count = list.reduce((a, n) => a + (badges[n.href] ?? 0), 0);
     return (
-      <div className="pt-1" data-section={GROUP_SECTION[g]}>
+      <div className={clsx('nav-panel mt-1', compact && 'lg:border-0 lg:bg-transparent')} data-section={GROUP_SECTION[g]} data-open={expanded}>
         <button
           type="button"
           aria-expanded={compact ? flyout?.g === g : expanded}

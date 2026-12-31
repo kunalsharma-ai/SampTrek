@@ -34,7 +34,12 @@ export default function RegisterPage() {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [shaking, setShaking] = useState(false);
-  const load = () => get<Info>('/public/register').then(setInfo).catch(setError);
+  const load = () => get<Info>('/public/register').then((i) => {
+    setInfo(i);
+    // A plan chosen on the website (/register?plan=code) starts selected, if it is still offered.
+    const wanted = new URLSearchParams(window.location.search).get('plan');
+    if (wanted && i.plans?.some((p) => p.code === wanted)) setF((x) => ({ ...x, plan: wanted }));
+  }).catch(setError);
   useEffect(() => { load(); }, []);
 
   const touch = (k: string) => setTouched((t) => ({ ...t, [k]: true }));
