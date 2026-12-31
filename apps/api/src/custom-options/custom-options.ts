@@ -16,12 +16,12 @@ import { createManySkipDuplicates } from '../prisma/mongo-compat';
  */
 export const CUSTOM_OPTION_FIELDS = [
   'category', 'targetGroup', 'language', 'uidParam', 'defaultVendor',
-  'clientCategory', 'vendorCategory', 'department', 'designation', 'documentCategory',
+  'clientCategory', 'vendorCategory', 'department', 'designation', 'documentCategory', 'quotaGroup',
 ] as const;
 export type CustomOptionField = (typeof CUSTOM_OPTION_FIELDS)[number];
 
 /** Lists where "rename everywhere" may change saved records. Link variables and languages change live links, so they never do. */
-const RENAMES_RECORDS: CustomOptionField[] = ['category', 'targetGroup', 'clientCategory', 'vendorCategory', 'department', 'designation', 'documentCategory'];
+const RENAMES_RECORDS: CustomOptionField[] = ['category', 'targetGroup', 'clientCategory', 'vendorCategory', 'department', 'designation', 'documentCategory', 'quotaGroup'];
 
 const fieldSchema = z.enum(CUSTOM_OPTION_FIELDS);
 const value = z.string().trim().min(1).max(200);
@@ -188,6 +188,11 @@ export class CustomOptionsController {
       case 'documentCategory':
         add((await p.sharedFile.groupBy({ by: ['category'], where: { organizationId: org }, _count: { _all: true } })).map((r) => ({ v: r.category, n: r._count._all })));
         break;
+      case 'quotaGroup': {
+        const rows = await p.quotaCell.findMany({ where: { projectCountry: { project: { organizationId: org } } }, select: { group: true } });
+        add(rows.map((r) => ({ v: r.group, n: 1 })));
+        break;
+      }
       case 'defaultVendor':
         break;
     }
@@ -210,6 +215,11 @@ export class CustomOptionsController {
       case 'department': return (await p.user.updateMany({ where: { organizationId: org, department: from }, data: { department: to } })).count;
       case 'designation': return (await p.user.updateMany({ where: { organizationId: org, designation: from }, data: { designation: to } })).count;
       case 'documentCategory': return (await p.sharedFile.updateMany({ where: { organizationId: org, category: from }, data: { category: to } })).count;
+      case 'quotaGroup': {
+        const ids = (await p.quotaCell.findMany({ where: { projectCountry: { project: { organizationId: org } }, group: from }, select: { id: true } })).map((r) => r.id);
+        if (ids.length) await p.quotaCell.updateMany({ where: { id: { in: ids } }, data: { group: to } });
+        return ids.length;
+      }
       default: return 0;
     }
   }
@@ -227,6 +237,7 @@ const USED_IN: Record<CustomOptionField, string> = {
   department: 'team members',
   designation: 'team members',
   documentCategory: 'documents',
+  quotaGroup: 'quota cells',
 };
 
 @Module({ controllers: [CustomOptionsController] })

@@ -1,6 +1,8 @@
 'use client';
 import { countryName, flag } from '@/lib/countries';
 import type { Filters, Options } from './types';
+import { Select } from '@/components/form/select';
+import { countryLabel } from '@/components/country';
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 export function presetRange(p: string): { from: string; to: string } {
@@ -29,9 +31,9 @@ export function FilterBar({ value, onChange, options, preset, onPreset }: {
     <div className="card mb-5 grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
       <label className="text-xs text-muted">
         Date range
-        <select className="input mt-1" value={preset} onChange={(e) => { onPreset(e.target.value); if (e.target.value !== 'custom') onChange({ ...value, ...presetRange(e.target.value) }); }}>
+        <Select className="input mt-1" value={preset} onChange={(e) => { onPreset(e.target.value); if (e.target.value !== 'custom') onChange({ ...value, ...presetRange(e.target.value) }); }}>
           {PRESETS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-        </select>
+        </Select>
       </label>
       {preset === 'custom' && (
         <div className="grid grid-cols-2 gap-2">
@@ -41,31 +43,31 @@ export function FilterBar({ value, onChange, options, preset, onPreset }: {
       )}
       <label className="text-xs text-muted">
         Client
-        <select className="input mt-1" value={value.clientId} onChange={(e) => onChange({ ...value, clientId: e.target.value, projectId: '' })}>
+        <Select className="input mt-1" value={value.clientId} onChange={(e) => onChange({ ...value, clientId: e.target.value, projectId: '' })}>
           <option value="">All clients</option>
           {options?.clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
+        </Select>
       </label>
       <label className="text-xs text-muted">
         Project
-        <select className="input mt-1" value={value.projectId} onChange={(e) => set('projectId', e.target.value)}>
+        <Select className="input mt-1" value={value.projectId} onChange={(e) => set('projectId', e.target.value)}>
           <option value="">All projects</option>
           {projects.map((p) => <option key={p.id} value={p.id}>{p.projectCode} · {p.name}</option>)}
-        </select>
+        </Select>
       </label>
       <label className="text-xs text-muted">
         Vendor
-        <select className="input mt-1" value={value.vendorId} onChange={(e) => set('vendorId', e.target.value)}>
+        <Select className="input mt-1" value={value.vendorId} onChange={(e) => set('vendorId', e.target.value)}>
           <option value="">All vendors</option>
           {options?.vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
-        </select>
+        </Select>
       </label>
       <label className="text-xs text-muted">
         Market
-        <select className="input mt-1" value={value.countryCode} onChange={(e) => set('countryCode', e.target.value)}>
+        <Select className="input mt-1" value={value.countryCode} onChange={(e) => set('countryCode', e.target.value)}>
           <option value="">All markets</option>
-          {options?.countries.map((c) => <option key={c} value={c}>{flag(c)} {countryName(c)}</option>)}
-        </select>
+          {options?.countries.map((c) => <option key={c} value={c}>{countryLabel(c)}</option>)}
+        </Select>
       </label>
     </div>
   );

@@ -28,6 +28,8 @@ import { PeopleSelect } from '@/components/people/people-select';
 import { CustomFieldsInputs, customPayload, missingRequired, useCustomFieldDefs } from '@/components/custom-fields/custom-fields';
 import type { CustomValues } from '@/lib/master-data';
 import { CATEGORIES, RedirectMode, SECURITY_LABELS, type Option, type Question, type WonBid } from '@/lib/types';
+import { Select } from '@/components/form/select';
+import { Country } from '@/components/country';
 
 interface UserOpt { id: string; name: string; role: string }
 
@@ -493,10 +495,10 @@ function CreateProjectPage() {
         <label className="flex w-full min-w-0 items-center gap-2 sm:w-auto sm:flex-1">
           <LayoutTemplate className="h-4 w-4 shrink-0 text-muted" />
           <span className="shrink-0 text-muted">Start from</span>
-          <select className="input min-w-0 flex-1 py-1.5 sm:max-w-xs" aria-label="Start from template" value={template?.id ?? ''} onChange={(e) => (e.target.value === '' || !rows.length || confirm('Replace the markets and settings in this form with the template?')) && applyTemplate(e.target.value)}>
+          <Select className="input min-w-0 flex-1 py-1.5 sm:max-w-xs" aria-label="Start from template" value={template?.id ?? ''} onChange={(e) => (e.target.value === '' || !rows.length || confirm('Replace the markets and settings in this form with the template?')) && applyTemplate(e.target.value)}>
             <option value="">Blank project</option>
             {templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </select>
+          </Select>
         </label>
         {briefAvailable && !reading && (
           <button type="button" className="btn-ghost h-8 px-2.5 text-xs" onClick={() => setReading(true)}><Sparkles className="h-3.5 w-3.5 text-brand" /> Read a brief</button>
@@ -593,9 +595,9 @@ function CreateProjectPage() {
                 </div>
               </Field>
               <Field label="Project type *">
-                <select className="input" value={info.type} onChange={(e) => setInfo({ ...info, type: e.target.value })}>
+                <Select className="input" value={info.type} onChange={(e) => setInfo({ ...info, type: e.target.value })}>
                   <option value="AD_HOC">Ad-hoc</option><option value="TRACKER">Tracker</option><option value="LONGITUDINAL">Longitudinal</option><option value="QUALITATIVE">Qualitative</option>
-                </select>
+                </Select>
               </Field>
               <Field label="Category *" hint="Type to search, or add your own">
                 <AddableSelect field="category" base={CATEGORIES} value={info.category} onChange={(v) => setInfo({ ...info, category: v })} />
@@ -726,7 +728,7 @@ function CreateProjectPage() {
                           <tr key={i} className={clsx(duplicates.has(i) && 'bg-bad/5', selected.includes(i) && 'bg-brand/5')}>
                             <td className="td"><input type="checkbox" aria-label={`Select ${countryName(r.countryCode)} ${r.targetGroup}`} checked={selected.includes(i)} onChange={(e) => setSelected((s) => (e.target.checked ? [...s, i] : s.filter((x) => x !== i)))} /></td>
                             <td className="td whitespace-nowrap">
-                              <span className="mr-1.5">{flag(r.countryCode)}</span>{countryName(r.countryCode)}
+                              <Country code={r.countryCode} />
                               {duplicates.has(i) && <div className="flex items-center gap-1 text-xs text-bad"><AlertTriangle className="h-3 w-3" /> Same market twice: set a different target group</div>}
                             </td>
                             <td className="td"><input className="input w-16 px-2 py-1" value={r.language} onChange={(e) => setRow(i, { language: e.target.value })} /></td>

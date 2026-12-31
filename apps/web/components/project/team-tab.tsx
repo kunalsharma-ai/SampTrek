@@ -6,6 +6,8 @@ import { useMe } from '@/components/me';
 import { Empty, ErrorBox, Field, Loading, Section } from '@/components/ui';
 import { api, get, patch, post } from '@/lib/api';
 import type { ProjectDetail } from './types';
+import { Select } from '@/components/form/select';
+import { Label } from '@/components/help';
 
 /** Team tab (docs/TEAM_COLLABORATION.md): comments with @mentions, the handover checklist and the activity feed. */
 
@@ -275,16 +277,16 @@ function HandoverCard({ project, people, editable, onChange }: { project: Projec
     body = (
       <div className="space-y-3">
         <Field label="Hand over to">
-          <select className="input w-full" value={toUserId} onChange={(e) => setTo(e.target.value)}>
+          <Select className="input w-full" value={toUserId} onChange={(e) => setTo(e.target.value)}>
             <option value="">Choose a project manager…</option>
             {receivers.map((p) => <option key={p.id} value={p.id}>{p.name} · {ROLE[p.role]}</option>)}
-          </select>
+          </Select>
         </Field>
         <Field label="Handover note">
           <textarea className="input min-h-[64px] w-full" maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Anything the next person should know first" />
         </Field>
         <div>
-          <span className="label">Checklist</span>
+          <Label>Checklist</Label>
           <ul className="space-y-1">
             {data.defaults.map((d) => (
               <li key={d.key}>

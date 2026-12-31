@@ -9,6 +9,7 @@ import { CheckCircle2, Loader2, RotateCcw, Search, ShieldAlert } from 'lucide-re
 import { useCallback, useEffect, useState } from 'react';
 import { ErrorBox, Loading, Section } from '@/components/ui';
 import { api, get } from '@/lib/api';
+import { Select } from '@/components/form/select';
 
 type Panel = 't2o' | 'mfr' | 'mho';
 const PANELS: [Panel, string][] = [['t2o', 'Turn2Opinion'], ['mfr', 'MyFrequentRewards'], ['mho', 'MyHealthOpinions']];
@@ -48,7 +49,7 @@ export function ModelTab() {
       </div>
       <Section title="CPI & feasibility model">
         <div className="mb-3 flex flex-wrap items-center gap-2">
-          <select className="input w-52" value={panel} onChange={(e) => setPanel(e.target.value as Panel)} aria-label="Panel">{PANELS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+          <Select className="input w-52" value={panel} onChange={(e) => setPanel(e.target.value as Panel)} aria-label="Panel">{PANELS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select>
           <div className="relative"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted" /><input className="input w-64 pl-8" placeholder="Search attribute" value={q} onChange={(e) => setQ(e.target.value)} /></div>
           <label className="flex items-center gap-2 text-sm text-ink"><input type="checkbox" checked={changed} onChange={(e) => setChanged(e.target.checked)} />Only changed</label>
         </div>
@@ -142,7 +143,7 @@ function AttributeEditor({ panel, sourceKey, onSaved }: { panel: Panel; sourceKe
         </label>
         {(d.byCountry || countries.length > 0) && (
           <label className="text-xs text-muted">Country
-            <select className="input mt-1 h-8 w-40" value={country} onChange={(e) => setCountry(e.target.value)}><option value="">All countries</option>{countries.map((c) => <option key={c}>{c}</option>)}</select>
+            <Select className="input mt-1 h-8 w-40" value={country} onChange={(e) => setCountry(e.target.value)}><option value="">All countries</option>{countries.map((c) => <option key={c}>{c}</option>)}</Select>
           </label>
         )}
         {(d.list || d.options.length > 15) && <label className="text-xs text-muted">Find an answer<input className="input mt-1 h-8 w-48" value={q} onChange={(e) => setQ(e.target.value)} placeholder={d.list ? 'Whole word, e.g. mumbai' : ''} /></label>}

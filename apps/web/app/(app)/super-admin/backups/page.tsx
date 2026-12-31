@@ -7,6 +7,7 @@ import { Label } from '@/components/help';
 import { ErrorBox, Field, Loading, PageHeader, Section, Toggle } from '@/components/ui';
 import { api, get, post } from '@/lib/api';
 import { downloadFile } from '@/lib/download';
+import { Select } from '@/components/form/select';
 
 interface Backup {
   id: string; name: string; trigger: 'manual' | 'scheduled' | 'before_restore' | 'cli'; status: 'running' | 'ok' | 'failed'; target: string;
@@ -243,18 +244,18 @@ function ScheduleForm({ value, disabled, onSaved, onError }: { value: Settings; 
     <Section title="Backup schedule">
       <form onSubmit={save} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <Field label="Take a backup">
-          <select className="input" value={s.schedule} disabled={disabled} onChange={(e) => setS({ ...s, schedule: e.target.value as Settings['schedule'] })}>
+          <Select className="input" value={s.schedule} disabled={disabled} onChange={(e) => setS({ ...s, schedule: e.target.value as Settings['schedule'] })}>
             <option value="off">Only when I click</option><option value="daily">Every day</option><option value="weekly">Every week</option>
-          </select>
+          </Select>
         </Field>
         {s.schedule === 'weekly' && (
           <Field label="On">
-            <select className="input" value={s.weekday} onChange={(e) => setS({ ...s, weekday: Number(e.target.value) })}>{DAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}</select>
+            <Select className="input" value={s.weekday} onChange={(e) => setS({ ...s, weekday: Number(e.target.value) })}>{DAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}</Select>
           </Field>
         )}
         {s.schedule !== 'off' && (
           <Field label="At (UTC)" hint={`${localHour(s.hour)} your time. Pick a quiet hour.`}>
-            <select className="input" value={s.hour} onChange={(e) => setS({ ...s, hour: Number(e.target.value) })}>{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00 UTC</option>)}</select>
+            <Select className="input" value={s.hour} onChange={(e) => setS({ ...s, hour: Number(e.target.value) })}>{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00 UTC</option>)}</Select>
           </Field>
         )}
         <Field label="Keep the newest" hint="Older ones are deleted after each new backup.">

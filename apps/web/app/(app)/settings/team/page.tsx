@@ -11,6 +11,7 @@ import { InfoTip, Label } from '@/components/help';
 import { LoginAsButton } from '@/components/login-as-button';
 import { EditName } from '@/components/edit-name';
 import { ChatWithButton } from '@/components/sampconnect/sampconnect';
+import { Select } from '@/components/form/select';
 
 type Role = 'ADMIN' | 'PROJECT_MANAGER' | 'SALES' | 'VIEWER';
 interface Member { id: string; name: string; email: string; role: Role; active: boolean; status: 'active' | 'invited' | 'deactivated'; inviteExpiresAt: string | null; lastLoginAt: string | null; mfaEnabled: boolean; sso: string[]; isYou: boolean; canDeleteProjects?: boolean; department?: string | null; designation?: string | null }
@@ -90,7 +91,7 @@ export default function TeamPage() {
           <label className="block"><Label>Name</Label><input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></label>
           <label className="block"><Label>Work email</Label><input className="input" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required /></label>
           <label className="block"><Label>Role</Label>
-            <select className="input" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Role })}>{ROLES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+            <Select className="input" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Role })}>{ROLES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select>
           </label>
           <button className="btn-primary" disabled={busy}><Mail className="h-4 w-4" />{busy ? 'Sending…' : 'Send invitation'}</button>
           <div className="grid gap-4 sm:grid-cols-2 md:col-span-4">
@@ -123,9 +124,9 @@ export default function TeamPage() {
                       <AddableSelect field="designation" base={DESIGNATIONS} value={m.designation ?? ''} clearable placeholder="Designation" disabled={!m.active} onChange={(v) => (v || null) !== (m.designation ?? null) && patch(m, { designation: v || null })} />
                     </td>
                     <td className="td">
-                      <select className="input h-8 py-0 text-sm" aria-label={`Role of ${m.name}`} value={m.role} disabled={m.isYou || !m.active} onChange={(e) => patch(m, { role: e.target.value }, `Make ${m.name} ${ROLE_LABEL[e.target.value as Role]}?`)}>
+                      <Select className="input h-8 py-0 text-sm" aria-label={`Role of ${m.name}`} value={m.role} disabled={m.isYou || !m.active} onChange={(e) => patch(m, { role: e.target.value }, `Make ${m.name} ${ROLE_LABEL[e.target.value as Role]}?`)}>
                         {ROLES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-                      </select>
+                      </Select>
                     </td>
                     <td className="td"><span className={clsx('chip', STATUS[m.status][1])}>{STATUS[m.status][0]}</span>{m.status === 'invited' && m.inviteExpiresAt && <div className="mt-1 text-xs text-muted">{new Date(m.inviteExpiresAt) < new Date() ? 'Invitation expired' : `Until ${when(m.inviteExpiresAt)}`}</div>}</td>
                     <td className="td">

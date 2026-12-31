@@ -3,6 +3,8 @@ import { useMemo, useState } from 'react';
 import { Empty } from '@/components/ui';
 import { flag } from '@/lib/countries';
 import { OUTCOME_STATUSES, OutcomeStatus, STATUS_LABEL } from '@/lib/types';
+import { Select } from '@/components/form/select';
+import { countryLabel } from '@/components/country';
 
 export interface RouteRow {
   countryCode: string;
@@ -86,15 +88,15 @@ export function RedirectDiagram({ rows, checks, gate }: { rows: RouteRow[]; chec
       <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
         <label className="flex items-center gap-1.5 text-muted">
           Market
-          <select className="input w-auto py-1.5" value={market} onChange={(e) => { setMarket(e.target.value); setVendorId(''); }}>
-            {markets.map((m) => <option key={m} value={m}>{flag(m)} {m}</option>)}
-          </select>
+          <Select className="input w-auto py-1.5" value={market} onChange={(e) => { setMarket(e.target.value); setVendorId(''); }}>
+            {markets.map((m) => <option key={m} value={m}>{countryLabel(m)}</option>)}
+          </Select>
         </label>
         <label className="flex items-center gap-1.5 text-muted">
           Vendor
-          <select className="input w-auto py-1.5" value={vendor.id} onChange={(e) => setVendorId(e.target.value)}>
+          <Select className="input w-auto py-1.5" value={vendor.id} onChange={(e) => setVendorId(e.target.value)}>
             {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
-          </select>
+          </Select>
         </label>
         <span className={problems ? 'text-warn' : 'text-muted'}>{problems ? `${problems} outcome${problems === 1 ? '' : 's'} fall back to the default page` : 'Every outcome has a destination'}</span>
       </div>
@@ -122,7 +124,7 @@ export function RedirectDiagram({ rows, checks, gate }: { rows: RouteRow[]; chec
           })}
           <Node x={COL.vendor} y={midY} w={NODE_W.vendor} title={cut(vendor.name, 20)} sub="entry link /s/…" tone="brand" />
           <Node x={COL.checks} y={midY} w={NODE_W.checks} title="Checks" sub={checksSub} tip={checks.join(', ') || 'No security checks are on'} />
-          <Node x={COL.survey} y={midY} w={NODE_W.survey} title={`${flag(market)} ${market} survey`} sub="client's live link" />
+          <Node x={COL.survey} y={midY} w={NODE_W.survey} title={`${countryLabel(market)} survey`} sub="client's live link" />
           {routes.map((r, i) => {
             const tone = TONE[r.status] ?? 'line';
             const dest = r.usedFallback ? `Default page: ${r.blockedReason ?? 'no rule'}` : r.apiEndpoint ? `Asks ${shortUrl(r.apiEndpoint)}` : shortUrl(r.destination);

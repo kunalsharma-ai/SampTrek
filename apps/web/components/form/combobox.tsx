@@ -4,6 +4,8 @@ import { Check, ChevronDown, Loader2, Plus, X } from 'lucide-react';
 import { KeyboardEvent, ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { COUNTRIES, COUNTRY_ALIASES, flag } from '@/lib/countries';
 import { useFieldIds } from './field';
+import { OptionIcon } from '@/components/field-icon';
+import { callingCode } from '@/lib/calling-codes';
 
 export interface Option { value: string; label: string; hint?: string; icon?: ReactNode; group?: string; keywords?: string }
 
@@ -188,7 +190,7 @@ export function Combobox(props: Single | Multi) {
                   onMouseEnter={() => setActive(i)}
                   onMouseDown={(e) => { e.preventDefault(); pick(o); }}
                 >
-                  {o.icon && <span className="shrink-0">{o.icon}</span>}
+                  {o.icon ? <span className="shrink-0">{o.icon}</span> : <OptionIcon label={o.label} />}
                   <span className="min-w-0 flex-1 truncate">{o.label}</span>
                   {o.hint && <span className="shrink-0 text-xs text-muted">{o.hint}</span>}
                   {isSel && <Check className="h-4 w-4 shrink-0 text-brand" />}
@@ -210,7 +212,7 @@ export function Combobox(props: Single | Multi) {
   );
 }
 
-export const COUNTRY_OPTIONS: Option[] = COUNTRIES.map((c) => ({ value: c.code, label: c.name, hint: c.code, icon: <span aria-hidden className="flag">{flag(c.code)}</span>, keywords: `${c.currency} ${COUNTRY_ALIASES[c.code] ?? ''}` }));
+export const COUNTRY_OPTIONS: Option[] = COUNTRIES.map((c) => ({ value: c.code, label: c.name, hint: [c.code, callingCode(c.code)].filter(Boolean).join(' · '), icon: <span aria-hidden className="flag">{flag(c.code)}</span>, keywords: `${c.currency} ${COUNTRY_ALIASES[c.code] ?? ''} ${callingCode(c.code)} ${callingCode(c.code).replace(/\D/g, '')}` }));
 
 /** Country picker with flags (one or several). */
 export function CountrySelect(p: Omit<Single, 'options'> | Omit<Multi, 'options'>) {

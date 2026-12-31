@@ -1,6 +1,7 @@
 'use client';
 import clsx from 'clsx';
 import type { LimitDef, LimitKey, LimitsJson, Usage } from '@/lib/super-admin';
+import { Select } from '@/components/form/select';
 
 /** Usage limits (docs/PLAN_LIMITS.md): editing them on a plan or an organisation, and showing usage. */
 
@@ -57,11 +58,11 @@ export function LimitFields({ defs, form, onChange, plan }: { defs: LimitDef[]; 
       ))}
       <label className="block">
         <span className="mb-1 block text-sm font-medium">When clicks or completes run out</span>
-        <select className="input" value={form.trafficAction} onChange={(e) => onChange({ ...form, trafficAction: e.target.value as LimitForm['trafficAction'] })}>
+        <Select className="input" value={form.trafficAction} onChange={(e) => onChange({ ...form, trafficAction: e.target.value as LimitForm['trafficAction'] })}>
           {plan && <option value="">Follow the plan</option>}
           <option value="stop">Stop new entries (sent back to the vendor as quota full)</option>
           <option value="warn">Keep going and show the overrun</option>
-        </select>
+        </Select>
         <span className="mt-1 block text-xs text-muted">Test links and respondents already in a survey are never stopped.</span>
       </label>
     </div>

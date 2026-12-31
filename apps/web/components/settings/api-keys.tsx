@@ -6,6 +6,7 @@ import { SecretOnce } from '@/components/settings/secret-once';
 import { Empty, ErrorBox, Loading, Section } from '@/components/ui';
 import { api, get, post } from '@/lib/api';
 import { Label } from '@/components/help';
+import { Select } from '@/components/form/select';
 
 interface Key { id: string; name: string; prefix: string; scopes: string[]; state: 'active' | 'revoked' | 'expired'; lastUsedAt: string | null; expiresAt: string | null; createdAt: string; createdBy: { name: string } | null }
 interface List { scopes: { name: string; description: string }[]; keys: Key[] }
@@ -66,9 +67,9 @@ export function ApiKeys() {
           <div className="grid gap-4 md:grid-cols-[1fr_180px]">
             <label><Label>Name</Label><input className="input" autoFocus maxLength={80} placeholder="Data warehouse sync" value={name} onChange={(e) => setName(e.target.value)} /></label>
             <label><Label>Expires</Label>
-              <select className="input" value={expiry} onChange={(e) => setExpiry(e.target.value)}>
+              <Select className="input" value={expiry} onChange={(e) => setExpiry(e.target.value)}>
                 <option value="">Never</option><option value="30">In 30 days</option><option value="90">In 90 days</option><option value="365">In 1 year</option>
-              </select>
+              </Select>
             </label>
           </div>
           <fieldset className="mt-4">

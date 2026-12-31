@@ -6,6 +6,7 @@ import { ErrorBox, Loading, PageHeader, Section, Toggle } from '@/components/ui'
 import { api, get, post } from '@/lib/api';
 import { ago, SUB_STATUS, type Action, type AutomationCatalog, type Catalog, type Plan, type Rule, type SubStatus } from '@/lib/super-admin';
 import { Label } from '@/components/help';
+import { Select } from '@/components/form/select';
 
 interface Run { id: string; createdAt: string; status: string; dedupeKey: string; detail: { results?: { action: string; ok: boolean; message?: string }[] } | null; rule: { id: string; name: string }; organization: { id: string; name: string } | null }
 type Draft = { id?: string; name: string; enabled: boolean; trigger: string; days: number | null; plans: string[]; statuses: SubStatus[]; actions: Action[] };
@@ -81,9 +82,9 @@ export default function AutomationPage() {
               <div className="rounded-xl border border-brand/30 bg-brand/5 p-4">
                 <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-brand"><Zap className="h-3.5 w-3.5" />When</div>
                 <div className="flex flex-wrap items-end gap-3">
-                  <select className="input w-auto" aria-label="When" value={draft.trigger} onChange={(e) => { const t = cat.triggers.find((x) => x.type === e.target.value); setDraft({ ...draft, trigger: e.target.value, days: t?.days ? t.days.default : null }); }}>
+                  <Select className="input w-auto" aria-label="When" value={draft.trigger} onChange={(e) => { const t = cat.triggers.find((x) => x.type === e.target.value); setDraft({ ...draft, trigger: e.target.value, days: t?.days ? t.days.default : null }); }}>
                     {cat.triggers.map((t) => <option key={t.type} value={t.type}>{t.label}</option>)}
-                  </select>
+                  </Select>
                   {trig?.days && <label className="flex items-center gap-2 text-sm"><input className="input w-20" type="number" min={0} max={3650} value={draft.days ?? trig.days.default} onChange={(e) => setDraft({ ...draft, days: Number(e.target.value) })} aria-label={trig.days.label} />{trig.days.label.toLowerCase()}</label>}
                 </div>
                 <p className="mt-2 text-xs text-muted">{trig?.detail} {trig?.kind === 'event' ? 'Runs at once.' : 'Checked every hour; acts once per organisation and date.'}</p>
@@ -104,7 +105,7 @@ export default function AutomationPage() {
                     <div key={i} className="rounded-lg border border-line bg-panel p-3">
                       <div className="flex items-center gap-2">
                         <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-sunken text-xs font-semibold">{i + 1}</span>
-                        <select className="input h-9 flex-1 py-0 text-sm" aria-label={`Action ${i + 1}`} value={a.type} onChange={(e) => setAction(i, defaults[e.target.value])}>{cat.actions.map((x) => <option key={x.type} value={x.type}>{x.label}</option>)}</select>
+                        <Select className="input h-9 flex-1 py-0 text-sm" aria-label={`Action ${i + 1}`} value={a.type} onChange={(e) => setAction(i, defaults[e.target.value])}>{cat.actions.map((x) => <option key={x.type} value={x.type}>{x.label}</option>)}</Select>
                         {draft.actions.length > 1 && <button type="button" className="text-muted hover:text-bad" aria-label="Remove action" onClick={() => setDraft({ ...draft, actions: draft.actions.filter((_, j) => j !== i) })}><Trash2 className="h-4 w-4" /></button>}
                       </div>
                       <ActionFields a={a} onChange={(x) => setAction(i, x)} plans={plans} catalog={catalog} />
@@ -211,22 +212,22 @@ function ActionFields({ a, onChange, plans, catalog }: { a: Action; onChange: (a
     case 'approve_registration':
       return (
         <div className="mt-3 flex flex-wrap gap-2">
-          <select className="input w-auto" aria-label="Plan" value={str('planCode')} onChange={(e) => set('planCode', e.target.value || null)}><option value="">Their requested plan, else the default</option>{plans.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}</select>
+          <Select className="input w-auto" aria-label="Plan" value={str('planCode')} onChange={(e) => set('planCode', e.target.value || null)}><option value="">Their requested plan, else the default</option>{plans.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}</Select>
           <label className="flex items-center gap-2 text-sm"><input className="input w-20" type="number" min={0} max={365} value={Number(a.trialDays ?? 0)} onChange={(e) => set('trialDays', Number(e.target.value))} aria-label="Trial days" />trial days</label>
         </div>
       );
     case 'set_subscription_status':
-      return <select className="input mt-3 w-auto" aria-label="Status" value={str('status')} onChange={(e) => set('status', e.target.value)}>{(Object.keys(SUB_STATUS) as SubStatus[]).map((s) => <option key={s} value={s}>{SUB_STATUS[s][0]}</option>)}</select>;
+      return <Select className="input mt-3 w-auto" aria-label="Status" value={str('status')} onChange={(e) => set('status', e.target.value)}>{(Object.keys(SUB_STATUS) as SubStatus[]).map((s) => <option key={s} value={s}>{SUB_STATUS[s][0]}</option>)}</Select>;
     case 'change_plan':
-      return <select className="input mt-3 w-auto" aria-label="Plan" value={str('planCode')} onChange={(e) => set('planCode', e.target.value)}>{plans.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}</select>;
+      return <Select className="input mt-3 w-auto" aria-label="Plan" value={str('planCode')} onChange={(e) => set('planCode', e.target.value)}>{plans.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}</Select>;
     case 'extend_subscription':
       return <label className="mt-3 flex items-center gap-2 text-sm"><input className="input w-24" type="number" min={1} max={3650} value={Number(a.days ?? 30)} onChange={(e) => set('days', Number(e.target.value))} aria-label="Days" />days</label>;
     case 'set_feature':
       return (
         <div className="mt-3 flex flex-wrap gap-2">
-          <select className="input w-auto" aria-label="Feature" value={str('feature')} onChange={(e) => set('feature', e.target.value)}>{catalog.features.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}</select>
-          <select className="input w-auto" aria-label="Where" value={str('channel')} onChange={(e) => set('channel', e.target.value)}><option value="web">On the web</option><option value="mobile">In the app</option></select>
-          <select className="input w-auto" aria-label="State" value={str('state')} onChange={(e) => set('state', e.target.value)}><option value="on">On</option><option value="off">Off</option><option value="plan">Follow the plan</option></select>
+          <Select className="input w-auto" aria-label="Feature" value={str('feature')} onChange={(e) => set('feature', e.target.value)}>{catalog.features.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}</Select>
+          <Select className="input w-auto" aria-label="Where" value={str('channel')} onChange={(e) => set('channel', e.target.value)}><option value="web">On the web</option><option value="mobile">In the app</option></Select>
+          <Select className="input w-auto" aria-label="State" value={str('state')} onChange={(e) => set('state', e.target.value)}><option value="on">On</option><option value="off">Off</option><option value="plan">Follow the plan</option></Select>
         </div>
       );
     default:

@@ -12,6 +12,7 @@ export type { FieldDef, FieldType, FormSchema, SectionDef, Suggestion, Values } 
 import { FormField, fieldProps, useFieldIds } from './field';
 import { FileDrop, RichText } from './rich-text';
 import { TagInput } from './tags';
+import { PhoneInput } from './phone-input';
 
 // ───────────── Controls ─────────────
 
@@ -32,6 +33,8 @@ function Control({ d, value, set }: { d: FieldDef; value: unknown; set: (v: unkn
       return <CountrySelect value={(value as string) ?? null} onChange={set} placeholder={d.placeholder} clearable={!isRequired(d, {})} />;
     case 'countries':
       return <CountrySelect multiple value={(value as string[]) ?? []} onChange={set} placeholder={d.placeholder} max={d.max} />;
+    case 'phone':
+      return <PhoneInput {...fieldProps(f)} value={(value as string) ?? ''} onChange={set} placeholder={d.placeholder} invalid={f.invalid} defaultCountry={p.defaultCountry as string} />;
     case 'currency':
       return <CurrencySelect value={(value as string) ?? null} onChange={set} placeholder={d.placeholder} />;
     case 'date':

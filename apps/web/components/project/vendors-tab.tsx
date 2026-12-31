@@ -20,6 +20,8 @@ import { BulkFill } from './bulk-fill';
 import { CopyIcon, copyText } from '@/components/copy';
 import type { Allocation, Country, ProjectDetail } from './types';
 import { InfoTip } from '@/components/help';
+import { Select } from '@/components/form/select';
+import { Country as CountryTag } from '@/components/country';
 
 export function CopyButton({ text, label }: { text: string; label: string }) {
   const [done, setDone] = useState(false);
@@ -333,17 +335,17 @@ export function VendorsTab({ project, editable, reload }: { project: ProjectDeta
                 <div className="flex flex-wrap items-end gap-1.5">
                   <label className="block">
                     <span className="mb-0.5 block text-[11px] font-medium text-muted">Vendor</span>
-                    <select className="input px-2 py-1 text-sm" aria-label="Apply to vendor" value={scope.vendorId} onChange={(e) => setScope({ ...scope, vendorId: e.target.value })}>
+                    <Select className="input px-2 py-1 text-sm" aria-label="Apply to vendor" value={scope.vendorId} onChange={(e) => setScope({ ...scope, vendorId: e.target.value })}>
                       <option value="">All vendors</option>
                       {byVendor.map(({ vendor }) => <option key={vendor.id} value={vendor.id}>{vendor.name}</option>)}
-                    </select>
+                    </Select>
                   </label>
                   <label className="block">
                     <span className="mb-0.5 block text-[11px] font-medium text-muted">Market</span>
-                    <select className="input px-2 py-1 text-sm" aria-label="Apply to market" value={scope.countryId} onChange={(e) => setScope({ ...scope, countryId: e.target.value })}>
+                    <Select className="input px-2 py-1 text-sm" aria-label="Apply to market" value={scope.countryId} onChange={(e) => setScope({ ...scope, countryId: e.target.value })}>
                       <option value="">All markets</option>
                       {project.countries.map((c) => <option key={c.id} value={c.id}>{marketName(c)}</option>)}
-                    </select>
+                    </Select>
                   </label>
                   <button type="button" className="btn-ghost px-2.5 py-1.5 text-xs" disabled={!scoped.length} onClick={() => setLinksStatus('ACTIVE')}><Play className="h-3.5 w-3.5" /> Resume</button>
                   <button type="button" className="btn-ghost px-2.5 py-1.5 text-xs" disabled={!scoped.length} onClick={() => setLinksStatus('PAUSED')}><Pause className="h-3.5 w-3.5" /> Pause</button>
@@ -407,7 +409,7 @@ export function VendorsTab({ project, editable, reload }: { project: ProjectDeta
               id={`market-${c.id}`}
               title={
                 <span>
-                  {flag(c.countryCode)} {countryName(c.countryCode)}
+                  <CountryTag code={c.countryCode} />
                   {c.targetGroup && <span className="ml-1.5 chip bg-brand/10 text-brand">{c.targetGroup}</span>}
                   <span className="font-normal text-muted"> · {c.allocations.length} {c.allocations.length === 1 ? 'vendor' : 'vendors'} · {c.completes}/{c.targetCompletes} completes · client CPI {money(c.cpi, c.currency)}</span>
                 </span>
@@ -527,7 +529,7 @@ const VENDOR_STATUS_TONE: Record<string, string> = { ACTIVE: 'border-ok/50 text-
 /** One drop-down for a vendor on this project: Active, On hold, Inactive or Remove (feedback 2026-11-18). */
 function VendorStatusPicker({ status, name, onChange }: { status: string; name: string; onChange: (v: string) => void }) {
   return (
-    <select
+    <Select
       className={clsx('input w-auto py-1 pl-2 pr-7 text-xs font-semibold', VENDOR_STATUS_TONE[status])}
       aria-label={`Status of ${name} on this project`}
       title="Active: links work. On hold: links paused for now. Inactive: links closed. Remove: take a vendor added by mistake off the project."
@@ -539,7 +541,7 @@ function VendorStatusPicker({ status, name, onChange }: { status: string; name: 
       <option value="PAUSED">On hold</option>
       <option value="CLOSED">Inactive</option>
       <option value="REMOVE">Remove from project…</option>
-    </select>
+    </Select>
   );
 }
 

@@ -14,6 +14,7 @@ import { Empty, ErrorBox, Loading, PageHeader, Progress, Section, StatusChip, mo
 import { get, post } from '@/lib/api';
 import { countryName, flag } from '@/lib/countries';
 import { downloadFile } from '@/lib/download';
+import { Country } from '@/components/country';
 
 interface Market {
   id: string; countryCode: string; language: string; targetGroup: string | null; status: string; accepting: boolean; currency: string; cpi: number | null; targetCompletes: number;
@@ -124,7 +125,7 @@ function VendorProjectPage() {
             <tbody className="divide-y divide-line">
               {ms.map((m) => (
                 <tr key={m.id}>
-                  <td className="td whitespace-nowrap">{flag(m.countryCode)} {countryName(m.countryCode)}<span className="block text-xs text-muted">{m.language.toUpperCase()}{m.targetGroup ? ` · ${m.targetGroup}` : ''}</span></td>
+                  <td className="td whitespace-nowrap"><Country code={m.countryCode} /><span className="block text-xs text-muted">{m.language.toUpperCase()}{m.targetGroup ? ` · ${m.targetGroup}` : ''}</span></td>
                   <td className="td"><span className={clsx('chip', m.accepting ? 'bg-ok/15 text-ok' : 'bg-sunken text-muted')}>{m.accepting ? 'Accepting' : 'Not accepting'}</span></td>
                   <td className="td"><button type="button" className="block w-full text-left" title="View these completes" onClick={() => setReport({ status: 'COMPLETE', title: `Completes · ${m.countryCode}`, search: m.countryCode })}><Progress value={m.completes} max={m.targetCompletes} /></button></td>
                   {!d.hidePayout && <td className="td text-right tabular-nums">{m.cpi != null ? money(m.cpi, m.currency) : '–'}</td>}
@@ -211,7 +212,7 @@ function VendorProjectPage() {
                   {d.chargebacks.map((c) => (
                     <tr key={c.id}>
                       <td className="td font-mono text-xs">{c.uid}</td>
-                      <td className="td">{flag(c.countryCode)} {c.countryCode}</td>
+                      <td className="td"><Country code={c.countryCode} /></td>
                       <td className="td text-xs">{date(c.completedAt)}</td>
                       <td className="td text-xs">{date(c.rejectedAt)}</td>
                       {!d.hidePayout && <td className="td text-right tabular-nums">{c.payout != null ? money(c.payout, c.currency) : '–'}</td>}
