@@ -49,8 +49,6 @@ const RespondentReport = dynamic(() => import('@/components/project/vendor-repor
 const DashboardLinksPopup = dynamic(() => import('@/components/project/dashboard-links').then((m) => m.DashboardLinksPopup));
 
 
-const TABS = ['Overview', 'Marketplace', 'Client unique links', 'Vendors & links', 'Vendor unique links', 'Quotas & monitor', 'SampAudience', 'Gate & security', 'Respondent pages', 'Redirects', 'QA studio', 'Respondents', 'Answers', 'Reconcile & invoice', 'Files & requests', 'Team', 'History'] as const;
-
 export default function ProjectPage() {
   const { id } = useParams<{ id: string }>();
   const me = useMe();
