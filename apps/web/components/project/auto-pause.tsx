@@ -5,6 +5,7 @@ import { InfoTip } from '@/components/help';
 import { Toggle } from '@/components/ui';
 import { countryName } from '@/lib/countries';
 import type { AutoPause, ProjectDetail } from './types';
+import { Select } from '@/components/form/select';
 
 export const DEFAULT_AUTO_PAUSE: AutoPause = { enabled: false, by: 'percent', value: 10, scope: 'market' };
 
@@ -63,10 +64,10 @@ export function AutoPauseControl({ project, value, onChange, editable }: { proje
         <div className="mt-3 space-y-3">
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span>Pause</span>
-            <select className="input w-auto py-1.5" aria-label="What to pause" value={value.scope} disabled={!editable} onChange={(e) => set({ scope: e.target.value as AutoPause['scope'] })}>
+            <Select className="input w-auto py-1.5" aria-label="What to pause" value={value.scope} disabled={!editable} onChange={(e) => set({ scope: e.target.value as AutoPause['scope'] })}>
               <option value="market">each market</option>
               <option value="vendor">each vendor link</option>
-            </select>
+            </Select>
             <span>at</span>
             <input className="input w-24 py-1.5 tabular-nums" type="number" min={1} max={value.by === 'percent' ? 99 : undefined} aria-label="Checkpoint" value={Number.isFinite(value.value) ? value.value : ''} disabled={!editable} onChange={(e) => set({ value: Math.round(Number(e.target.value)) })} />
             <div className="inline-flex overflow-hidden rounded-lg border border-line" role="radiogroup" aria-label="Checkpoint unit">

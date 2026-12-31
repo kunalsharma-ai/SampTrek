@@ -83,3 +83,4 @@ export const countryName = (code: string) => COUNTRIES.find((c) => c.code === co
 export function flag(code: string) {
   return code.toUpperCase().replace(/./g, (c) => String.fromCodePoint(127397 + c.charCodeAt(0)));
 }
+

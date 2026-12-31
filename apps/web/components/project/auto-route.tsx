@@ -2,7 +2,7 @@
 import clsx from 'clsx';
 import { ArrowRight, Route, Undo2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { InfoTip } from '@/components/help';
+import { InfoTip, Label } from '@/components/help';
 import { ErrorBox, Loading, Section, Toggle } from '@/components/ui';
 import { get, post } from '@/lib/api';
 import { countryName } from '@/lib/countries';
@@ -82,9 +82,9 @@ export function AutoRouteControl({ value, onChange, editable }: { value: AutoRou
             </div>
           </fieldset>
           <div className="grid gap-2 sm:grid-cols-3">
-            <label className="block"><span className="label">Minimum vendor score</span><input className="input tabular-nums" type="number" min={0} max={100} value={num(value.minScore)} disabled={!editable} onChange={(e) => set({ minScore: Math.round(Number(e.target.value)) })} /></label>
-            <label className="block"><span className="label">Most to move in one run (%)</span><input className="input tabular-nums" type="number" min={1} max={100} value={num(value.maxMovePercent)} disabled={!editable} onChange={(e) => set({ maxMovePercent: Math.round(Number(e.target.value)) })} /></label>
-            <label className="block"><span className="label">Wait between runs (hours)</span><input className="input tabular-nums" type="number" min={1} max={168} value={num(value.cooldownHours)} disabled={!editable} onChange={(e) => set({ cooldownHours: Math.round(Number(e.target.value)) })} /></label>
+            <label className="block"><Label>Minimum vendor score</Label><input className="input tabular-nums" type="number" min={0} max={100} value={num(value.minScore)} disabled={!editable} onChange={(e) => set({ minScore: Math.round(Number(e.target.value)) })} /></label>
+            <label className="block"><Label>Most to move in one run (%)</Label><input className="input tabular-nums" type="number" min={1} max={100} value={num(value.maxMovePercent)} disabled={!editable} onChange={(e) => set({ maxMovePercent: Math.round(Number(e.target.value)) })} /></label>
+            <label className="block"><Label>Wait between runs (hours)</Label><input className="input tabular-nums" type="number" min={1} max={168} value={num(value.cooldownHours)} disabled={!editable} onChange={(e) => set({ cooldownHours: Math.round(Number(e.target.value)) })} /></label>
           </div>
           <label className="flex items-center gap-2">
             <input type="checkbox" checked={value.keepMargin} disabled={!editable} onChange={(e) => set({ keepMargin: e.target.checked })} />

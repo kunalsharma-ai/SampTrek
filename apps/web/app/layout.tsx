@@ -7,6 +7,7 @@ import './experience.css';
 import './motion-art.css';
 import './story.css';
 import './story-looks.css';
+import './fields.css';
 
 export const metadata: Metadata = {
   title: 'SampTrek · Sampledge',

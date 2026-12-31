@@ -9,6 +9,8 @@ import { countryName, flag } from '@/lib/countries';
 import { downloadFile } from '@/lib/download';
 import { CopyButton } from './vendors-tab';
 import type { ProjectDetail } from './types';
+import { Select } from '@/components/form/select';
+import { Country } from '@/components/country';
 
 interface AllocationSummary {
   id: string;
@@ -166,10 +168,10 @@ export function UniqueLinksTab({ project, editable }: { project: ProjectDetail; 
           ) : (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
               <Field label="Vendor and market">
-                <select className="input" value={form.allocationId} onChange={(e) => setForm({ ...form, allocationId: e.target.value })}>
+                <Select className="input" value={form.allocationId} onChange={(e) => setForm({ ...form, allocationId: e.target.value })}>
                   <option value="">Choose…</option>
                   {allocations.map((a) => <option key={a.id} value={a.id}>{a.vendor.name} · {flag(a.projectCountry.countryCode)} {market(a.projectCountry.countryCode, a.projectCountry.targetGroup)}</option>)}
-                </select>
+                </Select>
               </Field>
               <Field label="How many links" hint={`Up to ${summary.maxPerBatch.toLocaleString()} at a time`}>
                 <input className="input" type="number" min={1} max={summary.maxPerBatch} value={form.count} onChange={(e) => setForm({ ...form, count: e.target.value })} />
@@ -209,7 +211,7 @@ export function UniqueLinksTab({ project, editable }: { project: ProjectDetail; 
                 {allocations.map((a) => (
                   <tr key={a.id}>
                     <td className="td font-medium">{a.vendor.name}</td>
-                    <td className="td whitespace-nowrap">{flag(a.projectCountry.countryCode)} {countryName(a.projectCountry.countryCode)}{a.projectCountry.targetGroup && <span className="ml-1.5 chip bg-brand/10 text-brand">{a.projectCountry.targetGroup}</span>}</td>
+                    <td className="td whitespace-nowrap"><Country code={a.projectCountry.countryCode} />{a.projectCountry.targetGroup && <span className="ml-1.5 chip bg-brand/10 text-brand">{a.projectCountry.targetGroup}</span>}</td>
                     <td className="td text-right tabular-nums">{a.total.toLocaleString()}</td>
                     <td className="td text-right tabular-nums">{a.unused.toLocaleString()}</td>
                     <td className="td text-right tabular-nums">{a.used.toLocaleString()}{a.inSurvey > 0 && <span className="ml-1 text-xs text-muted">({a.inSurvey} in survey)</span>}</td>
@@ -289,31 +291,31 @@ export function UniqueLinksTab({ project, editable }: { project: ProjectDetail; 
       >
         <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-5">
           <Field label="Vendor and market">
-            <select className="input" value={filter.allocationId} onChange={(e) => { setFilter({ ...filter, allocationId: e.target.value, batchId: '' }); setPage(0); }}>
+            <Select className="input" value={filter.allocationId} onChange={(e) => { setFilter({ ...filter, allocationId: e.target.value, batchId: '' }); setPage(0); }}>
               <option value="">All</option>
               {allocations.map((a) => <option key={a.id} value={a.id}>{a.vendor.name} · {market(a.projectCountry.countryCode, a.projectCountry.targetGroup)}</option>)}
-            </select>
+            </Select>
           </Field>
           <Field label="Batch">
-            <select className="input" value={filter.batchId} onChange={(e) => { setFilter({ ...filter, batchId: e.target.value }); setPage(0); }}>
+            <Select className="input" value={filter.batchId} onChange={(e) => { setFilter({ ...filter, batchId: e.target.value }); setPage(0); }}>
               <option value="">All</option>
               {summary.batches.map((b) => <option key={b.id} value={b.id}>{b.label || 'Untitled batch'} ({market(b.countryCode, b.targetGroup)} · {b.vendor})</option>)}
-            </select>
+            </Select>
           </Field>
           <Field label="Prefix">
-            <select className="input" value={filter.prefix} onChange={(e) => { setFilter({ ...filter, prefix: e.target.value, batchId: '' }); setPage(0); }}>
+            <Select className="input" value={filter.prefix} onChange={(e) => { setFilter({ ...filter, prefix: e.target.value, batchId: '' }); setPage(0); }}>
               <option value="">All</option>
               {prefixes.map((p) => <option key={p} value={p}>{p}</option>)}
-            </select>
+            </Select>
           </Field>
           <Field label="Status">
-            <select className="input" value={filter.status} onChange={(e) => { setFilter({ ...filter, status: e.target.value }); setPage(0); }}>
+            <Select className="input" value={filter.status} onChange={(e) => { setFilter({ ...filter, status: e.target.value }); setPage(0); }}>
               <option value="">All</option>
               <option value="UNUSED">Unused</option>
               <option value="USED">Used</option>
               <option value="EXPIRED">Expired</option>
               <option value="REVOKED">Revoked</option>
-            </select>
+            </Select>
           </Field>
           <Field label="Find a key">
             <div className="relative">

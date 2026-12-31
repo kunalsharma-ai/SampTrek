@@ -111,7 +111,8 @@ describe('Scheduled report emails (e2e)', () => {
     expect(r).toMatchObject({ status: 'FAILED', trigger: 'manual' });
     expect(r.error).toContain('535');
     fail = null;
-    await pm.put(`/report-schedules/${s.id}`, { ...base, period: 'last_month', skipEmpty: true }).expect(200);
+    // UTC-12 is never ahead of UTC, so "last month" can never hold today's completes (in Asia/Kolkata it does early on the 1st).
+    await pm.put(`/report-schedules/${s.id}`, { ...base, period: 'last_month', timezone: 'Etc/GMT+12', skipEmpty: true }).expect(200);
     expect((await pm.post(`/report-schedules/${s.id}/send`).expect(200)).body.status).toBe('SKIPPED');
     expect(outbox).toHaveLength(0);
     await pm.put(`/report-schedules/${s.id}`, { ...base, report: 'day', period: 'month_to_date' }).expect(200);

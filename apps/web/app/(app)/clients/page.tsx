@@ -11,6 +11,7 @@ import { StatusSwitch } from '@/components/parties/status-switch';
 import { ClientProjectsPopup, ClientProjectsReport } from '@/components/parties/client-report';
 import { Empty, ErrorBox, Loading, PageHeader, Section } from '@/components/ui';
 import { get, patch, post } from '@/lib/api';
+import { Select } from '@/components/form/select';
 
 interface ClientRow { id: string; name: string; code: string; status: string; website: string | null; logoUrl: string | null; contacts: { id: string; name: string; email: string | null; phone: string | null }[]; _count: { projects: number } }
 
@@ -130,9 +131,9 @@ export default function ClientsPage() {
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
               <input className="input pl-8" placeholder="Search name, code, contact, email" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search clients" />
             </label>
-            <select className="input w-auto" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
+            <Select className="input w-auto" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
               <option value="">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option>
-            </select>
+            </Select>
             <span className="text-xs text-muted">{shown.length} of {rows.length}</span>
           </div>
           <div className="card overflow-x-auto">

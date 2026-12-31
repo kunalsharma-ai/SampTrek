@@ -6,6 +6,7 @@ import { api, get, post } from '@/lib/api';
 import { downloadFile } from '@/lib/download';
 import { presetRange, PRESETS } from './filter-bar';
 import { filterQuery, type Filters, type MoneyMode } from './types';
+import { Select } from '@/components/form/select';
 
 export interface SavedView { id: string; name: string; tab: string; period: string; filters: Partial<Filters>; shared: boolean; owner: string; mine: boolean; canEdit: boolean }
 
@@ -81,11 +82,11 @@ export function ViewsBar({ tab, filters, preset, current, onApply, money = 'mark
         <label className="flex min-w-0 items-center gap-2 text-sm">
           <Bookmark className="h-4 w-4 shrink-0 text-muted" />
           <span className="sr-only">Saved view</span>
-          <select className="input w-60 max-w-full py-1.5" aria-label="Saved view" value={current ?? ''} onChange={(e) => onApply(views?.find((v) => v.id === e.target.value) ?? null)}>
+          <Select className="input w-60 max-w-full py-1.5" aria-label="Saved view" value={current ?? ''} onChange={(e) => onApply(views?.find((v) => v.id === e.target.value) ?? null)}>
             <option value="">{views?.length ? 'Saved views…' : 'No saved views yet'}</option>
             {mine.length > 0 && <optgroup label="Mine">{mine.map((v) => <option key={v.id} value={v.id}>{v.name}{v.shared ? ' (shared)' : ''}</option>)}</optgroup>}
             {team.length > 0 && <optgroup label="Shared with the team">{team.map((v) => <option key={v.id} value={v.id}>{v.name} · {v.owner}</option>)}</optgroup>}
-          </select>
+          </Select>
         </label>
         {view && <span className="text-xs text-muted">{view.tab} · {periodLabel(view.period)}{view.shared && <><Users className="mb-0.5 ml-1.5 inline h-3.5 w-3.5" /> shared</>}</span>}
         {view?.canEdit && <button className="btn-ghost h-8 px-2 text-xs text-bad" onClick={() => remove(view)} aria-label={`Delete view ${view.name}`}><Trash2 className="h-3.5 w-3.5" /></button>}

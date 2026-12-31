@@ -12,6 +12,8 @@ import type { ProjectDetail } from '@/components/project/types';
 import { Empty, ErrorBox, Field, Loading, Progress, Section, Toggle } from '@/components/ui';
 import { api, get, post } from '@/lib/api';
 import { flag } from '@/lib/countries';
+import { Select } from '@/components/form/select';
+import { Country } from '@/components/country';
 
 interface RequestRow {
   id: string;
@@ -330,10 +332,10 @@ function QuotaMapping({ project, editable }: { project: ProjectDetail; editable:
                     </div>
                     <label className="flex items-center gap-2 text-sm">
                       <span className="text-muted">SUPPLY360 attribute</span>
-                      <select className="input w-auto py-1" disabled={!editable} value={m?.attribute ?? ''} onChange={(e) => setAttr(q.key, e.target.value)}>
+                      <Select className="input w-auto py-1" disabled={!editable} value={m?.attribute ?? ''} onChange={(e) => setAttr(q.key, e.target.value)}>
                         <option value="">Not mapped</option>
                         {fit.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
-                      </select>
+                      </Select>
                       {q.suggested && m?.attribute === q.attribute && <span className="chip bg-warn/15 text-warn">Suggested</span>}
                     </label>
                   </div>
@@ -347,12 +349,12 @@ function QuotaMapping({ project, editable }: { project: ProjectDetail; editable:
                             {a.type === 'string' ? (
                               <input className="input w-40 py-1" disabled={!editable} value={v === undefined ? '' : String(v)} onChange={(e) => setValue(q.key, ans.id, e.target.value, a)} />
                             ) : (
-                              <select className="input w-40 py-1" disabled={!editable} value={v === undefined ? '' : String(v)} onChange={(e) => setValue(q.key, ans.id, e.target.value, a)}>
+                              <Select className="input w-40 py-1" disabled={!editable} value={v === undefined ? '' : String(v)} onChange={(e) => setValue(q.key, ans.id, e.target.value, a)}>
                                 <option value="">Not mapped</option>
                                 {(a.type === 'boolean' ? ['true', 'false'] : a.values ?? []).map((x) => (
                                   <option key={x} value={x}>{a.type === 'boolean' ? (x === 'true' ? 'Yes' : 'No') : x.replace(/_/g, ' ')}</option>
                                 ))}
-                              </select>
+                              </Select>
                             )}
                           </label>
                         );
@@ -373,7 +375,7 @@ function QuotaMapping({ project, editable }: { project: ProjectDetail; editable:
               <ul className="divide-y divide-line rounded-lg border border-line text-sm">
                 {view.quotas.map((x) => (
                   <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-                    <span>{flag(x.country)} {x.country} · <span className="font-medium">{x.label}</span> <span className="text-muted">— {x.conditions.map((c) => describe(c, attrs)).join(' and ')}</span></span>
+                    <span><Country code={x.country} /> · <span className="font-medium">{x.label}</span> <span className="text-muted">— {x.conditions.map((c) => describe(c, attrs)).join(' and ')}</span></span>
                     <span className="tabular-nums text-muted">{x.target}</span>
                   </li>
                 ))}
@@ -386,7 +388,7 @@ function QuotaMapping({ project, editable }: { project: ProjectDetail; editable:
               <ul className="divide-y divide-line rounded-lg border border-line text-sm">
                 {view.skipped.map((x) => (
                   <li key={x.cellId} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-                    <span>{flag(x.country)} {x.country} · <span className="font-medium">{x.name}</span></span>
+                    <span><Country code={x.country} /> · <span className="font-medium">{x.name}</span></span>
                     <span className="text-xs text-muted">{x.reason}</span>
                   </li>
                 ))}

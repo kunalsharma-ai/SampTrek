@@ -8,6 +8,7 @@ import { api, get, post } from '@/lib/api';
 import { downloadFile } from '@/lib/download';
 import { BillingInvoice, day, fmtMoney, INVOICE_STATUS, InvoiceStatus, METHOD_LABEL, type OrgSummary, type Plan } from '@/lib/super-admin';
 import { Label } from '@/components/help';
+import { Select } from '@/components/form/select';
 
 interface Settings {
   onlineEnabled: boolean; offlineEnabled: boolean; offlineMethods: string[]; bankDetails: string | null; upiId: string | null; offlineInstructions: string | null;
@@ -68,10 +69,10 @@ export default function BillingPage() {
       )}
 
       <Section title="All invoices" actions={
-        <select className="input w-auto py-1.5 text-sm" value={status} onChange={(e) => setStatus(e.target.value as InvoiceStatus | '')} aria-label="Status">
+        <Select className="input w-auto py-1.5 text-sm" value={status} onChange={(e) => setStatus(e.target.value as InvoiceStatus | '')} aria-label="Status">
           <option value="">Every status</option>
           {(Object.keys(INVOICE_STATUS) as InvoiceStatus[]).map((s) => <option key={s} value={s}>{INVOICE_STATUS[s][0]}</option>)}
-        </select>}>
+        </Select>}>
         {data.invoices.length === 0 ? <p className="text-sm text-muted">No invoices yet. They appear when an organisation pays, sends an offline payment, or you record one.</p> : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -219,13 +220,13 @@ function RecordForm({ onClose, onDone }: { onClose: () => void; onDone: (i: Bill
         {!orgs || !plans ? <Loading /> : (
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block sm:col-span-2"><Label>Organisation</Label>
-              <select className="input" required value={f.organizationId} onChange={(e) => { const o = orgs.find((x) => x.id === e.target.value); setF({ ...f, organizationId: e.target.value, planCode: o?.subscription?.plan.code ?? f.planCode }); }}>
+              <Select className="input" required value={f.organizationId} onChange={(e) => { const o = orgs.find((x) => x.id === e.target.value); setF({ ...f, organizationId: e.target.value, planCode: o?.subscription?.plan.code ?? f.planCode }); }}>
                 <option value="">Choose…</option>{orgs.map((o) => <option key={o.id} value={o.id}>{o.name}{o.subscription ? ` (${o.subscription.plan.name})` : ''}</option>)}
-              </select></label>
-            <label className="block"><Label>Plan</Label><select className="input" required value={f.planCode} onChange={(e) => setF({ ...f, planCode: e.target.value })}><option value="">Choose…</option>{plans.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}</select></label>
-            <label className="block"><Label>Period</Label><select className="input" value={f.interval} onChange={(e) => setF({ ...f, interval: e.target.value })}><option value="MONTHLY">1 month</option><option value="YEARLY">1 year</option></select></label>
+              </Select></label>
+            <label className="block"><Label>Plan</Label><Select className="input" required value={f.planCode} onChange={(e) => setF({ ...f, planCode: e.target.value })}><option value="">Choose…</option>{plans.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}</Select></label>
+            <label className="block"><Label>Period</Label><Select className="input" value={f.interval} onChange={(e) => setF({ ...f, interval: e.target.value })}><option value="MONTHLY">1 month</option><option value="YEARLY">1 year</option></Select></label>
             <label className="block"><span className="label">Amount before tax {plan && `(${plan.currency})`}</span><input className="input" type="number" min={0} step="0.01" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} placeholder={listPrice != null ? `Plan price: ${listPrice}` : 'Plan price'} required={listPrice == null} /></label>
-            <label className="block"><Label>Method</Label><select className="input" value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}>{OFFLINE.map((m) => <option key={m} value={m}>{METHOD_LABEL[m]}</option>)}</select></label>
+            <label className="block"><Label>Method</Label><Select className="input" value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}>{OFFLINE.map((m) => <option key={m} value={m}>{METHOD_LABEL[m]}</option>)}</Select></label>
             <label className="block"><Label>Reference</Label><input className="input" maxLength={120} value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} placeholder="UTR, cheque no." /></label>
             <label className="block"><Label>Received on</Label><input className="input" type="date" value={f.paidOn} onChange={(e) => setF({ ...f, paidOn: e.target.value })} /></label>
             <label className="block sm:col-span-2"><Label>Note</Label><input className="input" maxLength={1000} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></label>

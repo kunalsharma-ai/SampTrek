@@ -16,6 +16,8 @@ import { SecurityOverridesEditor, describeOverrides } from '@/components/vendors
 import { VENDOR_FALLBACK, VENDOR_REDIRECTS } from '@/lib/contact-rules';
 import { COUNTRIES, countryName, flag } from '@/lib/countries';
 import { VendorStory } from '@/components/story/vendor-story';
+import { Select } from '@/components/form/select';
+import { Country, countryLabel } from '@/components/country';
 
 interface Market { countryCode: string; stats: VendorStats; score: number | null; grade: Grade; notes: string[]; capacity: { completesPerDay: number | null; completesPerMonth: number | null; note: string | null } | null; committed: number; headroom: number | null }
 interface LinkRow { id: string; project: { id: string; projectCode: string; name: string; status: string }; countryCode: string; currency: string; cpi: number; status: string; target: number; completes: number; finished: boolean; clicks: number; qualityRate: number; rejected: number }
@@ -112,9 +114,9 @@ export default function VendorScorecard() {
         actions={
           <label className="flex items-center gap-2 text-sm text-muted">
             Period
-            <select className="input w-auto py-1.5" value={days} onChange={(e) => { setDays(Number(e.target.value)); setLinkPage(1); }}>
+            <Select className="input w-auto py-1.5" value={days} onChange={(e) => { setDays(Number(e.target.value)); setLinkPage(1); }}>
               {PERIODS.map((d) => <option key={d} value={d}>Last {d} days</option>)}
-            </select>
+            </Select>
           </label>
         }
       />
@@ -241,9 +243,9 @@ export default function VendorScorecard() {
             {cap.map((r, i) => (
               <div key={i} className="grid grid-cols-2 gap-2 rounded-lg bg-sunken/60 p-3 sm:grid-cols-[180px_130px_150px_minmax(0,1fr)_auto] sm:items-end">
                 <label className="col-span-2 text-xs text-muted sm:col-span-1">Market
-                  <select className="input mt-1" value={r.countryCode} onChange={(e) => setCap(cap.map((x, n) => (n === i ? { ...x, countryCode: e.target.value } : x)))}>
-                    {COUNTRIES.map((c) => <option key={c.code} value={c.code}>{flag(c.code)} {c.name}</option>)}
-                  </select>
+                  <Select className="input mt-1" value={r.countryCode} onChange={(e) => setCap(cap.map((x, n) => (n === i ? { ...x, countryCode: e.target.value } : x)))}>
+                    {COUNTRIES.map((c) => <option key={c.code} value={c.code}>{countryLabel(c.code)}</option>)}
+                  </Select>
                 </label>
                 <label className="text-xs text-muted">Completes a day<input className="input mt-1" type="number" min={1} value={r.completesPerDay} onChange={(e) => setCap(cap.map((x, n) => (n === i ? { ...x, completesPerDay: e.target.value } : x)))} /></label>
                 <label className="text-xs text-muted">Completes a month<input className="input mt-1" type="number" min={1} value={r.completesPerMonth} onChange={(e) => setCap(cap.map((x, n) => (n === i ? { ...x, completesPerMonth: e.target.value } : x)))} /></label>
@@ -266,7 +268,7 @@ export default function VendorScorecard() {
               <tbody className="divide-y divide-line">
                 {card.markets.map((m) => (
                   <tr key={m.countryCode}>
-                    <td className="td"><span className="mr-1.5">{flag(m.countryCode)}</span>{countryName(m.countryCode)}{m.capacity?.note && <span className="block text-xs text-muted">{m.capacity.note}</span>}</td>
+                    <td className="td"><Country code={m.countryCode} />{m.capacity?.note && <span className="block text-xs text-muted">{m.capacity.note}</span>}</td>
                     <td className="td"><ScoreBadge score={m.score} grade={m.grade} /></td>
                     <td className="td text-right tabular-nums">{m.stats.clicks}</td>
                     <td className="td text-right tabular-nums">{m.stats.completes}</td>
@@ -298,7 +300,7 @@ export default function VendorScorecard() {
                 {pageOf(card.links, linkPage, linkSize).map((l) => (
                   <tr key={l.id}>
                     <td className="td"><Link className="font-medium hover:text-brand hover:underline" href={`/projects/${l.project.id}`}>{l.project.projectCode}</Link> <span className="text-muted">{l.project.name}</span></td>
-                    <td className="td">{flag(l.countryCode)} {l.countryCode}</td>
+                    <td className="td"><Country code={l.countryCode} /></td>
                     <td className="td"><StatusChip status={l.finished ? 'CLOSED' : l.status} /></td>
                     <td className="td text-right tabular-nums">{l.currency} {l.cpi.toFixed(2)}</td>
                     <td className="td text-right tabular-nums">{l.completes} / {l.target}</td>

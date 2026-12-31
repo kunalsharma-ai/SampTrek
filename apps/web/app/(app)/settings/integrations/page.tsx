@@ -7,6 +7,7 @@ import { useMe } from '@/components/me';
 import { ErrorBox, Loading, PageHeader, Section } from '@/components/ui';
 import { api, get, post } from '@/lib/api';
 import { Label } from '@/components/help';
+import { Select } from '@/components/form/select';
 
 type FieldType = 'text' | 'secret' | 'select' | 'url' | 'email';
 interface FieldDef { key: string; label: string; type: FieldType; required?: boolean; options?: { value: string; label: string }[]; placeholder?: string; hint?: string; default?: string; transient?: boolean }
@@ -180,9 +181,9 @@ function Card({ i, open, onToggle, onChange }: { i: Integration; open: boolean; 
                   <label key={f.key} className="block">
                     <span className="label">{f.label}{f.required && <span className="text-bad"> *</span>}</span>
                     {f.type === 'select' ? (
-                      <select className="input" value={draft[f.key] ?? ''} onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value })}>
+                      <Select className="input" value={draft[f.key] ?? ''} onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value })}>
                         {f.options!.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                      </select>
+                      </Select>
                     ) : (
                       <input
                         className={clsx('input', (f.type === 'secret' || f.key.endsWith('_ID')) && 'font-mono text-xs')}

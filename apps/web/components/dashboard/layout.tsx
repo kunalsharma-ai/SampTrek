@@ -2,6 +2,7 @@
 import clsx from 'clsx';
 import { ArrowDown, ArrowUp, EyeOff, GripVertical, Plus } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
+import { Select } from '@/components/form/select';
 
 export type WidgetSize = 'third' | 'half' | 'two-thirds' | 'full';
 export interface WidgetPlace { id: string; size: WidgetSize; hidden: boolean }
@@ -95,9 +96,9 @@ export function WidgetGrid({ layout, editing, onChange, render }: { layout: Widg
                   <GripVertical className="h-4 w-4" />
                 </span>
                 <span className="min-w-0 flex-1 truncate font-medium">{WIDGET_NAMES[w.id] ?? w.id}</span>
-                <select aria-label={`Size of ${WIDGET_NAMES[w.id]}`} className="input w-auto py-1 text-xs" value={w.size} onChange={(e) => update(w.id, { size: e.target.value as WidgetSize })}>
+                <Select aria-label={`Size of ${WIDGET_NAMES[w.id]}`} className="input w-auto py-1 text-xs" value={w.size} onChange={(e) => update(w.id, { size: e.target.value as WidgetSize })}>
                   {(Object.keys(SIZE_LABEL) as WidgetSize[]).map((s) => <option key={s} value={s}>{SIZE_LABEL[s]}</option>)}
-                </select>
+                </Select>
                 <button type="button" className="rounded p-1 text-muted hover:bg-sunken disabled:opacity-30" disabled={i === 0} onClick={() => step(w.id, -1)} aria-label={`Move ${WIDGET_NAMES[w.id]} earlier`}><ArrowUp className="h-4 w-4" /></button>
                 <button type="button" className="rounded p-1 text-muted hover:bg-sunken disabled:opacity-30" disabled={i === visible.length - 1} onClick={() => step(w.id, 1)} aria-label={`Move ${WIDGET_NAMES[w.id]} later`}><ArrowDown className="h-4 w-4" /></button>
                 <button type="button" className="rounded p-1 text-muted hover:bg-sunken disabled:opacity-30" disabled={visible.length === 1} onClick={() => update(w.id, { hidden: true })} aria-label={`Hide ${WIDGET_NAMES[w.id]}`}><EyeOff className="h-4 w-4" /></button>

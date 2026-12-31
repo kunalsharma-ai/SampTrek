@@ -7,6 +7,7 @@ import { get, post } from '@/lib/api';
 import { flag } from '@/lib/countries';
 import { REASON_LABELS } from '@/lib/types';
 import type { ProjectDetail } from './types';
+import { Country } from '@/components/country';
 
 interface SessionRow {
   id: string; vendorRespondentId: string; status: string; statusDetail: string | null; outcomeVerified: boolean; approval: string;
@@ -86,7 +87,7 @@ export function SessionsTab({ project, editable }: { project: ProjectDetail; edi
                       )}
                     </td>
                     <td className="td font-mono text-xs"><Copyable text={r.vendorRespondentId} label="respondent ID" />{r.isTest && <span className="ml-2 chip bg-info/15 text-info">test</span>}</td>
-                    <td className="td">{flag(r.projectCountry.countryCode)} {r.projectCountry.countryCode}</td>
+                    <td className="td"><Country code={r.projectCountry.countryCode} /></td>
                     <td className="td">{r.vendorAllocation.vendor.name}</td>
                     <td className="td">
                       <OutcomeChip status={r.status} />

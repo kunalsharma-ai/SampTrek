@@ -5,8 +5,10 @@ import { useEffect, useRef, useState } from 'react';
 import { Combobox } from '@/components/form/combobox';
 import { DatePicker } from '@/components/form/date';
 import { ErrorBox, Field } from '@/components/ui';
-import { api, API_URL, get } from '@/lib/api';
+import { api, API_URL, get, patch } from '@/lib/api';
+import { canManageOptions, useMe } from '@/components/me';
 import type { CustomFieldDef, CustomFieldModule, CustomFieldType, CustomValues } from '@/lib/master-data';
+import { PhoneInput } from '@/components/form/phone-input';
 
 /** One icon per field type, used on forms and in Master data. */
 export const TYPE_ICON: Record<CustomFieldType, LucideIcon> = {
@@ -46,6 +48,26 @@ function IconInput({ icon: Icon, ...p }: { icon: LucideIcon } & React.InputHTMLA
       <input {...p} className={clsx('input pl-8', p.className)} />
     </span>
   );
+}
+
+/**
+ * A custom dropdown with "+ Add new option": people who may manage Master data add a choice right
+ * here; it is saved on the field (PATCH /custom-fields/:id), so everyone gets it from then on.
+ */
+function ChoiceInput({ def, module, multiple, value, onChange, disabled }: { def: CustomFieldDef; module: CustomFieldModule; multiple?: boolean; value: string | string[] | null; onChange: (v: string | string[] | null) => void; disabled?: boolean }) {
+  const manage = canManageOptions(useMe());
+  const [opts, setOpts] = useState(def.options);
+  useEffect(() => setOpts(def.options), [def.options]);
+  const options = opts.map((o) => ({ value: o, label: o }));
+  const keep = async (picked: string[]) => {
+    const extra = picked.filter((x) => x.trim() && !opts.some((o) => o.toLowerCase() === x.toLowerCase()));
+    if (!extra.length || !manage) return;
+    const next = [...opts, ...extra.map((x) => x.trim())];
+    setOpts(next);
+    try { await patch(`/custom-fields/${def.id}`, { options: next }); void loadCustomFieldDefs(module, true); } catch { /* the value still applies to this record */ }
+  };
+  if (multiple) return <Combobox multiple creatable={manage} addLabel="Add new option" options={options} value={(value as string[]) ?? []} onChange={(x) => { void keep(x); onChange(x); }} disabled={disabled} placeholder="Choose one or more…" />;
+  return <Combobox creatable={manage} addLabel="Add new option" options={options} value={(value as string) || null} onChange={(x) => { if (x) void keep([x]); onChange(x); }} clearable disabled={disabled} placeholder="Choose…" />;
 }
 
 type Owner = { clientId?: string; vendorId?: string; projectId?: string };
@@ -106,11 +128,11 @@ export function CustomFieldsInputs({ module, value, onChange, owner, disabled, c
         switch (d.type) {
           case 'number': input = <IconInput icon={Icon} type="number" disabled={disabled} value={cur === undefined || cur === null ? '' : String(cur)} onChange={(e) => set(d.key, e.target.value === '' ? null : Number(e.target.value))} />; break;
           case 'date': input = <DatePicker value={(cur as string) || null} onChange={(x) => set(d.key, x ?? null)} disabled={disabled} placeholder="Pick a date" />; break;
-          case 'select': input = <Combobox options={d.options.map((o) => ({ value: o, label: o }))} value={(cur as string) || null} onChange={(x) => set(d.key, x)} clearable disabled={disabled} placeholder="Choose…" />; break;
-          case 'multiselect': input = <Combobox multiple options={d.options.map((o) => ({ value: o, label: o }))} value={(cur as string[]) ?? []} onChange={(x) => set(d.key, x)} disabled={disabled} placeholder="Choose one or more…" />; break;
+          case 'select': input = <ChoiceInput def={d} module={module} value={(cur as string) || null} onChange={(x) => set(d.key, x)} disabled={disabled} />; break;
+          case 'multiselect': input = <ChoiceInput def={d} module={module} multiple value={(cur as string[]) ?? []} onChange={(x) => set(d.key, x)} disabled={disabled} />; break;
           case 'checkbox': input = <span className="flex h-[2.375rem] items-center gap-2 text-sm"><input type="checkbox" disabled={disabled} checked={cur === true} onChange={(e) => set(d.key, e.target.checked)} /> Yes</span>; break;
           case 'email': input = <IconInput icon={Icon} type="email" disabled={disabled} value={(cur as string) ?? ''} onChange={(e) => set(d.key, e.target.value)} placeholder="name@company.com" />; break;
-          case 'phone': input = <IconInput icon={Icon} type="tel" disabled={disabled} value={(cur as string) ?? ''} onChange={(e) => set(d.key, e.target.value)} placeholder="+91 98765 43210" />; break;
+          case 'phone': input = <PhoneInput disabled={disabled} value={(cur as string) ?? ''} onChange={(v) => set(d.key, v || null)} />; break;
           case 'url': input = <IconInput icon={Icon} type="url" disabled={disabled} value={(cur as string) ?? ''} onChange={(e) => set(d.key, e.target.value)} placeholder="https://" />; break;
           case 'file': return <div key={d.key}><span className="label">{label}</span><FileInput value={(cur as { id: string; name: string }) ?? null} onChange={(x) => set(d.key, x)} owner={owner} disabled={disabled} /></div>;
           default: input = <IconInput icon={Icon} disabled={disabled} maxLength={2000} value={(cur as string) ?? ''} onChange={(e) => set(d.key, e.target.value)} />;

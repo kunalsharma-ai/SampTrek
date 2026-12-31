@@ -6,6 +6,7 @@ import { Fragment, useState } from 'react';
 import { Empty, ErrorBox, Progress, StatusChip } from '@/components/ui';
 import { patch, post } from '@/lib/api';
 import { flag } from '@/lib/countries';
+import { Country } from '@/components/country';
 
 export type PaceStatus = 'done' | 'on_track' | 'slightly_behind' | 'behind' | 'overdue' | 'stalled' | 'not_started' | 'no_deadline';
 export interface Pace { status: PaceStatus; perDay: number; requiredPerDay: number | null; remaining: number; etaDays: number | null; daysLeft: number | null }
@@ -164,7 +165,7 @@ export function MarketsTable({ markets, editable, onChange, showProject = true, 
                     <td className="td">
                       <button className="flex items-center gap-1.5 text-left" aria-expanded={!!open[key]} onClick={() => setOpen((o) => ({ ...o, [key]: !o[key] }))}>
                         {open[key] ? <ChevronDown className="h-3.5 w-3.5 text-muted" /> : <ChevronRight className="h-3.5 w-3.5 text-muted" />}
-                        <span>{flag(m.country.countryCode)} {m.country.countryCode}</span>
+                        <span><Country code={m.country.countryCode} /></span>
                         {showProject && <span className="font-mono text-xs text-muted">{m.project.projectCode}</span>}
                       </button>
                       {showProject && <Link href={`/projects/${m.project.id}`} className="ml-5 block max-w-[220px] truncate text-xs text-muted hover:text-brand">{m.project.name}</Link>}
