@@ -15,7 +15,7 @@ import { ThemeMenu } from '@/components/shell/theme-menu';
 import { get } from '@/lib/api';
 import { PRODUCT_ASSETS, usePublicBrand } from '@/lib/branding';
 import {
-  COMPARE, FAMILY, FEATURES, HERO, PROBLEMS, ROAD, ROAD_FACTS, SCREENS, SITE_FAQ, SITE_NAV, STEPS, TEAMS, type IconName, type Screen,
+  ACCOUNT_SECURITY, COMPARE, FAMILY, FEATURES, HERO, PROBLEMS, QUALITY_SCORE, RESPONDENT_CHECKS, ROAD, ROAD_FACTS, SCREENS, SITE_FAQ, SITE_NAV, STEPS, STORY_SCREENS, TEAMS, type IconName, type Screen,
 } from '@/lib/site-content';
 
 const ICON: Record<IconName, LucideIcon> = {
@@ -187,6 +187,67 @@ function Showcase() {
               <button type="button" onClick={() => pick(i + 1)} aria-label="Next screen"><ChevronRight className="h-5 w-5" /></button>
             </div>
           </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** The three story dashboards (client, vendor, project), real screens with an invented company. */
+function Dashboards() {
+  const [i, pick, held] = useAutoStep(STORY_SCREENS.length, 7000);
+  const s = STORY_SCREENS[i];
+  return (
+    <section className="s-sec tint" id="dashboards">
+      <div className="s-wrap">
+        <Head eyebrow="Dashboards" title="Dashboards that tell the whole story" text="Open any client, vendor or project and its story is on one page, worked out from its own records." center />
+        <div className="s-dash">
+          <div className="s-dash-tabs s-rise" role="tablist" aria-label="Dashboards">
+            {STORY_SCREENS.map((x, n) => (
+              <button key={x.key} role="tab" aria-selected={n === i} aria-controls="s-dash-panel" onClick={() => pick(n)} className={clsx(n === i && 'on')}>
+                <b>{x.tab}</b><span>{x.title}</span>{n === i && !held && <i className="prog" aria-hidden />}
+              </button>
+            ))}
+          </div>
+          <div className="s-dash-panel s-rise" id="s-dash-panel" role="tabpanel" aria-live="polite">
+            <div key={s.key} className="pic"><Window title={s.tab} src={s.image} alt={`${s.tab} in SampTrek, filled with an invented company`} /></div>
+            <div key={`${s.key}-t`} className="txt">
+              <p>{s.text}</p>
+              <ul>{s.points.map((p) => <li key={p}><Check className="h-4 w-4" aria-hidden />{p}</li>)}</ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** Quality and security, only what SampTrek does today. No certifications are claimed. */
+function Trust() {
+  return (
+    <section className="s-sec night" id="security">
+      <div className="s-wrap">
+        <Head eyebrow="Quality and security" title="Clean respondents in, your data kept safe" text="What SampTrek checks and protects today. We list features, not badges: SampTrek holds no third-party certification." center />
+        <div className="s-trust">
+          <article className="s-trust-card s-rise">
+            <h3><ShieldCheck className="h-5 w-5" aria-hidden />Checks at the respondent gate</h3>
+            <p>Each project switches on the checks it needs. A respondent who fails one goes to its redirect and never reaches the survey.</p>
+            <ul className="s-checks" aria-label="Respondent checks">{RESPONDENT_CHECKS.map((c, n) => <li key={c} style={{ animationDelay: `${n * 0.35}s` }}><Check className="h-3.5 w-3.5" aria-hidden />{c}</li>)}</ul>
+          </article>
+          <article className="s-trust-card s-rise" style={{ transitionDelay: '90ms' }}>
+            <h3><Gauge className="h-5 w-5" aria-hidden />{QUALITY_SCORE.title}</h3>
+            <p>{QUALITY_SCORE.text}</p>
+            <div className="s-score">
+              {QUALITY_SCORE.parts.map((q) => <div key={q.label}><b>{q.weight}</b><span><strong>{q.label}</strong>{q.text}</span></div>)}
+            </div>
+            <small>{QUALITY_SCORE.note}</small>
+          </article>
+        </div>
+        <div className="s-grid s-sec-grid">
+          {ACCOUNT_SECURITY.map((f, n) => {
+            const I = ICON[f.icon];
+            return <article key={f.title} className="s-card s-rise" style={{ transitionDelay: `${(n % 3) * 70}ms` }}><span className="ic"><I className="h-5 w-5" aria-hidden /></span><h3>{f.title}</h3><p>{f.text}</p></article>;
+          })}
         </div>
       </div>
     </section>
@@ -392,7 +453,7 @@ function Footer() {
 }
 
 /**
- * The public SampTrek website (docs/WEBSITE.md): what SampTrek is and does, with real screens, 3D pictures and
+ * The public SampTrek website (docs/WEBSITE.md): what SampTrek is and does, with real screens, animated emblems and
  * light motion that stops for reduced motion. "Create account" shows only while registration is open. A white-
  * labelled address never shows this page; it goes to its own sign-in.
  */
@@ -411,9 +472,11 @@ export function SiteHome() {
         <Hero signup={signup} />
         <Road />
         <Showcase />
+        <Dashboards />
         <Problems />
         <Workflow />
         <Features />
+        <Trust />
         <Compare />
         <Family />
         <Teams />

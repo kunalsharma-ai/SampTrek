@@ -334,7 +334,21 @@ body:has(> .st-backdrop), body:has(.st-backdrop) { background-image: none !impor
 .period-card::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 2px; background-image: linear-gradient(90deg, rgb(var(--brand)), rgb(var(--accent2)), rgb(var(--accent3))); opacity: 0.8; }
 
 /* ─── Top bar ─── */
-.app-header { box-shadow: 0 1px 0 rgb(255 255 255 / 0.05) inset, 0 8px 24px -20px rgb(var(--brand) / 0.6); }
+/* Top bar: a solid, framed bar in every theme (Kunal 2026-12-31: "header not visible"). It used to be see-through
+   glass with grey icons, so it melted into bright or busy page backgrounds. Now: near-opaque panel with a tint of
+   the section colour, a clear edge, a section-coloured line along the bottom, and icons in full ink colour. No
+   backdrop blur, which also saves paint work on scroll. */
+.app-header {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--sec-a) 8%, transparent), transparent 45%), rgb(var(--panel)) !important;
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  border-bottom-color: rgb(var(--line)) !important;
+  box-shadow: 0 1px 0 rgb(var(--ink) / 0.04), 0 10px 28px -18px rgb(var(--ink) / 0.28);
+}
+.app-header::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; pointer-events: none; background: linear-gradient(90deg, var(--sec-a), var(--sec-b, var(--sec-a)) 55%, transparent); opacity: 0.85; }
+.app-header .hdr-kicker { color: color-mix(in srgb, var(--sec-a) 80%, rgb(var(--ink))); }
+.app-header > div:last-child > :is(button, div, span) :is(button) , .app-header > div:last-child > button { color: rgb(var(--ink) / 0.82); }
+.app-header > div:last-child > button:hover, .app-header > div:last-child :is(button):hover { color: rgb(var(--ink)); }
+.app-header button[data-tour='search'] { background: rgb(var(--sunken)) !important; color: rgb(var(--ink) / 0.72); }
 .avatar-ring { box-shadow: 0 0 0 2px rgb(var(--panel)), 0 0 0 4px rgb(var(--brand) / 0.5); transition: box-shadow var(--dur) var(--ease-out); }
 button:hover .avatar-ring { box-shadow: 0 0 0 2px rgb(var(--panel)), 0 0 0 4px rgb(var(--accent2) / 0.8); }
 .st-header-mark { filter: drop-shadow(0 4px 10px rgb(var(--brand) / 0.45)); }
@@ -386,3 +400,12 @@ button:hover .avatar-ring { box-shadow: 0 0 0 2px rgb(var(--panel)), 0 0 0 4px r
 /* ─── Sign-in scene picture ─── */
 
 @media (max-width: 639px) { .stage-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.45rem; } .stage-tile { min-height: 64px; padding: 0.55rem; font-size: 0.72rem; gap: 0.4rem; } .stage-tile .ti { width: 26px; height: 26px; } }
+
+/* ─── Field icons and focus (Kunal 2026-12-31: icons on form fields, smooth interactions) ─── */
+.field-ico { display: inline-grid; place-items: center; width: 1.25rem; height: 1.25rem; border-radius: 0.4rem; color: rgb(var(--brand)); background: rgb(var(--brand) / 0.1); transition: color 0.2s, background-color 0.2s, transform 0.2s; }
+.field .label { transition: color 0.2s; }
+.field:focus-within .label { color: rgb(var(--ink)); }
+.field:focus-within .field-ico { color: #fff; background: linear-gradient(135deg, rgb(var(--brand)), rgb(var(--accent2, var(--brand)))); transform: scale(1.06); }
+.field :is(input, select, textarea) { transition: border-color 0.2s, box-shadow 0.2s, background-color 0.2s; }
+[data-motion='essential'] .field-ico { transition: none; }
+@media (prefers-reduced-motion: reduce) { .field-ico, .field .label { transition: none; } .field:focus-within .field-ico { transform: none; } }

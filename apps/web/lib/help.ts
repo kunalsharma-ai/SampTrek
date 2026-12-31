@@ -87,9 +87,15 @@ export const HELP: Record<string, HelpEntry> = {
     how: 'Add a vendor with its logo, switch it Active or Inactive, bulk add from Excel or CSV, or open one for its scorecard.',
     where: 'Only active vendors can be added to projects (Vendors & links tab).',
   },
+  'page:/clients/[id]': {
+    title: 'Client dashboard',
+    what: 'One client\'s whole story: who they are, their projects with progress, the vendors that worked on them, quality and security scores, people, milestones, open requests, invoices and documents.',
+    how: 'Click a project, vendor or request to open it. Edit client changes the details, logo and contacts.',
+    where: 'Only this client\'s records are used. Quality score = 60% clean traffic + 40% client acceptance (needs 30 clicks); security = share of the 13 respondent protections on across their running projects.',
+  },
   'page:/vendors/[id]': {
     title: 'Vendor',
-    what: 'One vendor: scorecard, markets and capacity, saved redirect URLs, compliance documents and recent links.',
+    what: 'One vendor: a dashboard with their clients, projects, quality and security, then the scorecard, markets and capacity, saved redirect URLs, compliance documents and links.',
     how: 'Keep its redirects and capacity up to date here, so new projects fill them in by themselves.',
     where: 'Saved redirects are used on every project this vendor joins, unless a project overrides them.',
   },
@@ -359,6 +365,11 @@ export const HELP: Record<string, HelpEntry> = {
   'page:/portal/account': { title: 'Your account', what: 'Your portal login.', how: 'Change your password here.', where: 'Only your own login.' },
 
   // ─────────────────────────── Project tabs ───────────────────────────
+  'tab:Dashboard': {
+    what: 'The project\'s story on one page: its stage from set-up to invoice, completion against target, days left in field, quality and security scores, markets, vendors, team, tasks and milestones.',
+    how: 'Read it top to bottom. Each card links to the tab where you change that part. Click a vendor or the client to open their own dashboard.',
+    where: 'Every number comes from this project\'s records: respondents (test traffic left out), its security switches, tasks and its status history. Quality score = 60% clean traffic + 40% client acceptance; security = share of the 13 respondent protections switched on.',
+  },
   'tab:Overview': {
     what: 'The markets of this project (country + language + target group) with LOI, IR, CPI, completes and the client\'s test and live survey links.',
     how: 'Edit a market inline, add a market, or bulk edit several. Set each market live, on hold or closed on its own.',

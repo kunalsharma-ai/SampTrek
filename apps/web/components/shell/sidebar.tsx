@@ -1,6 +1,6 @@
 'use client';
 import clsx from 'clsx';
-import { ChevronDown, ChevronsLeft, ChevronsRight, Clock, Star, X } from 'lucide-react';
+import { ChevronDown, ChevronsLeft, ChevronsRight, Star, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -24,7 +24,7 @@ function readOpen(): string[] {
   }
 }
 
-/** Collapsible navigation with favorites and recent projects. Compact mode shows icons with labels on hover/focus. */
+/** Collapsible navigation with favorites (no recent-history list: Kunal, 2026-12-31). Compact mode shows icons with labels on hover/focus. */
 export function Sidebar({ mobileOpen, onClose, badges = {} }: { mobileOpen: boolean; onClose: () => void; badges?: Record<string, number> }) {
   const { prefs, update } = useTheme();
   const me = useMe();
@@ -216,30 +216,6 @@ export function Sidebar({ mobileOpen, onClose, badges = {} }: { mobileOpen: bool
               </Link>
             ))}
           </div>
-        )}
-        {prefs.recentProjects.length > 0 && (
-          <>
-            <Heading>Recent projects</Heading>
-            <div className="space-y-0.5">
-              {prefs.recentProjects.slice(0, 5).map((p) => {
-                const href = `/projects/${p.id}`;
-                const active = pathname === href;
-                return (
-                  <Link
-                    key={p.id}
-                    href={href}
-                    title={compact ? `${p.code} · ${p.name}` : p.name}
-                    className={clsx('flex items-center gap-3 rounded-lg px-3 py-1.5 text-sm transition-colors duration-[var(--dur)]', compact && 'lg:justify-center lg:px-0', active ? 'bg-sidebar-ink/10 text-sidebar-ink' : 'text-sidebar-muted hover:bg-sidebar-ink/5 hover:text-sidebar-ink')}
-                  >
-                    <Clock className="h-4 w-4 shrink-0" aria-hidden />
-                    <span className={clsx('min-w-0 truncate', compact && 'lg:sr-only')} translate="no">
-                      <span className="font-mono text-xs">{p.code}</span> <span className="opacity-80">{p.name}</span>
-                    </span>
-                  </Link>
-                );
-              })}
-            </div>
-          </>
         )}
       </nav>
 

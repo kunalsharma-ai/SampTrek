@@ -15,6 +15,7 @@ import { VendorForm, type VendorDetail } from '@/components/parties/vendor-form'
 import { SecurityOverridesEditor, describeOverrides } from '@/components/vendors/security-overrides';
 import { VENDOR_FALLBACK, VENDOR_REDIRECTS } from '@/lib/contact-rules';
 import { COUNTRIES, countryName, flag } from '@/lib/countries';
+import { VendorStory } from '@/components/story/vendor-story';
 
 interface Market { countryCode: string; stats: VendorStats; score: number | null; grade: Grade; notes: string[]; capacity: { completesPerDay: number | null; completesPerMonth: number | null; note: string | null } | null; committed: number; headroom: number | null }
 interface LinkRow { id: string; project: { id: string; projectCode: string; name: string; status: string }; countryCode: string; currency: string; cpi: number; status: string; target: number; completes: number; finished: boolean; clicks: number; qualityRate: number; rejected: number }
@@ -27,6 +28,8 @@ export default function VendorScorecard() {
   const { id } = useParams<{ id: string }>();
   const me = useMe();
   const [days, setDays] = useState(180);
+  // Dashboard (the vendor's story) first; the detailed scorecard, links, capacity and settings on the second tab.
+  const [view, setView] = useState<'dashboard' | 'scorecard'>(() => (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('view') === 'scorecard' ? 'scorecard' : 'dashboard'));
   const [card, setCard] = useState<Card | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [cap, setCap] = useState<CapRow[] | null>(null);
@@ -83,6 +86,13 @@ export default function VendorScorecard() {
     }
   }
 
+  const tabs = (
+    <div className="story-tabs mb-4" role="tablist" aria-label="Vendor views">
+      <button type="button" role="tab" aria-selected={view === 'dashboard'} onClick={() => setView('dashboard')}>Dashboard</button>
+      <button type="button" role="tab" aria-selected={view === 'scorecard'} onClick={() => setView('scorecard')}>Scorecard, links and settings</button>
+    </div>
+  );
+  if (view === 'dashboard') return <><Link href="/vendors" className="mb-3 inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink"><ArrowLeft className="h-4 w-4" /> Vendors</Link>{tabs}<VendorStory id={id} canEdit={canEdit(me)} onSettings={() => setView('scorecard')} /></>;
   if (!card) return error ? <ErrorBox error={error} /> : <Loading />;
   const s = card.stats;
   const tiles: [string, string, string?][] = [
@@ -108,6 +118,7 @@ export default function VendorScorecard() {
           </label>
         }
       />
+      {tabs}
       <div className="mb-4"><ErrorBox error={error} /></div>
 
       <div className="mb-6 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">

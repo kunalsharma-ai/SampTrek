@@ -1,4 +1,5 @@
 'use client';
+import { ProjectStory } from '@/components/story/project-story';
 import { RenameProject } from '@/components/project/rename-project';
 import { CancelProject, SampbidxPanel } from '@/components/project/sampbidx-panel';
 import { Copyable } from '@/components/copy';
@@ -6,7 +7,6 @@ import clsx from 'clsx';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { canEdit, useMe } from '@/components/me';
-import { useTheme } from '@/components/theme';
 import { CountriesTab } from '@/components/project/countries-tab';
 import { FilesTab } from '@/components/project/files-tab';
 import { FinanceTab } from '@/components/project/finance-tab';
@@ -42,7 +42,7 @@ import { get, patch } from '@/lib/api';
 import { flag } from '@/lib/countries';
 import { hasFeature, SECURITY_LABELS } from '@/lib/types';
 
-const TABS = ['Overview', 'Marketplace', 'Client unique links', 'Vendors & links', 'Vendor unique links', 'Quotas & monitor', 'SampAudience', 'Gate & security', 'Respondent pages', 'Redirects', 'QA studio', 'Respondents', 'Answers', 'Reconcile & invoice', 'Files & requests', 'Team', 'History'] as const;
+const TABS = ['Dashboard', 'Overview', 'Marketplace', 'Client unique links', 'Vendors & links', 'Vendor unique links', 'Quotas & monitor', 'SampAudience', 'Gate & security', 'Respondent pages', 'Redirects', 'QA studio', 'Respondents', 'Answers', 'Reconcile & invoice', 'Files & requests', 'Team', 'History'] as const;
 
 export default function ProjectPage() {
   const { id } = useParams<{ id: string }>();
@@ -50,7 +50,7 @@ export default function ProjectPage() {
   const editable = canEdit(me);
   const [renaming, setRenaming] = useState(false);
   const [p, setP] = useState<ProjectDetail | null>(null);
-  const [tab, setTab] = useState<(typeof TABS)[number]>('Overview');
+  const [tab, setTab] = useState<(typeof TABS)[number]>('Dashboard');
   const [error, setError] = useState<unknown>(null);
   const [savingTemplate, setSavingTemplate] = useState(false);
   const [cloning, setCloning] = useState(false);
@@ -106,16 +106,7 @@ export default function ProjectPage() {
     return () => clearInterval(t);
   }, [id, live]);
 
-  // Remember this project in the sidebar's "Recent projects" (most recent first, at most 8).
-  const { prefs, update } = useTheme();
-  const recentKey = p ? `${p.id}|${p.projectCode}|${p.name}` : '';
-  useEffect(() => {
-    if (!p) return;
-    const rest = prefs.recentProjects.filter((r) => r.id !== p.id);
-    if (prefs.recentProjects[0]?.id === p.id && prefs.recentProjects[0]?.name === p.name) return;
-    update({ recentProjects: [{ id: p.id, code: p.projectCode, name: p.name.slice(0, 200) }, ...rest].slice(0, 8) });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [recentKey]);
+  // Recently opened projects are no longer recorded or shown (Kunal, 2026-12-31: remove recent history).
 
   async function setStatus(status: string) {
     setError(null);
@@ -285,6 +276,7 @@ export default function ProjectPage() {
         ))}
       </div>
 
+      {tab === 'Dashboard' && <ProjectStory key={p.id} projectId={p.id} onTab={(t) => setTab(t as (typeof TABS)[number])} />}
       {tab === 'Overview' && <CountriesTab project={p} editable={editable} reload={reload} security={security} />}
       {tab === 'Marketplace' && me?.features?.web.marketplace === true && <MarketplaceTab key={p.id} projectId={p.id} editable={editable} openOverview={() => setTab('Overview')} />}
       {tab === 'Vendors & links' && <VendorsTab project={p} editable={editable} reload={reload} />}

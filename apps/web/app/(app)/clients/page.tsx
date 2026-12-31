@@ -1,6 +1,7 @@
 'use client';
 import { Copyable } from '@/components/copy';
 import { Globe, Pencil, Plus, Search, Upload } from 'lucide-react';
+import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { canEdit, useMe } from '@/components/me';
 import { BulkImport, type ImportColumn } from '@/components/parties/bulk-import';
@@ -37,6 +38,10 @@ export default function ClientsPage() {
   const load = () => get<ClientRow[]>('/clients').then(setRows).catch(setError);
   useEffect(() => {
     load();
+    // /clients?edit=<id> (from the client dashboard's Edit button) opens the editor straight away.
+    const edit = new URLSearchParams(window.location.search).get('edit');
+    if (edit) openEdit(edit);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const canAdd = !!me && ['ADMIN', 'PROJECT_MANAGER', 'SALES'].includes(me.user.role);
@@ -87,7 +92,7 @@ export default function ClientsPage() {
     <>
       <PageHeader
         title="Clients"
-        subtitle="Click a client to edit its details, logo, contacts and billing. Only active clients can be chosen for new projects."
+        subtitle="Click a client to open its dashboard; Edit changes its details, logo, contacts and billing. Only active clients can be chosen for new projects."
         actions={canAdd && (
           <div className="flex flex-wrap gap-2">
             <button className="btn-ghost" onClick={() => { setEditing(null); setPanel(panel === 'import' ? null : 'import'); }}><Upload className="h-4 w-4" /> Bulk add</button>
@@ -133,7 +138,7 @@ export default function ClientsPage() {
               <tbody className="divide-y divide-line">
                 {shown.map((c) => (
                   <tr key={c.id} className={editing?.id === c.id ? 'bg-brand/5' : undefined}>
-                    <td className="td font-medium"><span className="flex items-center gap-2"><PartyLogo url={c.logoUrl} name={c.name} size={28} />{canEdit(me) ? <button className="text-left hover:text-brand hover:underline" onClick={() => openEdit(c.id)}>{c.name}</button> : c.name}</span></td>
+                    <td className="td font-medium"><span className="flex items-center gap-2"><PartyLogo url={c.logoUrl} name={c.name} size={28} /><Link href={`/clients/${c.id}`} className="text-left hover:text-brand hover:underline" title={`Open ${c.name}'s dashboard`}>{c.name}</Link></span></td>
                     <td className="td"><Copyable text={c.code} label="client ID" /></td>
                     <td className="td"><StatusSwitch kind="client" id={c.id} name={c.name} status={c.status} editable={canAdd} onError={setError} onChange={(st) => setRows((rs) => rs?.map((r) => (r.id === c.id ? { ...r, status: st } : r)) ?? rs)} /></td>
                     <td className="td text-xs">{c.website ? <a className="inline-flex items-center gap-1 text-brand hover:underline" href={c.website} target="_blank" rel="noreferrer noopener"><Globe className="h-3.5 w-3.5" />{c.website.replace(/^https?:\/\//, '')}</a> : <span className="text-muted">–</span>}</td>
