@@ -29,7 +29,7 @@ The order of priority is the one the prompt sets: **usability, then speed, then 
   - On phones the sidebar becomes a drawer.
 - **Top command bar**
   - Global search and commands: `Ctrl/⌘ K` or `/`.
-  - **Quick create:** New bid opens SampBidx home in a new tab (its Bids pages are per role, so there is no shared /bids/new). The address is Settings → Integrations → SampBidx link, else the server owner's shared link, else the site in the SampBidx connection events URL, else `NEXT_PUBLIC_SAMPBIDX_URL`. Not set: admins get a link to that setting.
+  - **Quick create:** Create opens Create project. Bids are not created in SampTrek (won bids arrive from SampBidx as draft projects).
   - **Notifications:** a count of alerts, with the alerts in a dropdown.
   - **Theme switcher:** mode and the 8 themes.
   - **Insights panel toggle:** the `]` key.

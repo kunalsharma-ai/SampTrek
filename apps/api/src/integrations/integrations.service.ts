@@ -10,7 +10,6 @@
 import { promises as dns } from 'dns';
 import { isIP } from 'net';
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Global, HttpCode, Injectable, Logger, Module, NotFoundException, OnApplicationBootstrap, Param, Post, Put } from '@nestjs/common';
-import { cleanSiteUrl, sampbidxSiteFromEventsUrl } from './sampbidx-link';
 import { IntegrationSetting } from '@prisma/client';
 import * as nodemailer from 'nodemailer';
 import { z } from 'zod';
@@ -274,17 +273,10 @@ export class IntegrationsService implements OnApplicationBootstrap {
     const rows = await this.prisma.integrationSetting.findMany({ where: { kind: 'tally' }, select: { organizationId: true } });
     return [...new Set(rows.map((r) => r.organizationId))];
   }
-  /**
-   * Where "New bid" opens SampBidx (integration kind stays `bidzo`, see docs/SAMPBIDX_INTEGRATION.md):
-   * this organisation's SampBidx link, else the server owner's link when it is shared as the default,
-   * else the SampBidx address in the events URL of Settings → SampBidx connection.
-   */
+  /** Where "New bid" opens SampBidx (integration kind stays `bidzo`, see docs/SAMPBIDX_INTEGRATION.md). */
   async sampbidxUrl(org: string): Promise<string | null> {
     const r = await this.resolve(org, 'bidzo');
-    const saved = cleanSiteUrl(r.env.SAMPBIDX_URL);
-    if (saved) return saved;
-    const c = await this.prisma.sampbidxConnection.findUnique({ where: { organizationId: org }, select: { eventsUrl: true } });
-    return sampbidxSiteFromEventsUrl(c?.eventsUrl);
+    return r.source === 'app' ? r.env.SAMPBIDX_URL?.trim() || null : null;
   }
 
   /** Backup storage (docs/BACKUPS.md); null when it has not been chosen. */
