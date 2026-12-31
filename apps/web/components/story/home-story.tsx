@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { get } from '@/lib/api';
 import { HeroFx, StoryLook } from './look';
+import { Funnel, Gauge as GaugeChart, HeatStrip, ProjectTable, ShareDonut, StatusStrip, Views } from './story-charts';
+import { Filter, PieChart } from 'lucide-react';
 import { ScoreBadge, StoryProjects } from './story-parts';
 import { dateText, fmt, PartyAvatar, ScoreRing, StatusDonut, StoryCard, Timeline, TrendChart, type Milestone, type ProjectRow, type Quality, type Security, type Totals, type Week } from './story-ui';
 
@@ -28,6 +30,7 @@ export function HomeStory() {
   const now = Date.now();
   return (
     <StoryLook section="dashboard" className="mt-2">
+      <StoryCard title="All projects by status" icon={FolderKanban} hint="Click a tile to open those projects."><StatusStrip counts={d.counts} href={(s) => `/projects?status=${s}`} /></StoryCard>
       <div className="story-grid g-12">
         <StoryCard className="fx-host" title="Quality and security" icon={ShieldCheck} hint="Across all projects; security counts the projects running now.">
           <HeroFx milestones={d.milestones} />
@@ -42,7 +45,7 @@ export function HomeStory() {
 
       <div className="story-grid g-21">
         <StoryCard title="Projects in field" icon={FolderKanban} actions={<Link href="/projects?status=LIVE" className="text-xs font-medium text-brand hover:underline">All live projects</Link>} hint="Test, live and on-hold projects with the most progress first.">
-          <StoryProjects rows={d.projects} />
+          <Views cards={<StoryProjects rows={d.projects} />} table={<ProjectTable rows={d.projects} />} />
         </StoryCard>
         <div className="grid gap-4">
           <StoryCard title="Projects by status" icon={FolderKanban}><StatusDonut counts={d.counts} href={(s) => `/projects?status=${s}`} /></StoryCard>
@@ -62,6 +65,16 @@ export function HomeStory() {
             ) : <p className="text-sm text-muted">No running project has a field end date coming up.</p>}
           </StoryCard>
         </div>
+      </div>
+
+      <div className="story-grid g-3">
+        <StoryCard title="Respondent funnel" icon={Filter} hint="Every live click across all projects."><Funnel t={d.totals} /></StoryCard>
+        <StoryCard title="Completes by client" icon={PieChart}><ShareDonut unit="completes" empty="No completes yet." items={d.clients.map((c) => ({ label: c.name, value: c.completes, href: `/clients/${c.id}` }))} /></StoryCard>
+        <StoryCard title="Completes by vendor" icon={PieChart}><ShareDonut unit="completes" empty="No completes yet." items={d.vendors.map((v) => ({ label: v.name, value: v.completes, href: `/vendors/${v.id}` }))} /></StoryCard>
+      </div>
+      <div className="story-grid g-21">
+        <StoryCard title="Weekly activity" icon={CalendarDays}><HeatStrip weeks={d.trend} /></StoryCard>
+        <StoryCard title="Conversion (IR)" icon={TrendingUp}><GaugeChart value={d.quality.conversion} label="Completes of those who reached the survey" sub={`${fmt(d.totals.completes)} completes`} /></StoryCard>
       </div>
 
       <div className="story-grid g-3">

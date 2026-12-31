@@ -1,5 +1,7 @@
 'use client';
 import { HeroFx, StoryLook } from '@/components/story/look';
+import { Funnel, Gauge as GaugeChart, HeatStrip, ProjectTable, ShareDonut, StatusStrip, Views } from '@/components/story/story-charts';
+import { Filter, Gauge, PieChart } from 'lucide-react';
 import {
   AlertTriangle, BadgeCheck, Building2, CalendarDays, CheckCircle2, ClipboardCheck, FileText, FolderKanban, Globe2, Hourglass, LifeBuoy, Mail, Pencil, Phone,
   PlayCircle, ReceiptText, ShieldCheck, TrendingUp, UserRound, Users,
@@ -84,13 +86,21 @@ export default function ClientDashboardPage() {
         <Stat icon={TrendingUp} label="Overall progress" value={target ? `${Math.round((100 * done) / target)}%` : '–'} note={target ? `${fmt(done)} of ${fmt(target)} completes` : 'No running project'} bar={target ? done / target : null} tone="ok" />
       </div>
 
+      <StoryCard className="mt-4" title="Their projects by status" icon={FolderKanban} hint="How many of this client's projects are live, in test, on hold, in draft, closed or invoiced."><StatusStrip counts={d.counts} /></StoryCard>
+
       <div className="story-grid g-21">
-        <StoryCard title="Fieldwork, last 12 weeks" icon={TrendingUp}><TrendChart weeks={d.trend} /></StoryCard>
+        <StoryCard title="Fieldwork, last 12 weeks" icon={TrendingUp}><TrendChart weeks={d.trend} /><div className="mt-4"><HeatStrip weeks={d.trend} /></div></StoryCard>
         <StoryCard title="Projects by status" icon={FolderKanban}><StatusDonut counts={d.counts} /></StoryCard>
       </div>
 
+      <div className="story-grid g-3">
+        <StoryCard title="Respondent funnel" icon={Filter} hint="From the first click to the client's approval."><Funnel t={d.totals} /></StoryCard>
+        <StoryCard title="Completes by vendor" icon={PieChart}><ShareDonut unit="completes" empty="No vendor has delivered completes yet." items={d.vendors.map((v) => ({ label: v.name, value: v.completes, href: `/vendors/${v.id}` }))} /></StoryCard>
+        <StoryCard title="Conversion and approval" icon={Gauge}><div className="grid grid-cols-2 gap-2"><GaugeChart value={d.quality.conversion} label="Conversion (IR)" sub={`${fmt(d.totals.completes)} completes`} /><GaugeChart value={d.quality.acceptance} label="Client approval" sub={d.quality.acceptance === null ? 'After 10 decided' : `${fmt(d.totals.approved)} approved`} /></div></StoryCard>
+      </div>
+
       <StoryCard id="projects" className="mt-4 scroll-mt-24" title="Project performance" icon={ClipboardCheck} hint={overdue ? <span className="inline-flex items-center gap-1 text-warn"><AlertTriangle className="h-3.5 w-3.5" />{overdue} running project{overdue === 1 ? ' is' : 's are'} past the field end date and short of target</span> : 'Progress is completes against target; quality and security are scored per project.'}>
-        <StoryProjects rows={d.projects} />
+        <Views cards={<StoryProjects rows={d.projects} />} table={<ProjectTable rows={d.projects} />} />
       </StoryCard>
 
       <div className="story-grid g-2">

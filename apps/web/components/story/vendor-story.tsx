@@ -1,5 +1,7 @@
 'use client';
 import { HeroFx, StoryLook } from '@/components/story/look';
+import { Funnel, Gauge as GaugeChart, HeatStrip, ProjectTable, ShareDonut, StatusStrip, Views } from '@/components/story/story-charts';
+import { Filter, Gauge, PieChart } from 'lucide-react';
 import {
   BadgeCheck, Building2, CalendarDays, CheckCircle2, ClipboardCheck, FileText, FolderKanban, Globe2, LifeBuoy, Link2, Mail, MapPin, PauseCircle, Phone,
   PlayCircle, Settings2, ShieldCheck, TrendingUp, UserRound, Wallet,
@@ -76,13 +78,21 @@ export function VendorStory({ id, canEdit, onSettings }: { id: string; canEdit: 
         <Stat icon={TrendingUp} label="Delivery on running" value={target ? `${Math.round((100 * done) / target)}%` : '–'} note={target ? `${fmt(done)} of ${fmt(target)} completes` : 'No running project'} bar={target ? done / target : null} tone="ok" />
       </div>
 
+      <StoryCard className="mt-4" title="Their projects by status" icon={FolderKanban} hint="Projects this vendor is on: live, in test, on hold, in draft, closed or invoiced."><StatusStrip counts={d.counts} /></StoryCard>
+
       <div className="story-grid g-21">
-        <StoryCard title="Traffic, last 12 weeks" icon={TrendingUp}><TrendChart weeks={d.trend} /></StoryCard>
-        <StoryCard title="Their projects by status" icon={FolderKanban}><StatusDonut counts={d.counts} /></StoryCard>
+        <StoryCard title="Traffic, last 12 weeks" icon={TrendingUp}><TrendChart weeks={d.trend} /><div className="mt-4"><HeatStrip weeks={d.trend} /></div></StoryCard>
+        <StoryCard title="Projects by status" icon={FolderKanban}><StatusDonut counts={d.counts} /></StoryCard>
+      </div>
+
+      <div className="story-grid g-3">
+        <StoryCard title="Respondent funnel" icon={Filter} hint="This vendor's respondents, from click to client approval."><Funnel t={d.totals} /></StoryCard>
+        <StoryCard title="Projects by client" icon={PieChart}><ShareDonut unit="projects" empty="No client projects yet." items={d.clients.map((c) => ({ label: c.name, value: c.projects, href: `/clients/${c.id}` }))} /></StoryCard>
+        <StoryCard title="Conversion and approval" icon={Gauge}><div className="grid grid-cols-2 gap-2"><GaugeChart value={d.quality.conversion} label="Conversion (IR)" sub={`${fmt(d.totals.completes)} completes`} /><GaugeChart value={d.quality.acceptance} label="Client approval" sub={d.quality.acceptance === null ? 'After 10 decided' : `${fmt(d.totals.approved)} approved`} /></div></StoryCard>
       </div>
 
       <StoryCard id="projects" className="mt-4 scroll-mt-24" title="Current responsibilities" icon={ClipboardCheck} hint="Progress is this vendor's completes against their own targets on each project.">
-        <StoryProjects rows={d.projects} extra={(p) => { const r = p as VendorStoryData['projects'][number]; return <span className="inline-flex items-center gap-1"><Link2 className="h-3 w-3" aria-hidden />{r.activeLinks}/{r.links} link{r.links === 1 ? '' : 's'} active</span>; }} />
+        <Views cards={<StoryProjects rows={d.projects} extra={(p) => { const r = p as VendorStoryData['projects'][number]; return <span className="inline-flex items-center gap-1"><Link2 className="h-3 w-3" aria-hidden />{r.activeLinks}/{r.links} link{r.links === 1 ? '' : 's'} active</span>; }}  />} table={<ProjectTable rows={d.projects} />} />
       </StoryCard>
 
       <div className="story-grid g-2">

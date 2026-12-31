@@ -3,6 +3,7 @@ import clsx from 'clsx';
 import { Activity, Orbit, Waves } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { prefersStill, useOnScreen } from '@/components/motion';
+import { useTheme } from '@/components/theme';
 import type { Milestone } from './story-ui';
 
 /**
@@ -12,23 +13,16 @@ import type { Milestone } from './story-ui';
  * and stop for reduced motion and Motion: Essential.
  */
 export const LOOKS = [
+  { id: 'pulse', label: 'Pulse', hint: 'Bold live colour, heartbeat line, moving milestone ticker', icon: Activity },
   { id: 'aurora', label: 'Aurora', hint: 'Deep night hero with flowing light ribbons, glowing outline cards', icon: Waves },
   { id: 'orbit', label: 'Orbit', hint: 'Bright and airy, projects orbit the logo, soft tinted cards', icon: Orbit },
-  { id: 'pulse', label: 'Pulse', hint: 'Bold live colour, heartbeat line, moving milestone ticker', icon: Activity },
 ] as const;
 export type Look = (typeof LOOKS)[number]['id'];
-const KEY = 'samptrek.dashboardLook';
-const EVENT = 'samptrek:look';
-
+/** Each person's design, saved with their other appearance preferences (follows them to every device). */
 export function useLook(): [Look, (l: Look) => void] {
-  const [look, setLook] = useState<Look>('aurora');
-  useEffect(() => {
-    const read = () => { const v = localStorage.getItem(KEY); if (v && LOOKS.some((l) => l.id === v)) setLook(v as Look); };
-    read();
-    window.addEventListener(EVENT, read);
-    return () => window.removeEventListener(EVENT, read);
-  }, []);
-  return [look, (l: Look) => { localStorage.setItem(KEY, l); window.dispatchEvent(new Event(EVENT)); }];
+  const { prefs, update } = useTheme();
+  const look = (LOOKS.some((l) => l.id === prefs.dashboardLook) ? prefs.dashboardLook : 'pulse') as Look;
+  return [look, (l: Look) => update({ dashboardLook: l })];
 }
 
 /** Wraps a dashboard: sets its look and shows the design switch above it. */

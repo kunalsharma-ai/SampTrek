@@ -9,6 +9,8 @@ import { ErrorBox, Loading } from '@/components/ui';
 import { get } from '@/lib/api';
 import { countryName, flag } from '@/lib/countries';
 import { HeroFx, StoryLook } from './look';
+import { Funnel, Gauge as GaugeChart, HeatStrip, RadialBars, ShareDonut, VendorTable, Views } from './story-charts';
+import { Filter, PieChart } from 'lucide-react';
 import { ScoreBadge, StoryQuality } from './story-parts';
 import {
   dateText, fmt, OutcomeBar, PartyAvatar, Progress, ScoreRing, SecurityChecks, Stat, StoryCard, Timeline, TrendChart,
@@ -96,6 +98,17 @@ export function ProjectStory({ projectId, onTab }: { projectId: string; onTab: (
         </StoryCard>
       </div>
 
+      <div className="story-grid g-3">
+        <StoryCard title="Respondent funnel" icon={Filter} hint="From the first click to the client's approval."><Funnel t={d.totals} /></StoryCard>
+        <StoryCard title="Completes by vendor" icon={PieChart}><ShareDonut unit="completes" empty="No vendor has delivered completes yet." items={d.vendors.map((v) => ({ label: v.name, value: v.completes, logoUrl: v.logoUrl, href: `/vendors/${v.id}` }))} /></StoryCard>
+        <StoryCard title="Market progress" icon={Target}><RadialBars items={d.markets.map((m) => ({ label: countryName(m.countryCode), value: m.progress, note: `${fmt(m.completes)} / ${fmt(m.target)}` }))} /></StoryCard>
+      </div>
+
+      <div className="story-grid g-21">
+        <StoryCard title="Weekly activity" icon={CalendarDays}><HeatStrip weeks={d.trend} /></StoryCard>
+        <StoryCard title="Conversion (IR)" icon={Gauge}><GaugeChart value={d.quality.conversion} label="Completes of those who reached the survey" sub={`${fmt(d.totals.completes)} completes · ${fmt(d.totals.terminates)} screened out`} /></StoryCard>
+      </div>
+
       <div className="story-grid g-2">
         <StoryQuality title="Quality assessment" quality={d.quality} totals={d.totals} />
         <StoryCard title="Security assessment" icon={ShieldCheck} actions={<button type="button" className="text-xs font-medium text-brand hover:underline" onClick={() => onTab('Gate & security')}>Gate &amp; security</button>}>
@@ -105,6 +118,7 @@ export function ProjectStory({ projectId, onTab }: { projectId: string; onTab: (
 
       <StoryCard title="Vendor responsibilities" icon={Users} actions={<button type="button" className="text-xs font-medium text-brand hover:underline" onClick={() => onTab('Vendors & links')}>Vendors &amp; links</button>}>
         {d.vendors.length ? (
+          <Views cards={
           <div className="story-rows">
             {d.vendors.map((v) => (
               <Link key={v.id} href={`/vendors/${v.id}`} className="story-row">
@@ -117,6 +131,7 @@ export function ProjectStory({ projectId, onTab }: { projectId: string; onTab: (
               </Link>
             ))}
           </div>
+          } table={<VendorTable rows={d.vendors} />} />
         ) : <p className="text-sm text-muted">No vendors on this project yet.</p>}
       </StoryCard>
 
