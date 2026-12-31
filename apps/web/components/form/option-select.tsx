@@ -2,12 +2,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { get, post } from '@/lib/api';
 import { Combobox, type Option } from './combobox';
+import { canManageOptions, useMe } from '@/components/me';
 
 /**
  * Dropdowns people can add their own options to ("+ Add new"); kept per organisation in the
  * database and managed in Master data (docs/MASTER_DATA.md). A hidden row hides a standard value.
  */
-export type CustomField = 'category' | 'targetGroup' | 'language' | 'uidParam' | 'defaultVendor' | 'clientCategory' | 'vendorCategory' | 'department' | 'designation' | 'documentCategory';
+export type CustomField = 'category' | 'targetGroup' | 'language' | 'uidParam' | 'defaultVendor' | 'clientCategory' | 'vendorCategory' | 'department' | 'designation' | 'documentCategory' | 'quotaGroup';
 export interface OptionRow { id: string; field: string; value: string; hidden?: boolean; createdAt?: string }
 type Row = OptionRow;
 
@@ -67,6 +68,7 @@ export function useOptionList(field: CustomField, base: string[]): { standard: s
  */
 export function AddableSelect({ field, base, value, onChange, placeholder, disabled, clearable }: { field: CustomField; base: string[]; value: string; onChange: (v: string) => void; placeholder?: string; disabled?: boolean; clearable?: boolean }) {
   const { standard, own } = useOptionList(field, base);
+  const manage = canManageOptions(useMe());
   const [added, setAdded] = useState<string[]>([]);
   const options: Option[] = useMemo(() => {
     const seen = new Set<string>();
@@ -85,11 +87,11 @@ export function AddableSelect({ field, base, value, onChange, placeholder, disab
     <Combobox
       options={options}
       value={value || null}
-      creatable
+      creatable={manage}
       clearable={clearable}
       disabled={disabled}
       addLabel="Add new option"
-      placeholder={placeholder ?? 'Choose or type to add…'}
+      placeholder={placeholder ?? (manage ? 'Choose or type to add…' : 'Choose…')}
       onChange={(v) => {
         const next = v ?? '';
         if (next && !options.some((o) => o.value.toLowerCase() === next.toLowerCase())) {

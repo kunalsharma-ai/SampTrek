@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import { CustomFieldsManager } from '@/components/custom-fields/manager';
 import { loadCustomOptions, type OptionRow } from '@/components/form/option-select';
-import { canEdit, useMe } from '@/components/me';
+import { canEdit, canManageOptions, useMe } from '@/components/me';
 import { InviteMemberDialog, type Person } from '@/components/people/people-select';
 import { ErrorBox, Loading, PageHeader, Section } from '@/components/ui';
 import { api, get, patch, post } from '@/lib/api';
@@ -30,7 +30,7 @@ const nounFor = (n: number, plural: string) => (n === 1 ? plural.replace(/s$/, '
 
 export default function MasterDataPage() {
   const me = useMe();
-  const editable = canEdit(me);
+  const editable = canManageOptions(me);
   const [tab, setTab] = useState<Tab>('lists');
   // Links such as /settings/master-data#logos open a tab, also when already on this page.
   useEffect(() => {
@@ -62,7 +62,7 @@ export default function MasterDataPage() {
         {tab === 'lists' && <Lists editable={editable} />}
         {tab === 'fields' && <CustomFieldsManager editable={editable} />}
         {tab === 'people' && <People admin={me?.user.role === 'ADMIN'} />}
-        {tab === 'logos' && <Logos editable={editable} />}
+        {tab === 'logos' && <Logos editable={canEdit(me)} />}
         {tab === 'fixed' && <Fixed />}
       </div>
     </>

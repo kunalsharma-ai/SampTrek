@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Empty, ErrorBox, Field, Loading, money, PageHeader } from '@/components/ui';
 import { get, post } from '@/lib/api';
 import { countryName, flag } from '@/lib/countries';
+import { Country } from '@/components/country';
 
 type QStatus = 'REQUESTED' | 'QUOTED' | 'DECLINED' | 'ACCEPTED' | 'CLOSED';
 interface Quote {
@@ -61,7 +62,7 @@ export default function PortalQuotesPage() {
               <article key={q.id} className="card p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <h2 className="text-base font-semibold">{flag(q.countryCode)} {countryName(q.countryCode)} · {q.completesWanted.toLocaleString()} completes</h2>
+                    <h2 className="text-base font-semibold"><Country code={q.countryCode} /> · {q.completesWanted.toLocaleString()} completes</h2>
                     <div className="text-sm text-muted">{q.project.projectCode} · {q.project.category} · LOI {q.loiMinutes} min · IR {q.irPercent}% · {q.language.toUpperCase()}{q.targetGroup ? ` · ${q.targetGroup}` : ''}</div>
                   </div>
                   <div className="text-right">

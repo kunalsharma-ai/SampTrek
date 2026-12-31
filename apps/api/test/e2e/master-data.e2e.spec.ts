@@ -95,6 +95,17 @@ describe('Master data, custom fields and automatic logos (e2e)', () => {
     await pm.delete(`/custom-fields/${tier.id}`).expect(200);
   });
 
+  it('lets the Super Admin switch Master data off: options can still be read, not changed', async () => {
+    const off = await prisma.featureOverride.create({ data: { organizationId: orgId, feature: 'master_data', channel: 'web', enabled: false } });
+    await pm.post('/custom-options', { field: 'quotaGroup', value: 'Pets owned' }).expect(403);
+    await pm.post('/custom-fields', { module: 'vendor', label: 'Region', type: 'text' }).expect(403);
+    await pm.get('/custom-options?field=quotaGroup').expect(200);
+    await pm.get('/custom-fields?module=client').expect(200);
+    await prisma.featureOverride.delete({ where: { id: off.id } });
+    expect((await pm.post('/custom-options', { field: 'quotaGroup', value: 'Pets owned' }).expect(201)).body.value).toBe('Pets owned');
+    expect((await pm.get('/custom-options/usage?field=quotaGroup').expect(200)).body.where).toBe('quota cells');
+  });
+
   it('saves department and designation for team members', async () => {
     const r = (await admin.post('/team', { name: 'New PM', email: 'new.pm@md.example.com', role: 'PROJECT_MANAGER', department: 'Operations', designation: 'Project Manager' }).expect(201)).body;
     const list = (await admin.get('/team').expect(200)).body;

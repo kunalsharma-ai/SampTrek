@@ -1,5 +1,6 @@
 'use client';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { Select } from '@/components/form/select';
 
 /** Rows per page and page buttons under a table (feedback 2026-11-23: 10 by default, 25 or 100). */
 export function Pager({ page, pageSize, total, onPage, onPageSize, sizes = [10, 25, 100], noun = 'rows' }: { page: number; pageSize: number; total: number; onPage: (p: number) => void; onPageSize: (n: number) => void; sizes?: number[]; noun?: string }) {
@@ -12,9 +13,9 @@ export function Pager({ page, pageSize, total, onPage, onPageSize, sizes = [10, 
     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3 text-xs text-muted">
       <label className="flex items-center gap-2">
         Show
-        <select className="input w-auto px-2 py-1 text-xs" aria-label="Rows per page" value={pageSize} onChange={(e) => { onPageSize(Number(e.target.value)); onPage(1); }}>
+        <Select className="input w-auto px-2 py-1 text-xs" aria-label="Rows per page" value={pageSize} onChange={(e) => { onPageSize(Number(e.target.value)); onPage(1); }}>
           {sizes.map((s) => <option key={s} value={s}>{s}</option>)}
-        </select>
+        </Select>
         <span className="tabular-nums">{from}–{to} of {total.toLocaleString()} {noun}</span>
       </label>
       {pages > 1 && (

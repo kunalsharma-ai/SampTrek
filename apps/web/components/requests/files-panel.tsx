@@ -8,6 +8,7 @@ import { Empty, ErrorBox, Field, Loading } from '@/components/ui';
 import { API_URL, authInit, ApiError, api, get } from '@/lib/api';
 import { downloadFile } from '@/lib/download';
 import { FILE_ACCEPT, FILE_KIND_LABEL, FileKind, fileSize, SharedFile } from './types';
+import { Select } from '@/components/form/select';
 
 export interface Audience { value: string; label: string; clientId?: string; vendorId?: string; vendorsAll?: boolean }
 
@@ -112,24 +113,24 @@ export function FilesPanel({
         <div className="grid grid-cols-1 gap-3 rounded-lg bg-sunken/60 p-4 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(150px,1fr))]">
           {kinds.length > 1 && (
             <Field label="Type">
-              <select className="input" value={kind} onChange={(e) => setKind(e.target.value as FileKind)}>
+              <Select className="input" value={kind} onChange={(e) => setKind(e.target.value as FileKind)}>
                 {kinds.map((k) => <option key={k} value={k}>{FILE_KIND_LABEL[k]}</option>)}
-              </select>
+              </Select>
             </Field>
           )}
           {audiences && audiences.length > 0 && (
             <Field label="Shared with">
-              <select className="input" value={audience} onChange={(e) => setAudience(e.target.value)}>
+              <Select className="input" value={audience} onChange={(e) => setAudience(e.target.value)}>
                 {audiences.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}
-              </select>
+              </Select>
             </Field>
           )}
           {projects && projects.length > 0 && (
             <Field label="Project">
-              <select className="input" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+              <Select className="input" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
                 <option value="">None</option>
                 {projects.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
-              </select>
+              </Select>
             </Field>
           )}
           {kind === 'COMPLIANCE' && (

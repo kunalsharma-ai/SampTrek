@@ -8,6 +8,7 @@ import { useMe } from '@/components/me';
 import { ErrorBox, Field } from '@/components/ui';
 import { post } from '@/lib/api';
 import { DEPARTMENTS, DESIGNATIONS } from '@/lib/master-data';
+import { Select } from '@/components/form/select';
 
 export type StaffRole = 'ADMIN' | 'PROJECT_MANAGER' | 'SALES' | 'VIEWER';
 export interface Person { id: string; name: string; email?: string; role: string; department?: string | null; designation?: string | null }
@@ -54,9 +55,9 @@ export function InviteMemberDialog({ initialName = '', role = 'PROJECT_MANAGER',
             </span>
           </Field>
           <Field label="Role *">
-            <select className="input" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as StaffRole })}>
+            <Select className="input" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as StaffRole })}>
               {ROLES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-            </select>
+            </Select>
           </Field>
           <Field label="Department"><AddableSelect field="department" base={DEPARTMENTS} value={form.department} onChange={(v) => setForm({ ...form, department: v })} clearable placeholder="Choose or add" /></Field>
           <div className="sm:col-span-2"><Field label="Designation"><AddableSelect field="designation" base={DESIGNATIONS} value={form.designation} onChange={(v) => setForm({ ...form, designation: v })} clearable placeholder="Choose or add" /></Field></div>

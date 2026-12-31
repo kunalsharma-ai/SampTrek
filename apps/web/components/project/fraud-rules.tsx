@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { Empty, Field, Section } from '@/components/ui';
 import { get } from '@/lib/api';
 import type { FraudRules, ProjectDetail } from './types';
+import { Select } from '@/components/form/select';
 
 /** Cross-project rules and the risk threshold (docs/FRAUD_CHECKS.md). Saved with the rest of Gate & security. */
 export const DEFAULT_FRAUD_RULES: FraudRules = { crossProject: { scope: 'all', projectIds: [], days: 90, outcomes: 'any' }, riskThreshold: null };
@@ -39,20 +40,20 @@ export function FraudRulesSection({ project, value, onChange, editable, crossOn 
           {!crossOn && <p className="text-sm text-muted">Turn on “Across projects” under Duplicates to use these.</p>}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <Field label="Projects that count">
-              <select className="input" disabled={!editable} value={cp.scope} onChange={(e) => setCp({ scope: e.target.value as FraudRules['crossProject']['scope'] })}>
+              <Select className="input" disabled={!editable} value={cp.scope} onChange={(e) => setCp({ scope: e.target.value as FraudRules['crossProject']['scope'] })}>
                 <option value="all">All my projects</option>
                 <option value="client">This client’s projects</option>
                 <option value="listed">Only the projects I pick</option>
-              </select>
+              </Select>
             </Field>
             <Field label="Days back">
               <input className="input" type="number" min={1} max={365} disabled={!editable} value={Number.isFinite(cp.days) ? cp.days : ''} onChange={(e) => setCp({ days: e.target.value === '' ? NaN : Number(e.target.value) })} />
             </Field>
             <Field label="Who counts">
-              <select className="input" disabled={!editable} value={cp.outcomes} onChange={(e) => setCp({ outcomes: e.target.value as 'any' | 'completes' })}>
+              <Select className="input" disabled={!editable} value={cp.outcomes} onChange={(e) => setCp({ outcomes: e.target.value as 'any' | 'completes' })}>
                 <option value="any">Anyone who entered</option>
                 <option value="completes">Only completes</option>
-              </select>
+              </Select>
             </Field>
           </div>
           {cp.scope === 'listed' && (

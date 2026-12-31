@@ -14,6 +14,7 @@ import { VENDOR_REDIRECTS } from '@/lib/contact-rules';
 import { Empty, ErrorBox, Loading, PageHeader, Section } from '@/components/ui';
 import { hostOf } from '@/lib/suggest';
 import { get, patch, post } from '@/lib/api';
+import { Select } from '@/components/form/select';
 
 interface ScoreRow { id: string; score: number | null; grade: Grade; markets: string[]; committed: number; expense?: Record<string, number>; stats: { clicks: number; completes: number; qualityRate: number; projects: number; approved: number; rejected: number; rejectionRate: number | null } }
 /** "USD 1,240.00 · EUR 300.00" */
@@ -131,9 +132,9 @@ export default function VendorsPage() {
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
             <input className="input pl-8" placeholder="Search name, code, contact, domain" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search vendors" />
           </label>
-          <select className="input w-auto" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
+          <Select className="input w-auto" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
             <option value="">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option>
-          </select>
+          </Select>
           <span className="text-xs text-muted">{shown.length} of {rows.length}</span>
         </div>
         <div className="card overflow-x-auto">

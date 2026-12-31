@@ -8,6 +8,7 @@ import { customFromValues, customInitial, customSection, withFileHints } from '@
 import { suggestWebsites } from '@/components/parties/client-form';
 import { Loading } from '@/components/ui';
 import { LINK_VARIABLES, VENDOR_CATEGORIES, type CustomValues } from '@/lib/master-data';
+import { canManageOptions, useMe } from '@/components/me';
 
 export interface VendorDetail {
   id: string; name: string; code: string; status: string; website: string | null;
@@ -26,6 +27,7 @@ const key = (s: string) => `r_${s}`;
  * security, and the rarer ones) next to the server-to-server callback.
  */
 export function VendorForm({ vendor, taken, onSubmit, onCancel }: { vendor?: VendorDetail; taken: string[]; onSubmit: (body: Record<string, unknown>) => Promise<void>; onCancel: () => void }) {
+  const manageOptions = canManageOptions(useMe());
   const others = taken.filter((c) => c !== vendor?.code);
   const categories = useOptionList('vendorCategory', VENDOR_CATEGORIES);
   const variables = useOptionList('uidParam', LINK_VARIABLES);
@@ -56,7 +58,7 @@ export function VendorForm({ vendor, taken, onSubmit, onCancel }: { vendor?: Ven
             suggest: vendor ? undefined : (v) => { const c = suggestCode(String(v.name ?? ''), others); return c ? { value: c, reason: 'from the name, not used yet' } : null; },
           },
           ...(vendor ? [{ name: 'status', type: 'segmented' as const, label: 'Status', options: [{ value: 'ACTIVE', label: 'Active' }, { value: 'INACTIVE', label: 'Inactive' }] }] : []),
-          { name: 'category', type: 'select', label: 'Category', creatable: true, span: 'full', placeholder: 'Choose or type to add', options: withCurrent(categories.all, vendor?.category), hint: 'From Master data. Type a new one to add it for everyone.' },
+          { name: 'category', type: 'select', label: 'Category', creatable: manageOptions, span: 'full', placeholder: 'Choose or type to add', options: withCurrent(categories.all, vendor?.category), hint: 'From Master data. Type a new one to add it for everyone.' },
         ],
       },
       {
@@ -65,7 +67,7 @@ export function VendorForm({ vendor, taken, onSubmit, onCancel }: { vendor?: Ven
         fields: [
           { name: 'contactName', type: 'text', label: 'Contact name', maxLength: 200 },
           { name: 'contactEmail', type: 'email', label: 'Contact email' },
-          { name: 'contactPhone', type: 'text', label: 'Phone', placeholder: '+44 20 7946 0000', validate: checkPhone },
+          { name: 'contactPhone', type: 'phone', label: 'Phone', placeholder: '98765 43210', validate: checkPhone },
           {
             name: 'website', type: 'text', label: 'Website', placeholder: 'panel.example.com', validate: checkWebsite, hint: 'The logo is taken from here by itself.',
             suggest: (v) => {

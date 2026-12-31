@@ -7,6 +7,7 @@ import clsx from 'clsx';
 import { ExternalLink } from 'lucide-react';
 import Link from 'next/link';
 import type { LucideIcon } from 'lucide-react';
+import { Select } from '@/components/form/select';
 
 export interface ProjectOption { id: string; code: string; name: string; status: string; sessions: number }
 export interface ProjectHead { id: string; code: string; name: string; status: string; client: string }
@@ -26,11 +27,11 @@ export function ProjectPicker({ projects, value, onChange, tab }: { projects: Pr
   return (
     <div className="flex flex-wrap items-center gap-2">
       <label className="sr-only" htmlFor="insight-project">Project</label>
-      <select id="insight-project" className="input h-10 w-auto max-w-[min(26rem,calc(100vw-2rem))]" value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
+      <Select id="insight-project" className="input h-10 w-auto max-w-[min(26rem,calc(100vw-2rem))]" value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
         {projects.map((p) => (
           <option key={p.id} value={p.id}>{p.code} · {p.name}{p.sessions ? ` (${p.sessions.toLocaleString()} entrants)` : ' (no traffic yet)'}</option>
         ))}
-      </select>
+      </Select>
       {value && <Link href={`/projects/${value}${tab ? `?tab=${tab}` : ''}`} className="btn-ghost h-10">Open project <ExternalLink className="h-3.5 w-3.5" /></Link>}
     </div>
   );

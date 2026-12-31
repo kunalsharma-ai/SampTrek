@@ -1,4 +1,4 @@
-import { Award, BadgeCheck, Briefcase, Building2, FileText, FolderKanban, Languages, Layers, Link2, Network, ShieldCheck, Tag, Truck, Users, type LucideIcon } from 'lucide-react';
+import { Award, BadgeCheck, Briefcase, Building2, FileText, FolderKanban, Languages, Layers, Link2, Network, ShieldCheck, Tag, Target, Truck, Users, type LucideIcon } from 'lucide-react';
 import type { CustomField } from '@/components/form/option-select';
 import { COUNTRIES } from './countries';
 import { CATEGORIES, SECURITY_LABELS } from './types';
@@ -29,6 +29,8 @@ export const CLIENT_CATEGORIES = ['End client', 'Market research agency', 'Consu
 export const VENDOR_CATEGORIES = ['Consumer panel', 'B2B panel', 'Healthcare panel', 'Field agency', 'Recruiter', 'Online sample exchange'];
 export const DEPARTMENTS = ['Operations', 'Project management', 'Sales', 'Finance', 'Data processing', 'Quality', 'Survey programming'];
 export const DESIGNATIONS = ['Project executive', 'Project manager', 'Senior project manager', 'Account manager', 'Sales manager', 'Team lead', 'Director'];
+/** Quota groups people pick for quota cells (Quotas & monitor). */
+export const QUOTA_GROUPS = ['Gender', 'Age', 'Region', 'Household income', 'Education', 'Employment', 'Device', 'Ethnicity', 'Household size', 'Children in household'];
 export const DOCUMENT_CATEGORIES = ['Questionnaire', 'Screener', 'Quota sheet', 'Contract', 'NDA', 'Compliance', 'Report', 'Invoice'];
 
 export const MASTER_LISTS: MasterList[] = [
@@ -40,6 +42,7 @@ export const MASTER_LISTS: MasterList[] = [
   { field: 'uidParam', title: 'Link variables', noun: 'variable', group: 'Clients & vendors', icon: Link2, where: 'Vendors → Link variable (the respondent ID name in entry links)', standard: LINK_VARIABLES, renameRecords: false },
   { field: 'department', title: 'Departments', noun: 'department', group: 'Team', icon: Network, where: 'Team → Department', standard: DEPARTMENTS, renameRecords: true },
   { field: 'designation', title: 'Designations', noun: 'designation', group: 'Team', icon: Briefcase, where: 'Team → Designation', standard: DESIGNATIONS, renameRecords: true },
+  { field: 'quotaGroup', title: 'Quota groups', noun: 'quota group', group: 'Projects', icon: Target, where: 'Quotas & monitor → Group', standard: QUOTA_GROUPS, renameRecords: true },
   { field: 'documentCategory', title: 'Document categories', noun: 'category', group: 'Documents', icon: FileText, where: 'Files → Category, on projects, clients and vendors', standard: DOCUMENT_CATEGORIES, renameRecords: true },
 ];
 

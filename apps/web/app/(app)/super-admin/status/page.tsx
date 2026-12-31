@@ -7,6 +7,7 @@ import { Label } from '@/components/help';
 import { IMPACT_LABEL, STATE_LABEL, StatusBoard, type Incident, type StatusPage } from '@/components/status/status-board';
 import { ErrorBox, Field, Loading, PageHeader, Section, Toggle } from '@/components/ui';
 import { API_URL, api, get, post } from '@/lib/api';
+import { Select } from '@/components/form/select';
 
 interface Settings { enabled: boolean; title: string; intro: string; components: string[] }
 interface Data {
@@ -160,9 +161,9 @@ function NewIncident({ catalog, onCreated, onError }: { catalog: Data['catalog']
             <input className="input" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder={maintenance ? 'Database upgrade' : 'Respondent links are slow'} required minLength={3} maxLength={160} />
           </Field>
           <Field label="Impact">
-            <select className="input" value={f.impact} onChange={(e) => setF({ ...f, impact: e.target.value as Incident['impact'], startsAt: e.target.value === 'maintenance' && !f.startsAt ? localInput(new Date(Date.now() + 86_400_000)) : f.startsAt })}>
+            <Select className="input" value={f.impact} onChange={(e) => setF({ ...f, impact: e.target.value as Incident['impact'], startsAt: e.target.value === 'maintenance' && !f.startsAt ? localInput(new Date(Date.now() + 86_400_000)) : f.startsAt })}>
               {(Object.keys(IMPACT_LABEL) as Incident['impact'][]).map((k) => <option key={k} value={k}>{IMPACT_LABEL[k]}</option>)}
-            </select>
+            </Select>
           </Field>
         </div>
         {maintenance && (
@@ -209,7 +210,7 @@ function IncidentEditor({ i, onChanged, onError }: { i: Incident; onChanged: () 
       </div>
       {last && <p className="mt-1 text-xs text-muted">Last update {fmt(last.at)}: {last.message}</p>}
       <div className="mt-3 grid gap-2 sm:grid-cols-[180px_minmax(0,1fr)]">
-        <select className="input" value={state} onChange={(e) => setState(e.target.value)} aria-label="State">{states.map((s) => <option key={s} value={s}>{STATE_LABEL[s]}</option>)}</select>
+        <Select className="input" value={state} onChange={(e) => setState(e.target.value)} aria-label="State">{states.map((s) => <option key={s} value={s}>{STATE_LABEL[s]}</option>)}</Select>
         <input className="input" value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Add an update (optional)" maxLength={4000} aria-label="Update" />
       </div>
       <div className="mt-2 flex justify-end"><button className="btn-ghost h-8 px-3 text-xs" disabled={busy || (state === i.state && !message.trim())}>{busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Post update</button></div>

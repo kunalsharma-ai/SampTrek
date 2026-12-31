@@ -91,6 +91,7 @@ export function subscriptionLive(s: Pick<Subscription, 'status' | 'endsAt' | 'tr
 
 function apply(base: Iterable<string>, overrides: OrgForFeatures['featureOverrides'], channel: 'web' | 'mobile') {
   const set = new Set(base);
+  for (const f of FEATURES) if (f.impliedBy && set.has(f.impliedBy) && (channel === 'web' || f.mobile)) set.add(f.key);
   for (const o of overrides) {
     if (o.channel !== channel) continue;
     if (o.enabled) set.add(o.feature);

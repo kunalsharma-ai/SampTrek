@@ -7,6 +7,8 @@ import { FormEvent, useEffect, useState } from 'react';
 import { ErrorBox, Field, Loading } from '@/components/ui';
 import { get, post } from '@/lib/api';
 import { COUNTRIES, flag } from '@/lib/countries';
+import { PhoneInput } from '@/components/form/phone-input';
+import { Country } from '@/components/country';
 
 interface FormInfo { organization: string; specialties: string[]; challenge: { token: string; question: string } }
 const SPECIALTY_LABEL: Record<string, string> = { B2C: 'Consumers', B2B: 'Business (B2B)', HEALTHCARE: 'Healthcare', AUTOMOTIVE: 'Automotive', FINANCE: 'Finance', GAMING: 'Gaming', YOUTH: 'Youth', ETHNIC: 'Ethnic and multicultural', MOBILE: 'Mobile-first' };
@@ -95,7 +97,7 @@ export default function JoinPage() {
           <Field label="Website"><input className="input" type="url" maxLength={300} placeholder="https://" value={f.website} onChange={(e) => setF({ ...f, website: e.target.value })} /></Field>
           <Field label="Your name"><input className="input" required maxLength={120} value={f.contactName} onChange={(e) => setF({ ...f, contactName: e.target.value })} autoComplete="name" /></Field>
           <Field label="Work email"><input className="input" type="email" required maxLength={200} value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} autoComplete="email" /></Field>
-          <Field label="Phone (optional)"><input className="input" maxLength={40} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} autoComplete="tel" /></Field>
+          <Field label="Phone (optional)"><PhoneInput value={f.phone} onChange={(v) => setF({ ...f, phone: v })} /></Field>
           <Field label="Panel members (optional)"><input className="input" type="number" min={0} value={f.panelSize} onChange={(e) => setF({ ...f, panelSize: e.target.value })} /></Field>
         </div>
         <fieldset>
@@ -103,7 +105,7 @@ export default function JoinPage() {
           <div className="flex max-h-56 flex-wrap gap-1.5 overflow-auto rounded-lg border border-line p-2">
             {COUNTRIES.map((c) => (
               <button type="button" key={c.code} aria-pressed={countries.includes(c.code)} onClick={() => toggle(countries, setCountries, c.code)} className={clsx('rounded-full border px-2.5 py-1 text-xs', countries.includes(c.code) ? 'border-brand bg-brand/10 text-brand' : 'border-line text-muted hover:bg-sunken')}>
-                {flag(c.code)} {c.name}
+                <Country code={c.code} />
               </button>
             ))}
           </div>

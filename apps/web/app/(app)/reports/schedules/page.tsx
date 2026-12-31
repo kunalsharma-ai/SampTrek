@@ -8,6 +8,7 @@ import type { Options } from '@/components/reports/types';
 import { Empty, ErrorBox, Loading, PageHeader, Section, Toggle } from '@/components/ui';
 import { api, get, patch, post } from '@/lib/api';
 import { Label } from '@/components/help';
+import { Select } from '@/components/form/select';
 
 interface Run { id?: string; status: string; error: string | null; createdAt: string; from: string; to: string; trigger?: string; rows?: number; recipients?: string[] }
 interface Schedule {
@@ -197,18 +198,18 @@ function Editor({ list, options, value: d, onChange, onSave, onCancel, busy, isN
     <Section title={isNew ? 'New scheduled report' : 'Edit scheduled report'}>
       <div className="grid gap-4 md:grid-cols-2">
         <label className="md:col-span-2"><Label>Name</Label><input className="input" autoFocus maxLength={120} placeholder="Weekly vendor performance" value={d.name} onChange={(e) => set({ name: e.target.value })} /></label>
-        <label><Label>Report</Label><select className="input" value={d.report} onChange={(e) => set({ report: e.target.value })}>{list.reports.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}</select></label>
-        <label><Label>Covers</Label><select className="input" value={d.period} onChange={(e) => set({ period: e.target.value })}>{list.periods.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select></label>
-        <label><Label>Client (optional)</Label><select className="input" value={d.filters.clientId ?? ''} onChange={(e) => set({ filters: { ...d.filters, clientId: e.target.value || undefined } })}><option value="">All clients</option>{options.clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-        <label><Label>Vendor (optional)</Label><select className="input" value={d.filters.vendorId ?? ''} onChange={(e) => set({ filters: { ...d.filters, vendorId: e.target.value || undefined } })}><option value="">All vendors</option>{options.vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select></label>
-        <label className="md:col-span-2"><Label>Project (optional)</Label><select className="input" value={d.filters.projectId ?? ''} onChange={(e) => set({ filters: { ...d.filters, projectId: e.target.value || undefined } })}><option value="">All projects</option>{options.projects.map((p) => <option key={p.id} value={p.id}>{p.projectCode} · {p.name}</option>)}</select></label>
+        <label><Label>Report</Label><Select className="input" value={d.report} onChange={(e) => set({ report: e.target.value })}>{list.reports.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}</Select></label>
+        <label><Label>Covers</Label><Select className="input" value={d.period} onChange={(e) => set({ period: e.target.value })}>{list.periods.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</Select></label>
+        <label><Label>Client (optional)</Label><Select className="input" value={d.filters.clientId ?? ''} onChange={(e) => set({ filters: { ...d.filters, clientId: e.target.value || undefined } })}><option value="">All clients</option>{options.clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></label>
+        <label><Label>Vendor (optional)</Label><Select className="input" value={d.filters.vendorId ?? ''} onChange={(e) => set({ filters: { ...d.filters, vendorId: e.target.value || undefined } })}><option value="">All vendors</option>{options.vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</Select></label>
+        <label className="md:col-span-2"><Label>Project (optional)</Label><Select className="input" value={d.filters.projectId ?? ''} onChange={(e) => set({ filters: { ...d.filters, projectId: e.target.value || undefined } })}><option value="">All projects</option>{options.projects.map((p) => <option key={p.id} value={p.id}>{p.projectCode} · {p.name}</option>)}</Select></label>
       </div>
       <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <label><Label>How often</Label><select className="input" value={d.frequency} onChange={(e) => set({ frequency: e.target.value as Draft['frequency'] })}><option value="daily">Every day</option><option value="weekly">Every week</option><option value="monthly">Every month</option></select></label>
-        {d.frequency === 'weekly' && <label><Label>On</Label><select className="input" value={d.dayOfWeek ?? 1} onChange={(e) => set({ dayOfWeek: Number(e.target.value) })}>{DAYS.map((x, i) => <option key={x} value={i}>{x}</option>)}</select></label>}
-        {d.frequency === 'monthly' && <label><Label>On day</Label><select className="input" value={d.dayOfMonth ?? 1} onChange={(e) => set({ dayOfMonth: Number(e.target.value) })}>{Array.from({ length: 28 }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}</select></label>}
-        <label><Label>At</Label><select className="input" value={d.hour} onChange={(e) => set({ hour: Number(e.target.value) })}>{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}</select></label>
-        <label><Label>Timezone</Label><select className="input" value={d.timezone} onChange={(e) => set({ timezone: e.target.value })}>{zones.map((z) => <option key={z} value={z}>{z}</option>)}</select></label>
+        <label><Label>How often</Label><Select className="input" value={d.frequency} onChange={(e) => set({ frequency: e.target.value as Draft['frequency'] })}><option value="daily">Every day</option><option value="weekly">Every week</option><option value="monthly">Every month</option></Select></label>
+        {d.frequency === 'weekly' && <label><Label>On</Label><Select className="input" value={d.dayOfWeek ?? 1} onChange={(e) => set({ dayOfWeek: Number(e.target.value) })}>{DAYS.map((x, i) => <option key={x} value={i}>{x}</option>)}</Select></label>}
+        {d.frequency === 'monthly' && <label><Label>On day</Label><Select className="input" value={d.dayOfMonth ?? 1} onChange={(e) => set({ dayOfMonth: Number(e.target.value) })}>{Array.from({ length: 28 }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}</Select></label>}
+        <label><Label>At</Label><Select className="input" value={d.hour} onChange={(e) => set({ hour: Number(e.target.value) })}>{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}</Select></label>
+        <label><Label>Timezone</Label><Select className="input" value={d.timezone} onChange={(e) => set({ timezone: e.target.value })}>{zones.map((z) => <option key={z} value={z}>{z}</option>)}</Select></label>
       </div>
       <label className="mt-5 block"><Label>Send to</Label><textarea className="input min-h-16" placeholder="ops@yourcompany.com, client@example.com" value={d.recipients} onChange={(e) => set({ recipients: e.target.value })} /><span className="mt-1 block text-xs text-muted">Up to 20 addresses, separated by commas or new lines. Anyone listed gets the figures, including revenue, so check before adding clients or vendors.</span></label>
       <label className="mt-4 flex items-center gap-2 text-sm"><input type="checkbox" checked={d.skipEmpty} onChange={(e) => set({ skipEmpty: e.target.checked })} />Do not send when there was no traffic in the period</label>
