@@ -11,6 +11,7 @@ import { usePathname } from 'next/navigation';
 import { SECTIONS, sectionOf } from '@/lib/sections';
 import { SECTION_ICON } from './section-icons';
 import { Art } from './art';
+import { fieldIcon } from './field-icon';
 
 /**
  * The top of every page (docs/EXPERIENCE_REDESIGN.md): a stage in the section's own colours with the section
@@ -159,10 +160,12 @@ export function Empty({ children }: { children: ReactNode }) {
 }
 
 /** `help` is an id in lib/help.ts; without it the label is looked up there. */
-export function Field({ label, children, hint, help }: { label: string; children: ReactNode; hint?: string; help?: string }) {
+export function Field({ label, children, hint, help, icon }: { label: string; children: ReactNode; hint?: string; help?: string; icon?: ComponentType<{ className?: string }> | null }) {
+  // Every field gets an icon: the one passed in, or one picked from the label (components/field-icon.ts).
+  const Icon = icon === undefined ? fieldIcon(label) : icon;
   return (
-    <label className="block">
-      <span className="label"><span className="inline-flex items-center gap-1">{label}<FieldHelp id={help} label={label} /></span></span>
+    <label className="field block">
+      <span className="label"><span className="inline-flex items-center gap-1.5">{Icon && <span className="field-ico" aria-hidden><Icon className="h-3.5 w-3.5" /></span>}{label}<FieldHelp id={help} label={label} /></span></span>
       {children}
       {hint && <span className="mt-1 block text-xs text-muted">{hint}</span>}
     </label>

@@ -5,6 +5,8 @@ import { BOOT_SCRIPT } from '@/lib/theme';
 import './globals.css';
 import './experience.css';
 import './motion-art.css';
+import './story.css';
+import './story-looks.css';
 
 export const metadata: Metadata = {
   title: 'SampTrek · Sampledge',

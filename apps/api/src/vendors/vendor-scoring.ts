@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { cachesOn, reportEpoch } from '../prisma/report-epoch';
 
 /** Raw delivery counts for one vendor (or one vendor in one market) over the scoring window. */
 export interface DeliveryStats {
@@ -119,7 +120,36 @@ interface AllocRow {
 export class VendorScoringService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async stats(organizationId: string, days: number, vendorId?: string) {
+  /**
+   * Scores cover weeks or months of delivery, so a few minutes' delay changes nothing; counting them
+   * took 2 to 3 s with a busy month of data, on the Vendors page and in every routing check (speed
+   * work 2026-12-31). The organisation-wide stats are kept 2 minutes, then shown while they are read
+   * again in the background for up to 15 minutes. An approval or money change reads them again at once.
+   */
+  private readonly cache = new Map<string, { at: number; epoch: number; p: ReturnType<VendorScoringService['statsNow']> }>();
+
+  stats(organizationId: string, days: number, vendorId?: string) {
+    if (vendorId || !cachesOn()) return this.statsNow(organizationId, days, vendorId);
+    const key = `${organizationId}|${days}`;
+    const hit = this.cache.get(key);
+    const age = hit ? Date.now() - hit.at : Infinity;
+    if (hit && hit.epoch === reportEpoch() && age < 15 * 60_000) {
+      if (age >= 2 * 60_000 && !this.refreshing.has(key)) {
+        this.refreshing.add(key);
+        const p = this.statsNow(organizationId, days);
+        p.then(() => this.cache.set(key, { at: Date.now(), epoch: reportEpoch(), p })).catch(() => undefined).finally(() => this.refreshing.delete(key));
+      }
+      return hit.p;
+    }
+    const epoch = reportEpoch();
+    const p = this.statsNow(organizationId, days);
+    this.cache.set(key, { at: Date.now(), epoch, p });
+    p.catch(() => this.cache.get(key)?.p === p && this.cache.delete(key));
+    return p;
+  }
+  private readonly refreshing = new Set<string>();
+
+  private async statsNow(organizationId: string, days: number, vendorId?: string) {
     const since = new Date(Date.now() - days * 86_400_000);
     const now = new Date();
     const base = { organizationId, isTest: false, startedAt: { gte: since }, ...(vendorId ? { vendorAllocation: { vendorId } } : {}) };

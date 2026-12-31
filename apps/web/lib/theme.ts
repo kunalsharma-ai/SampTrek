@@ -49,6 +49,8 @@ export interface Preferences {
   recentProjects: { id: string; code: string; name: string }[];
   backdrop: Backdrop;
   intro: Intro;
+  /** Dashboard design picked with the switch on each dashboard (components/story/look.tsx). */
+  dashboardLook: 'aurora' | 'orbit' | 'pulse';
 }
 
 export const DEFAULTS: Preferences = {
@@ -74,6 +76,7 @@ export const DEFAULTS: Preferences = {
   recentProjects: [],
   backdrop: 'aurora',
   intro: 'every',
+  dashboardLook: 'pulse',
 };
 
 interface Palette { bg: string; panel: string; sunken: string; ink: string; muted: string; brand: string; accent2: string; accent3: string; sidebar: string }

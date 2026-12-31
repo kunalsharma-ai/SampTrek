@@ -14,10 +14,11 @@
  */
 import { Injectable } from '@nestjs/common';
 import { SPEEDER_DETAIL, SURVEY_START } from '../projects/field-metrics';
-import { aggregate, countIf, mdate, msBetween, numOut, percentileCont } from '../prisma/agg';
+import { aggregate, countIf, mdate, msBetween, numOut, percentileCont, rowsByIds } from '../prisma/agg';
 import { Prisma, RespondentStatus } from '@prisma/client';
 import { z } from 'zod';
 import { PrismaService } from '../prisma/prisma.service';
+import { cachesOn, reportEpoch } from '../prisma/report-epoch';
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
 const id = z.string().min(1).max(64);
@@ -164,6 +165,38 @@ export function dayRange(f: Pick<ReportFilter, 'from' | 'to'>) {
   return { gte, lt };
 }
 
+const DAY_TTL_RECENT = 15_000;
+const DAY_TTL_OLD = 5 * 60_000;
+const DAY_STALE_MAX = 60 * 60_000;
+const DAY_CACHE_MAX = 6000;
+const DAY_READS_AT_ONCE = 4;
+const PART_NUMS = ['clicks', 'completes', 'terminates', 'quotaFull', 'qualityFail', 'speeders', 'partial', 'inProgress', 'approved', 'pending', 'rejected', 'revenue', 'payout', 'billableN', 'loiSum', 'loiN'] as const;
+
+/** The UTC days of a dated filter, or null when it is open-ended or longer than about 13 months. */
+export function dayList(f: Pick<ReportFilter, 'from' | 'to'>): string[] | null {
+  if (!f.from || !f.to) return null;
+  const a = Date.parse(`${f.from}T00:00:00Z`);
+  const b = Date.parse(`${f.to}T00:00:00Z`);
+  if (!Number.isFinite(a) || !Number.isFinite(b) || b < a || (b - a) / 86_400_000 > 400) return null;
+  const out: string[] = [];
+  for (let t = a; t <= b; t += 86_400_000) out.push(new Date(t).toISOString().slice(0, 10));
+  return out;
+}
+/** Monday of the UTC week of a day, as the week grouping labels it. */
+export function weekOf(day: string): string {
+  const t = Date.parse(`${day}T00:00:00Z`);
+  return new Date(t - ((new Date(t).getUTCDay() + 6) % 7) * 86_400_000).toISOString().slice(0, 10);
+}
+function toPlain(p: Partial0): Partial0 {
+  const out = { _id: p._id, lois: (p.lois ?? []).map(numOut) } as Partial0;
+  for (const n of PART_NUMS) out[n] = numOut(p[n]);
+  return out;
+}
+function addInto(m: Partial0, p: Partial0) {
+  for (const n of PART_NUMS) m[n] += numOut(p[n]);
+  for (const l of p.lois ?? []) m.lois.push(numOut(l));
+}
+
 @Injectable()
 export class ReportsService {
   constructor(private readonly prisma: PrismaService) {}
@@ -214,11 +247,113 @@ export class ReportsService {
     const key = JSON.stringify([org, f, time]);
     const running = this.inFlight.get(key);
     if (running) return running;
-    const p = this.partialsNow(org, f, time).finally(() => this.inFlight.delete(key));
+    const days = dayList(f);
+    const p = (days ? this.fromDays(org, f, time, days) : this.partialsNow(org, f, time)).finally(() => this.inFlight.delete(key));
     this.inFlight.set(key, p);
     return p;
   }
   private readonly inFlight = new Map<string, Promise<Partial0[]>>();
+
+  /**
+   * Day cache (speed work 2026-12-31). A dated report is put together from one group list per UTC
+   * day, so the dashboard's period, the period before it, the chart, the snapshot tiles and the
+   * reports all reuse the same days instead of counting every respondent again (each count took
+   * about 2 s for a month of 420,000 respondents). Each missing day is read once, even when several
+   * screens ask for it at the same moment.
+   *
+   * How fresh: the last three days are kept 15 seconds (respondents still finish there). Older
+   * days are kept 5 minutes, then shown while they are read again in the background, for up to an
+   * hour. Any approval, test flag, money change or deleted session empties the cache at once
+   * (report-epoch.ts).
+   */
+  private async fromDays(org: string, f: ReportFilter, time: 'day' | 'week' | 'month' | null, days: string[]): Promise<Partial0[]> {
+    const perDay = await this.dayParts(org, f, days);
+    const merged = new Map<string, Partial0>();
+    for (let i = 0; i < days.length; i++) {
+      const b = time === 'day' ? days[i]! : time === 'week' ? weekOf(days[i]!) : time === 'month' ? days[i]!.slice(0, 7) : '';
+      for (const part of perDay[i]!) {
+        const k = `${part._id.p}\u0000${part._id.c}\u0000${part._id.a}\u0000${b}`;
+        const m = merged.get(k);
+        if (!m) merged.set(k, { ...toPlain(part), _id: { ...part._id, b } });
+        else addInto(m, part);
+      }
+    }
+    return [...merged.values()];
+  }
+
+  private readonly dayCache = new Map<string, { at: number; epoch: number; parts: Partial0[] }>();
+  private readonly dayPending = new Map<string, Promise<void>>();
+
+  private async dayParts(org: string, f: ReportFilter, days: string[]): Promise<Partial0[][]> {
+    const base = JSON.stringify([org, { ...f, from: undefined, to: undefined }]);
+    const k = (d: string) => `${base}|${d}`;
+    const now = Date.now();
+    const ep = reportEpoch();
+    const recentFrom = new Date(now - 2 * 86_400_000).toISOString().slice(0, 10);
+    const keep = cachesOn();
+    const state = (d: string): 'fresh' | 'stale' | 'miss' => {
+      const e = this.dayCache.get(k(d));
+      if (!keep || !e || e.epoch !== ep) return 'miss';
+      const age = now - e.at;
+      if (d >= recentFrom) return age < DAY_TTL_RECENT ? 'fresh' : 'miss';
+      return age < DAY_TTL_OLD ? 'fresh' : age < DAY_STALE_MAX ? 'stale' : 'miss';
+    };
+    const states = days.map(state);
+    // What is usable now is taken at once, so a day dropped from the cache meanwhile cannot go missing.
+    const have = days.map((d, i) => (states[i] === 'miss' ? null : this.dayCache.get(k(d))!.parts));
+    const wait: Promise<void>[] = [];
+    const missing = days.filter((d, i) => states[i] === 'miss' && !this.dayPending.has(k(d)));
+    if (missing.length) wait.push(this.fetchDays(org, f, k, missing));
+    // Days another screen is reading right now: wait for that read instead of starting another.
+    for (let i = 0; i < days.length; i++) if (states[i] === 'miss' && !missing.includes(days[i]!)) wait.push(this.dayPending.get(k(days[i]!))!);
+    const stale = days.filter((d, i) => states[i] === 'stale' && !this.dayPending.has(k(d)));
+    if (stale.length) this.fetchDays(org, f, k, stale).catch(() => undefined);
+    await Promise.all(wait);
+    return days.map((d, i) => {
+      if (have[i]) return have[i]!;
+      const e = this.dayCache.get(k(d));
+      if (!e) throw new Error(`Report day ${d} could not be read`);
+      return e.parts;
+    });
+  }
+
+  /**
+   * One database read per day, at most DAY_READS_AT_ONCE at a time. One read for a whole month grouped
+   * by day kept 56,000 groups in memory and spilled to disk (6 s); a day at a time took 1.5 s in all.
+   */
+  private fetchDays(org: string, f: ReportFilter, k: (d: string) => string, days: string[]): Promise<void> {
+    return Promise.all(
+      days.map((d) => {
+        const ep = reportEpoch();
+        const p = this.limit(async () => {
+          const started = Date.now();
+          const parts = await this.partialsNow(org, { ...f, from: d, to: d }, null);
+          this.dayCache.delete(k(d));
+          this.dayCache.set(k(d), { at: started, epoch: ep, parts: parts.map(toPlain) });
+          // Keep memory bounded: drop the days read longest ago.
+          for (const key of this.dayCache.keys()) {
+            if (this.dayCache.size <= DAY_CACHE_MAX) break;
+            this.dayCache.delete(key);
+          }
+        }).finally(() => this.dayPending.get(k(d)) === p && this.dayPending.delete(k(d)));
+        this.dayPending.set(k(d), p);
+        return p;
+      }),
+    ).then(() => undefined);
+  }
+
+  private running = 0;
+  private readonly queue: (() => void)[] = [];
+  private async limit<T>(fn: () => Promise<T>): Promise<T> {
+    if (this.running >= DAY_READS_AT_ONCE) await new Promise<void>((r) => this.queue.push(r));
+    this.running++;
+    try {
+      return await fn();
+    } finally {
+      this.running--;
+      this.queue.shift()?.();
+    }
+  }
 
   private async partialsNow(org: string, f: ReportFilter, groupBy: GroupBy | null) {
     const m = await this.match(org, f);
@@ -256,24 +391,29 @@ export class ReportsService {
     ]);
   }
 
-  /** The related rows of the groups; groups whose project, market or vendor link is gone are left out. */
+  /**
+   * The related rows of the groups; groups whose project, market or vendor link is gone are left out
+   * (projects in the recycle bin too). Plain `$in` lookups: speed work 2026-12-31 (see rowsByIds).
+   */
   private async joined(parts: Partial0[]) {
-    const uniq = (xs: (string | null | undefined)[]) => [...new Set(xs.filter((x): x is string => !!x))];
     const [projects, countries, allocs] = await Promise.all([
-      this.prisma.project.findMany({ where: { id: { in: uniq(parts.map((p) => p._id.p)) } }, select: { id: true, projectCode: true, name: true, client: { select: { id: true, name: true, code: true } } } }),
-      this.prisma.projectCountry.findMany({ where: { id: { in: uniq(parts.map((p) => p._id.c)) } }, select: { id: true, countryCode: true, currency: true } }),
-      this.prisma.vendorAllocation.findMany({ where: { id: { in: uniq(parts.map((p) => p._id.a)) } }, select: { id: true, vendor: { select: { id: true, name: true, code: true } } } }),
+      rowsByIds<{ projectCode: string; name: string; clientId: string }>(this.prisma.project, parts.map((p) => p._id.p), ['projectCode', 'name', 'clientId'], { deletedAt: null }),
+      rowsByIds<{ countryCode: string; currency: string }>(this.prisma.projectCountry, parts.map((p) => p._id.c), ['countryCode', 'currency']),
+      rowsByIds<{ vendorId: string }>(this.prisma.vendorAllocation, parts.map((p) => p._id.a), ['vendorId']),
     ]);
-    const P = new Map(projects.map((p) => [p.id, p]));
-    const C = new Map(countries.map((c) => [c.id, c]));
-    const A = new Map(allocs.map((a) => [a.id, a]));
+    const [clients, vendors] = await Promise.all([
+      rowsByIds<{ name: string; code: string }>(this.prisma.client, [...projects.values()].map((p) => p.clientId), ['name', 'code']),
+      rowsByIds<{ name: string; code: string }>(this.prisma.vendor, [...allocs.values()].map((a) => a.vendorId), ['name', 'code']),
+    ]);
     const out: { part: Partial0; j: Joined }[] = [];
     for (const part of parts) {
-      const project = P.get(part._id.p);
-      const country = C.get(part._id.c);
-      const vendor = A.get(part._id.a)?.vendor;
-      if (!project?.client || !country || !vendor) continue;
-      out.push({ part, j: { project: project as Joined['project'], country, vendor } });
+      const p = projects.get(part._id.p);
+      const client = p ? clients.get(p.clientId) : undefined;
+      const country = countries.get(part._id.c);
+      const a = allocs.get(part._id.a);
+      const vendor = a ? vendors.get(a.vendorId) : undefined;
+      if (!p || !client || !country || !vendor) continue;
+      out.push({ part, j: { project: { id: p.id, projectCode: p.projectCode, name: p.name, client }, country, vendor } });
     }
     return out;
   }

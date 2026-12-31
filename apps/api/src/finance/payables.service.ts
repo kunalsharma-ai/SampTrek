@@ -9,6 +9,7 @@
  * Exchange rates are entered by hand (no paid FX feed). They only convert totals for the
  * dashboards into the reporting currency; documents always stay in their own currency.
  */
+import { rowsByIds } from '../prisma/agg';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, VendorBillStatus } from '@prisma/client';
 import { z } from 'zod';
@@ -137,7 +138,7 @@ export class PayablesService {
     const cur = await currencyOf(this.prisma, groups.map((g) => g.projectCountryId));
     const allocIds = [...new Set(groups.map((g) => g.vendorAllocationId).filter((x): x is string => !!x))];
     const vendorOf = new Map(
-      allocIds.length ? (await this.prisma.vendorAllocation.findMany({ where: { id: { in: allocIds } }, select: { id: true, vendorId: true } })).map((a) => [a.id, a.vendorId]) : [],
+      [...(await rowsByIds<{ vendorId: string }>(this.prisma.vendorAllocation, allocIds, ['vendorId'])).values()].map((a) => [a.id, a.vendorId]),
     );
     const billIds = [...new Set(groups.map((g) => g.vendorBillId).filter((x): x is string => !!x))];
     const billStatus = new Map(

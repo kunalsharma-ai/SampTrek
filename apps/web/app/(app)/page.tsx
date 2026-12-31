@@ -1,4 +1,5 @@
 'use client';
+import { HomeStory } from '@/components/story/home-story';
 import clsx from 'clsx';
 import { KanbanSquare, MessagesSquare, Trophy, BarChart3, ChevronDown, ChevronUp, MousePointerClick, TrendingUp, Activity, ArrowDownRight, Banknote, Check, HandCoins, LayoutDashboard, Receipt, RotateCcw, ArrowUpRight, BadgeCheck, Building2, CircleDollarSign, Clock3, FileText, FolderKanban, Hourglass, Minus, Truck, X } from 'lucide-react';
 import Link from 'next/link';
@@ -425,6 +426,8 @@ const DETAILS_KEY = 'samptrek.dashboard.details';
 
 /** Quick ways in on the dashboard stage; only pages the person may open are shown (same rule as the menu). */
 const QUICK = [
+  // No "New project" here: projects are created from the Projects section only (Kunal, 2026-12-31).
+  { href: '/projects', label: 'Projects', icon: FolderKanban },
   { href: '/projects/board', label: 'Project board', icon: KanbanSquare },
   { href: '/monitor', label: 'Fieldwork monitor', icon: Activity },
   { href: '/won-bids', label: 'Won bids', icon: Trophy },
@@ -461,7 +464,7 @@ export default function DashboardPage() {
   const [details, setDetails] = useState(false);
   const [days, setDays] = useState<DayPoint[] | undefined>();
   const items = visibleNav(me?.user.role, me?.features);
-  const tiles = QUICK.filter((q) => (q.href !== '/projects/new' || canEdit(me)) && items.some((n) => n.href === q.href)).slice(0, 6);
+  const tiles = QUICK.filter((q) => items.some((n) => n.href === q.href)).slice(0, 6);
   useEffect(() => {
     try { setDetails(localStorage.getItem(DETAILS_KEY) === '1'); } catch { /* storage unavailable: start folded */ }
     get<Snapshot>('/dashboard/snapshot').then(setSnap).catch(setError);
@@ -480,6 +483,7 @@ export default function DashboardPage() {
     <>
       <PageHeader title={`${greet.hello}, ${first}`} subtitle={<DashboardPulse snap={snap} />} tiles={tiles} />
       {snap ? <Overview s={snap} days={days} /> : error ? <ErrorBox error={error} /> : <div className="space-y-4"><Loading label="Loading your dashboard" /></div>}
+      <HomeStory />
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
         <div>

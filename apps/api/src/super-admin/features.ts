@@ -121,6 +121,11 @@ const ROUTES: [RegExp, string | null, string?][] = [
   [/^numbering$/, 'settings'],
   [/^security\/(captcha|tor)/, 'settings'],
   [/^dashboard(\/|$)/, 'dashboard'],
+  // Story dashboards (docs/STORY_DASHBOARDS.md) follow the feature of what they describe.
+  [/^story\/home$/, 'dashboard'],
+  [/^story\/clients\/:id$/, 'clients'],
+  [/^story\/vendors\/:id$/, 'vendors'],
+  [/^story\/projects\/:id$/, 'projects'],
   [/^insights(\/read)?$/, 'notifications'],
   [/^ai(\/|$)/, 'copilot'],
   [/^tasks(\/|$)/, 'tasks'],

@@ -17,6 +17,7 @@
  * now numbers, rounded to that scale on every write (MONEY_SCALES); and `ChatMessage.seq` was an
  * autoincrement column, now taken from the `counters` collection (nextSequence).
  */
+import { noteWrite } from './report-epoch';
 import { Prisma } from '@prisma/client';
 
 type Data = Record<string, unknown>;
@@ -369,7 +370,11 @@ export function withMongoCompat<T>(client: T): T {
     query: {
       $allModels: {
         async $allOperations({ model, operation, args, query }) {
-          return query(await fixOperation(client as unknown as RawRunner, model, operation, args));
+          // Before and after the write, so a report read in between is not kept as current (report-epoch.ts).
+          noteWrite(model, operation, args);
+          const result = await query(await fixOperation(client as unknown as RawRunner, model, operation, args));
+          noteWrite(model, operation, args);
+          return result;
         },
       },
     },

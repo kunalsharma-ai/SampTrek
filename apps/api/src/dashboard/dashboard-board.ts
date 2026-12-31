@@ -3,6 +3,7 @@
  * Kanban by project stage, project health radar, recent activity, supplier performance and
  * coverage. Everything is read from the organisation's own data; nothing is sample data.
  */
+import { statusCounts } from '../prisma/session-totals';
 import { Controller, Get, Query } from '@nestjs/common';
 import { ProjectStatus } from '@prisma/client';
 import { CurrentUser } from '../auth/decorators';
@@ -67,7 +68,7 @@ export class DashboardBoardController {
           countries: { select: { targetCompletes: true, completes: true } },
         },
       }),
-      this.prisma.respondentSession.groupBy({ by: ['status'], where: { organizationId: org, isTest: false, startedAt: { gte: since } }, _count: { _all: true } }),
+      statusCounts(this.prisma, org, since),
       this.prisma.auditEvent.findMany({ where: { organizationId: org }, orderBy: { createdAt: 'desc' }, take: 8 }),
       this.prisma.vendor.findMany({ where: { organizationId: org }, select: { id: true, name: true, code: true, status: true } }),
       this.scoring.stats(org, 180),

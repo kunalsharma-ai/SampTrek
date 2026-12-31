@@ -66,7 +66,15 @@ export function authInit(): { credentials: RequestCredentials; headers: Record<s
   return t ? { credentials: 'omit', headers: { Authorization: `Bearer ${t}` } } : { credentials: 'include', headers: {} };
 }
 
-export async function api<T = unknown>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
+type Raw = { res: Response; text: string };
+/**
+ * Plain GETs that are already on their way are shared (speed work 2026-12-31): the menu, the bell,
+ * the page and its cards often ask for the same address at the same moment. Only while the request
+ * is running, so nothing is ever served from an old answer. Each caller parses its own copy.
+ */
+const pendingGets = new Map<string, Promise<Raw>>();
+
+async function send(path: string, init: RequestInit & { json?: unknown }): Promise<Raw> {
   const { json, headers, ...rest } = init;
   const auth = authInit();
   const res = await fetch(`${API_URL}/api/v1${path}`, {
@@ -76,7 +84,22 @@ export async function api<T = unknown>(path: string, init: RequestInit & { json?
     body: json !== undefined ? JSON.stringify(json) : rest.body,
   });
   watchFeatures(res);
-  const text = await res.text();
+  return { res, text: await res.text() };
+}
+
+export async function api<T = unknown>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
+  const plainGet = (!init.method || init.method === 'GET') && init.json === undefined && !init.body && !init.headers && !init.signal && typeof window !== 'undefined';
+  let raw: Raw;
+  if (plainGet) {
+    const key = `${loginAsToken() ?? ''} ${path}`;
+    let p = pendingGets.get(key);
+    if (!p) {
+      p = send(path, init).finally(() => pendingGets.delete(key));
+      pendingGets.set(key, p);
+    }
+    raw = await p;
+  } else raw = await send(path, init);
+  const { res, text } = raw;
   const data = text ? JSON.parse(text) : null;
   if (!res.ok) {
     if (res.status === 401 && typeof window !== 'undefined' && !path.startsWith('/auth/')) {

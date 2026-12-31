@@ -13,9 +13,9 @@ export type IconName =
 
 export const SITE_NAV = [
   { href: '#product', label: 'Product' },
+  { href: '#dashboards', label: 'Dashboards' },
   { href: '#features', label: 'Features' },
-  { href: '#how', label: 'How it works' },
-  { href: '#teams', label: 'Who it is for' },
+  { href: '#security', label: 'Security' },
   { href: '#plans', label: 'Plans' },
   { href: '#faq', label: 'Questions' },
 ];
@@ -133,4 +133,35 @@ export const SITE_FAQ = [
   { q: 'Which languages and devices are supported?', a: 'The screens are in English, Hindi and Spanish. SampTrek runs in any modern browser and has apps for Android and iOS.' },
   { q: 'Does it work with SampBidx?', a: 'Yes. A bid won in SampBidx arrives in SampTrek as a draft project with the client, markets, CPI and quotas, and SampTrek reports progress back.' },
   { q: 'How do plans work?', a: 'Plans are set by Sampledge and decide which features, users and limits your workspace has. Your admin sees the plan under Settings → Subscription.' },
+];
+
+/** The three story dashboards, captured from SampTrek with an invented company (Acme Insights, Panel Alpha). */
+export interface StoryScreen { key: string; tab: string; title: string; text: string; points: string[]; image: string }
+export const STORY_SCREENS: StoryScreen[] = [
+  { key: 'client', tab: 'Client dashboard', title: 'Every client has its own dashboard', text: 'Who the client is, every project you run for them, the vendors that worked on them, and how clean and well protected their traffic is.', points: ['Projects with progress against target and overdue flags', 'Quality and security scores from the client’s own records', 'People, milestones, open requests, invoices and documents'], image: '/site/screens/client-dashboard.webp' },
+  { key: 'vendor', tab: 'Vendor dashboard', title: 'Every vendor has its own dashboard', text: 'The clients a vendor served, the projects and links they carry, what they delivered and how clean their respondents were.', points: ['Active, paused and closed links at a glance', 'Delivery against each project’s target', 'Clients served, milestones and payables'], image: '/site/screens/vendor-dashboard.webp' },
+  { key: 'project', tab: 'Project dashboard', title: 'Every project tells its story', text: 'From set-up to invoice: the stage it is in, completion, days left in field, markets, vendors, team, tasks and every milestone.', points: ['A warning when time runs ahead of completes', 'Vendor responsibilities with quality per vendor', 'Each card opens the tab where you change it'], image: '/site/screens/project-dashboard.webp' },
+];
+
+/**
+ * Quality and security: only what SampTrek does today. No certifications or audits are claimed; none have been done.
+ * Respondent checks = the 13 protections a project can switch on (apps/api/src/projects/projects.schemas.ts).
+ */
+export const RESPONDENT_CHECKS = ['Captcha', 'Geolocation', 'Browser fingerprint', 'Duplicate detection', 'Cross-project duplicates', 'One entry per device', 'One open session per IP', 'Proxy and VPN', 'TOR detection', 'Bot detection', 'Time zone', 'Browser language', 'Cookie check'];
+export const QUALITY_SCORE = {
+  title: 'A quality score you can check',
+  text: 'Every client, vendor and project gets a score from 0 to 100, worked out from its own respondents. Nothing is typed in by hand.',
+  parts: [
+    { label: 'Clean traffic', weight: '60%', text: 'Share of clicks not stopped for quality, as duplicates or by a security check.' },
+    { label: 'Client acceptance', weight: '40%', text: 'Share of reconciled completes the client approved, once 10 are decided.' },
+  ],
+  note: 'No score is shown under 30 clicks, so a handful of respondents never makes a partner look good or bad.',
+};
+export const ACCOUNT_SECURITY: { title: string; text: string; icon: IconName }[] = [
+  { title: 'Two-step sign-in', text: 'Codes from any free authenticator app, with one-time recovery codes. An organization can make it required.', icon: 'key' },
+  { title: 'Single sign-on', text: 'Sign in with company Google, Microsoft or Zoho accounts (OpenID Connect with PKCE).', icon: 'lock' },
+  { title: 'Roles and portals', text: 'Each person sees only what their role allows. Clients never see vendor costs; vendors never see client prices.', icon: 'users' },
+  { title: 'Activity history', text: 'Status changes, settings and sign-ins are written to an audit log admins can read.', icon: 'activity' },
+  { title: 'Privacy controls', text: 'Anonymise respondents and clear event logs after the number of days you set, and erase a person on request.', icon: 'shield' },
+  { title: 'Backups you can restore', text: 'Whole-database copies on your server or your own storage, put back from the Super Admin screen.', icon: 'database' },
 ];

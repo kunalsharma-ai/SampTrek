@@ -50,3 +50,27 @@ export function percentileCont(values: number[], p: number): number | null {
   const hi = Math.ceil(at);
   return v[lo]! + (v[hi]! - v[lo]!) * (at - lo);
 }
+
+type FindRawable = { findRaw(args: { filter?: Prisma.InputJsonObject; options?: Prisma.InputJsonObject }): PromiseLike<Prisma.JsonObject> };
+const idOut = (v: unknown) => (typeof v === 'string' ? v : String((v as { $oid?: string })?.$oid ?? v));
+
+/**
+ * Rows by id with a plain `{ _id: { $in } }` filter (speed work 2026-12-31). Prisma turns
+ * `where: { id: { in: ids } }` into one `$or` branch per id, which took 0.6 s for 1,800 vendor links
+ * on the dashboard; `$in` takes a few milliseconds. Returns plain string fields keyed by id, with `id`
+ * set. `extra` adds conditions (e.g. `{ deletedAt: null }`, which also matches a missing field). Only for string, number and boolean fields: dates come back as extended JSON.
+ */
+export async function rowsByIds<T extends Record<string, unknown>>(delegate: FindRawable, ids: Iterable<string | null | undefined>, fields: (keyof T & string)[], extra: Prisma.InputJsonObject = {}): Promise<Map<string, T & { id: string }>> {
+  const list = [...new Set([...ids].filter((x): x is string => !!x))];
+  const out = new Map<string, T & { id: string }>();
+  if (!list.length) return out;
+  const projection = Object.fromEntries(fields.map((f) => [f, 1]));
+  const docs = (await delegate.findRaw({ filter: { ...extra, _id: { $in: list } }, options: { projection } })) as unknown as Record<string, unknown>[];
+  for (const d of docs) {
+    const id = idOut(d._id);
+    const row = { id } as Record<string, unknown>;
+    for (const f of fields) row[f] = d[f] ?? null;
+    out.set(id, row as T & { id: string });
+  }
+  return out;
+}
