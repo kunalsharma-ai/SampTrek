@@ -1,4 +1,6 @@
 'use client';
+import { AddableSelect } from '@/components/form/option-select';
+import { LANGUAGES } from '@/lib/master-data';
 import { ProjectBrief } from './project-brief';
 import { surveyLinkProblem } from '@/lib/survey-link';
 import { CopyIcon, Copyable } from '@/components/copy';
@@ -12,6 +14,8 @@ import { COUNTRIES, countryName, flag } from '@/lib/countries';
 import { BulkFill } from './bulk-fill';
 import { ProjectParties } from './project-parties';
 import type { Country, ProjectDetail } from './types';
+
+const NO_STANDARD: string[] = [];
 
 const marketName = (c: Pick<Country, 'countryCode' | 'targetGroup'>) => `${countryName(c.countryCode)}${c.targetGroup ? ` · ${c.targetGroup}` : ''}`;
 const EMPTY_ADD = { countryCode: '', language: '', targetGroup: '', loiMinutes: '', irPercent: '', cpi: '', targetCompletes: '', liveSurveyUrl: '', testSurveyUrl: '', copyFromCountryId: '', copyVendors: true };
@@ -141,9 +145,9 @@ export function CountriesTab({ project, editable, reload, security }: { project:
                   <CountrySelect value={adding.countryCode || null} onChange={(v) => setAdding({ ...adding, countryCode: v ?? '', language: COUNTRIES.find((x) => x.code === v)?.lang ?? '' })} placeholder="Type to search, e.g. Japan" />
                 </Field>
               </div>
-              <Field label="Language"><input className="input" value={adding.language} onChange={(e) => setAdding({ ...adding, language: e.target.value })} placeholder="en" /></Field>
+              <Field label="Language"><AddableSelect field="language" base={LANGUAGES} value={adding.language} onChange={(v) => setAdding({ ...adding, language: v })} placeholder="en" /></Field>
               <Field label="Target group" hint="Needed when the country is already a market. Type a new one to add it.">
-                <input className="input" value={adding.targetGroup} onChange={(e) => setAdding({ ...adding, targetGroup: e.target.value })} placeholder="e.g. Gen Z" maxLength={200} />
+                <AddableSelect field="targetGroup" base={NO_STANDARD} value={adding.targetGroup} onChange={(v) => setAdding({ ...adding, targetGroup: v })} placeholder="e.g. Gen Z" clearable />
               </Field>
               <Field label="LOI (min)"><input className="input" type="number" min={1} placeholder={String(src?.loiMinutes ?? '')} value={adding.loiMinutes} onChange={(e) => setAdding({ ...adding, loiMinutes: e.target.value })} /></Field>
               <Field label="IR %"><input className="input" type="number" min={1} max={100} placeholder={String(src?.irPercent ?? '')} value={adding.irPercent} onChange={(e) => setAdding({ ...adding, irPercent: e.target.value })} /></Field>
@@ -282,7 +286,7 @@ export function CountriesTab({ project, editable, reload, security }: { project:
                 <CountrySelect value={clone.code || null} onChange={(v) => setClone({ ...clone, code: v ?? '' })} />
               </Field>
             </div>
-            <Field label="Target group"><input className="input w-48" value={clone.targetGroup} onChange={(e) => setClone({ ...clone, targetGroup: e.target.value })} /></Field>
+            <Field label="Target group"><div className="w-48"><AddableSelect field="targetGroup" base={NO_STANDARD} value={clone.targetGroup} onChange={(v) => setClone({ ...clone, targetGroup: v })} clearable /></div></Field>
             <button className="btn-primary" onClick={doClone} disabled={!clone.code}>Copy</button>
             <button className="btn-ghost" onClick={() => setClone(null)}>Cancel</button>
             <p className="w-full text-xs text-muted">Survey links are not copied, because they are usually market specific.</p>

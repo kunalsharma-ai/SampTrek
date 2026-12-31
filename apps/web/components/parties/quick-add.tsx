@@ -1,6 +1,7 @@
 'use client';
 import { X } from 'lucide-react';
 import { FormEvent, ReactNode, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Combobox, type Option } from '@/components/form/combobox';
 import { ErrorBox, Field } from '@/components/ui';
 import { patch, post } from '@/lib/api';
@@ -14,7 +15,8 @@ export interface ContactOpt { id: string; name: string; email: string | null; ph
 export type ClientOpt = PartyOpt & { contacts: ContactOpt[]; website?: string | null };
 
 function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  return (
+  // A portal: pickers sit inside other forms' labels and forms.
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4" role="dialog" aria-modal aria-label={title} onMouseDown={onClose}>
       <div className="card my-10 w-full max-w-lg p-5" onMouseDown={(e) => e.stopPropagation()}>
         <div className="mb-4 flex items-center justify-between gap-3">
@@ -23,7 +25,8 @@ function Dialog({ title, onClose, children }: { title: string; onClose: () => vo
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -162,6 +165,8 @@ export function PartyPicker<T extends PartyOpt>({ kind, parties, value, onChange
         creatable
         disabled={disabled}
         placeholder={placeholder ?? `Search ${kind}s, or type a new name to add`}
+        addLabel={`Add new ${kind}`}
+        onAddNew={(typed) => setAdding(typed)}
         emptyText={`No active ${kind} matches. Type the name to add it.`}
         onChange={(v) => {
           if (v && !parties.some((p) => p.id === v)) setAdding(v);
@@ -198,6 +203,8 @@ export function ContactPicker({ client, value, onChange, onAdded }: { client: Cl
         clearable
         disabled={!client}
         placeholder={client ? 'Choose, or type a name to add a contact' : 'Choose the client first'}
+        addLabel="Add new contact"
+        onAddNew={client ? (typed) => setAdding(typed) : undefined}
         onChange={(v) => {
           if (v && client && !client.contacts.some((c) => c.id === v)) setAdding(v);
           else onChange(v ?? '');

@@ -1,4 +1,6 @@
 'use client';
+import { AddableSelect } from '@/components/form/option-select';
+import { DOCUMENT_CATEGORIES } from '@/lib/master-data';
 import clsx from 'clsx';
 import { Download, FileText, Trash2, Upload } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -51,6 +53,7 @@ export function FilesPanel({
   const [audience, setAudience] = useState(audiences?.[0]?.value ?? '');
   const [projectId, setProjectId] = useState('');
   const [note, setNote] = useState('');
+  const [category, setCategory] = useState('');
   const [expiresAt, setExpiresAt] = useState('');
   const input = useRef<HTMLInputElement>(null);
   const qs = new URLSearchParams(Object.entries(query).filter((e): e is [string, string] => !!e[1])).toString();
@@ -74,6 +77,7 @@ export function FilesPanel({
       if (a?.vendorsAll) form.append('vendorsAll', 'true');
       if (projectId) form.append('projectId', projectId);
       if (note.trim()) form.append('note', note.trim());
+      if (!portal && category.trim()) form.append('category', category.trim());
       if (kind === 'COMPLIANCE' && expiresAt) form.append('expiresAt', new Date(`${expiresAt}T23:59:59`).toISOString());
       const res = await fetch(`${API_URL}/api/v1${base}`, { method: 'POST', ...authInit(), body: form });
       if (!res.ok) {
@@ -133,6 +137,11 @@ export function FilesPanel({
               <input type="date" className="input" value={expiresAt} onChange={(e) => setExpiresAt(e.target.value)} />
             </Field>
           )}
+          {!portal && (
+            <Field label="Category">
+              <AddableSelect field="documentCategory" base={DOCUMENT_CATEGORIES} value={category} onChange={setCategory} clearable placeholder="Optional" />
+            </Field>
+          )}
           <Field label="Note (optional)">
             <input className="input" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Final version" />
           </Field>
@@ -158,6 +167,7 @@ export function FilesPanel({
                 <div className="break-words text-sm font-medium">{f.name}</div>
                 <div className="flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-muted">
                   <span className="chip bg-sunken text-muted">{FILE_KIND_LABEL[f.kind]}</span>
+                  {f.category && <span className="chip bg-brand/10 text-brand">{f.category}</span>}
                   <span>{fileSize(f.size)}</span>
                   <span>{f.uploadedBy}{f.fromPortal && !portal ? ' (portal)' : ''} · {new Date(f.createdAt).toLocaleDateString()}</span>
                   {showProject && f.project && <span>{f.project.projectCode}</span>}

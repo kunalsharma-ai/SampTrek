@@ -1,4 +1,6 @@
 'use client';
+import { AddableSelect } from '@/components/form/option-select';
+import { DEPARTMENTS, DESIGNATIONS } from '@/lib/master-data';
 import clsx from 'clsx';
 import { Copy, LogOut, Mail, UserPlus } from 'lucide-react';
 import { FormEvent, useCallback, useEffect, useState } from 'react';
@@ -11,7 +13,7 @@ import { EditName } from '@/components/edit-name';
 import { ChatWithButton } from '@/components/sampconnect/sampconnect';
 
 type Role = 'ADMIN' | 'PROJECT_MANAGER' | 'SALES' | 'VIEWER';
-interface Member { id: string; name: string; email: string; role: Role; active: boolean; status: 'active' | 'invited' | 'deactivated'; inviteExpiresAt: string | null; lastLoginAt: string | null; mfaEnabled: boolean; sso: string[]; isYou: boolean; canDeleteProjects?: boolean }
+interface Member { id: string; name: string; email: string; role: Role; active: boolean; status: 'active' | 'invited' | 'deactivated'; inviteExpiresAt: string | null; lastLoginAt: string | null; mfaEnabled: boolean; sso: string[]; isYou: boolean; canDeleteProjects?: boolean; department?: string | null; designation?: string | null }
 interface Team { emailConfigured: boolean; users: Member[] }
 
 const ROLES: [Role, string, string][] = [
@@ -29,7 +31,7 @@ export default function TeamPage() {
   const [team, setTeam] = useState<Team | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [note, setNote] = useState<{ text: string; url?: string } | null>(null);
-  const [form, setForm] = useState({ name: '', email: '', role: 'PROJECT_MANAGER' as Role });
+  const [form, setForm] = useState({ name: '', email: '', role: 'PROJECT_MANAGER' as Role, department: '', designation: '' });
   const [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState<'current' | 'deactivated'>('current');
 
@@ -44,7 +46,7 @@ export default function TeamPage() {
     await run(async () => {
       const r = await post<{ emailed: boolean; inviteUrl: string }>('/team', form);
       setNote(r.emailed ? { text: `Invitation sent to ${form.email}. The link works for 72 hours.` } : { text: `${form.name} was added, but email sending is not set up (Settings → Integrations), so no invitation was sent. Copy this link and send it to them yourself. It works for 72 hours.`, url: r.inviteUrl });
-      setForm({ name: '', email: '', role: form.role });
+      setForm({ name: '', email: '', role: form.role, department: form.department, designation: '' });
     });
     setBusy(false);
   }
@@ -91,6 +93,10 @@ export default function TeamPage() {
             <select className="input" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Role })}>{ROLES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
           </label>
           <button className="btn-primary" disabled={busy}><Mail className="h-4 w-4" />{busy ? 'Sending…' : 'Send invitation'}</button>
+          <div className="grid gap-4 sm:grid-cols-2 md:col-span-4">
+            <div><Label>Department</Label><AddableSelect field="department" base={DEPARTMENTS} value={form.department} onChange={(v) => setForm((f) => ({ ...f, department: v }))} clearable placeholder="Choose or add (optional)" /></div>
+            <div><Label>Designation</Label><AddableSelect field="designation" base={DESIGNATIONS} value={form.designation} onChange={(v) => setForm((f) => ({ ...f, designation: v }))} clearable placeholder="Choose or add (optional)" /></div>
+          </div>
         </form>
         <p className="mt-3 text-xs text-muted">{ROLES.find(([k]) => k === form.role)![2]}. {team && !team.emailConfigured && 'Email sending is not set up yet (Settings → Integrations), so you will get a link to share instead.'}</p>
       </Section>
@@ -107,11 +113,15 @@ export default function TeamPage() {
         {!team ? <Loading /> : rows.length === 0 ? <p className="text-sm text-muted">Nobody here.</p> : (
           <div className="-mx-5 overflow-x-auto px-5">
             <table className="w-full min-w-[760px] text-sm">
-              <thead><tr><th className="th">Person</th><th className="th">Role</th><th className="th">Status</th><th className="th"><span className="inline-flex items-center gap-1">May delete projects<InfoTip id="team.canDeleteProjects" /></span></th><th className="th">Sign-in</th><th className="th">Last sign-in</th><th className="th" /></tr></thead>
+              <thead><tr><th className="th">Person</th><th className="th">Department and designation</th><th className="th">Role</th><th className="th">Status</th><th className="th"><span className="inline-flex items-center gap-1">May delete projects<InfoTip id="team.canDeleteProjects" /></span></th><th className="th">Sign-in</th><th className="th">Last sign-in</th><th className="th" /></tr></thead>
               <tbody>
                 {rows.map((m) => (
                   <tr key={m.id} className="border-t border-line" data-member={m.email}>
                     <td className="td"><EditName name={m.name} suffix={m.isYou && <span className="ml-0.5 text-xs font-normal text-muted">(you)</span>} onSave={rename(m)} /><div className="text-xs text-muted">{m.email}</div></td>
+                    <td className="td min-w-[220px] space-y-1.5">
+                      <AddableSelect field="department" base={DEPARTMENTS} value={m.department ?? ''} clearable placeholder="Department" disabled={!m.active} onChange={(v) => (v || null) !== (m.department ?? null) && patch(m, { department: v || null })} />
+                      <AddableSelect field="designation" base={DESIGNATIONS} value={m.designation ?? ''} clearable placeholder="Designation" disabled={!m.active} onChange={(v) => (v || null) !== (m.designation ?? null) && patch(m, { designation: v || null })} />
+                    </td>
                     <td className="td">
                       <select className="input h-8 py-0 text-sm" aria-label={`Role of ${m.name}`} value={m.role} disabled={m.isYou || !m.active} onChange={(e) => patch(m, { role: e.target.value }, `Make ${m.name} ${ROLE_LABEL[e.target.value as Role]}?`)}>
                         {ROLES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}

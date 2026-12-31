@@ -1,5 +1,11 @@
 'use client';
 import { SmartForm, type FormSchema, type Values } from '@/components/form/smart-form';
+import { saveCustomOption, useOptionList } from '@/components/form/option-select';
+import { useCustomFieldDefs } from '@/components/custom-fields/custom-fields';
+import { customFromValues, customInitial, customSection, withFileHints } from '@/components/custom-fields/smart';
+import { Loading } from '@/components/ui';
+import { get } from '@/lib/api';
+import { CLIENT_CATEGORIES, type CustomValues } from '@/lib/master-data';
 import { checkPhone, checkWebsite, normaliseWebsite } from '@/lib/contact-rules';
 import { suggestCode } from '@/lib/suggest';
 
@@ -7,11 +13,24 @@ export interface ClientDetail {
   id: string; name: string; code: string; status: string; website: string | null;
   contacts: { id: string; name: string; email: string | null; phone: string | null }[];
   billingAddress: string | null; taxId: string | null; logoUrl?: string | null;
+  category?: string | null; customFields?: CustomValues | null;
+}
+
+/** Websites for a company name (Settings → Integrations → Company logos, Brandfetch). Remembered per name. */
+const suggested = new Map<string, Promise<{ name: string; domain: string }[]>>();
+export function suggestWebsites(name: string) {
+  const n = name.trim().toLowerCase();
+  if (n.length < 3) return Promise.resolve([]);
+  if (!suggested.has(n)) suggested.set(n, get<{ enabled: boolean; results: { name: string; domain: string }[] }>(`/logos/suggest?name=${encodeURIComponent(n)}`).then((r) => r.results).catch(() => []));
+  return suggested.get(n)!;
 }
 
 /** Add or edit a client. The same checks run on the server (contact-fields.ts). */
 export function ClientForm({ client, taken, onSubmit, onCancel }: { client?: ClientDetail; taken: string[]; onSubmit: (body: Record<string, unknown>) => Promise<void>; onCancel: () => void }) {
   const others = taken.filter((c) => c !== client?.code);
+  const categories = useOptionList('clientCategory', CLIENT_CATEGORIES);
+  const defs = useCustomFieldDefs('client');
+  if (!defs) return <Loading />;
   const schema: FormSchema = {
     sections: [
       {
@@ -30,9 +49,17 @@ export function ClientForm({ client, taken, onSubmit, onCancel }: { client?: Cli
             suggest: (v) => {
               const w = normaliseWebsite(String(v.website ?? ''));
               if (w && w !== String(v.website).trim()) return { value: w, reason: 'full address' };
-              const mail = ((v.contacts as { email?: string }[]) ?? []).map((c) => c.email?.split('@')[1]).find((d) => d && !/gmail|yahoo|outlook|hotmail|icloud|proton/i.test(d));
-              return !String(v.website ?? '').trim() && mail ? { value: `https://${mail}`, reason: 'from the contact’s email' } : null;
+              const mail = ((v.contacts as { email?: string }[]) ?? []).map((c) => c.email?.split('@')[1]).find((d) => d && !/gmail|yahoo|outlook|hotmail|icloud|proton|rediff|zoho/i.test(d));
+              if (!String(v.website ?? '').trim() && mail) return { value: `https://${mail}`, reason: 'from the contact’s email' };
+              // From the company name, when a Brandfetch key is set (the logo then comes by itself).
+              if (!String(v.website ?? '').trim()) return suggestWebsites(String(v.name ?? '')).then((r) => (r[0] ? { value: `https://${r[0].domain}`, reason: `website of ${r[0].name}` } : null));
+              return null;
             },
+          },
+          {
+            name: 'category', type: 'select', label: 'Category', creatable: true, span: 'full', placeholder: 'Choose or type to add',
+            options: [...categories.all, ...(client?.category && !categories.all.includes(client.category) ? [client.category] : [])].map((c) => ({ value: c, label: c })),
+            hint: 'From Master data. Type a new one to add it for everyone.',
           },
         ],
       },
@@ -57,22 +84,28 @@ export function ClientForm({ client, taken, onSubmit, onCancel }: { client?: Cli
           { name: 'taxId', type: 'text', label: 'Tax ID', hint: 'VAT, GST or similar', maxLength: 80 },
         ],
       },
+      ...withFileHints(defs, client?.customFields, customSection(defs, !!client)),
     ],
   };
   const initial: Values | undefined = client
     ? {
         name: client.name, code: client.code, status: client.status, website: client.website ?? '',
         contacts: client.contacts.map((c) => ({ name: c.name, email: c.email ?? '', phone: c.phone ?? '' })),
-        billingAddress: client.billingAddress ?? '', taxId: client.taxId ?? '',
+        billingAddress: client.billingAddress ?? '', taxId: client.taxId ?? '', category: client.category ?? '',
+        ...customInitial(defs, client.customFields),
       }
     : undefined;
 
   async function submit(v: Values) {
     const contacts = (v.contacts as { name: string; email: string; phone: string }[]).map((c) => ({ name: c.name, email: c.email || null, phone: c.phone || null }));
+    const category = String(v.category ?? '').trim();
+    if (category && !categories.all.some((c) => c.toLowerCase() === category.toLowerCase())) await saveCustomOption('clientCategory', category);
     await onSubmit({
       name: v.name, code: v.code, ...(client ? { status: v.status } : {}),
       website: normaliseWebsite(String(v.website ?? '')) ?? null,
       billingAddress: v.billingAddress || null, taxId: v.taxId || null, contacts,
+      category: category || null,
+      ...(defs?.length ? { customFields: await customFromValues(defs, v, client ? { clientId: client.id } : null, client?.customFields) } : {}),
     });
   }
   return <SmartForm key={client?.id ?? 'new'} schema={schema} initial={initial} onSubmit={submit} submitLabel={client ? 'Save changes' : 'Save client'} onCancel={onCancel} draftKey={client ? undefined : 'client-new'} />;

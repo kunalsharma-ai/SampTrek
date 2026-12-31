@@ -35,6 +35,8 @@ import { ProjectsModule } from './projects/projects.controller';
 import { RecycleBinModule } from './projects/recycle-bin';
 import { CustomOptionsModule } from './custom-options/custom-options';
 import { PartyLogosModule } from './parties/logos';
+import { AutoLogoModule } from './parties/auto-logo';
+import { CustomFieldsModule } from './custom-fields/custom-fields';
 import { DashboardLinksModule } from './dashboard-links/dashboard-links';
 import { ClientLinksModule } from './client-links/client-links';
 import { NumberingModule } from './numbering/numbering';
@@ -76,6 +78,8 @@ import { MarketplaceModule } from './marketplace/catalogue.controller';
     RecycleBinModule,
     CustomOptionsModule,
     PartyLogosModule,
+    AutoLogoModule,
+    CustomFieldsModule,
     ClientLinksModule,
     DashboardLinksModule,
     NumberingModule,

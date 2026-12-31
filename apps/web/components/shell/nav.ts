@@ -1,5 +1,5 @@
 import { hasFeature, type Features } from '@/lib/types';
-import { Briefcase, MessageCircle, CreditCard, Database, PieChart, Crown, Columns3, Activity, Route, MessagesSquare, ListChecks, ClipboardList, LifeBuoy, Sparkles, BarChart3, BookOpenCheck, Users, HandCoins, Building2, FolderKanban, FormInput, Percent, ReceiptText, Trash2, KeyRound, LayoutDashboard, Palette, PlugZap, PlusCircle, Settings, ShieldCheck, Stamp, ToggleRight, Trophy, Truck, type LucideIcon } from 'lucide-react';
+import { Briefcase, MessageCircle, CreditCard, Database, PieChart, Crown, Columns3, Activity, Route, MessagesSquare, ListChecks, ClipboardList, LifeBuoy, Sparkles, BarChart3, BookOpenCheck, Users, HandCoins, Building2, FolderKanban, FormInput, Percent, ReceiptText, Trash2, KeyRound, LayoutDashboard, Palette, PlugZap, Boxes, Settings, ShieldCheck, Stamp, ToggleRight, Trophy, Truck, type LucideIcon } from 'lucide-react';
 
 export type NavGroup = 'Main' | 'Fieldwork' | 'Reports' | 'Finance' | 'Workspace' | 'Admin';
 export interface NavItem { href: string; label: string; icon: LucideIcon; group: NavGroup; keywords?: string; editorsOnly?: boolean; adminOnly?: boolean; feature?: string; superAdminOnly?: boolean }
@@ -18,8 +18,8 @@ export const NAV: NavItem[] = [
   { href: '/', label: 'Dashboard', icon: LayoutDashboard, group: 'Main', keywords: 'dashboard home command center overview', feature: 'dashboard' },
   { href: '/clients', label: 'Clients', icon: Building2, group: 'Main', feature: 'clients' },
   { href: '/vendors', label: 'Vendors', icon: Truck, group: 'Main', keywords: 'panels suppliers', feature: 'vendors' },
-  { href: '/projects', label: 'Projects', icon: FolderKanban, group: 'Main', keywords: 'manage projects list', feature: 'projects' },
-  { href: '/projects/new', label: 'Create project', icon: PlusCircle, group: 'Fieldwork', keywords: 'new project wizard', editorsOnly: true, feature: 'projects.create' },
+  { href: '/projects', label: 'Projects', icon: FolderKanban, group: 'Main', keywords: 'manage projects list create new project wizard', feature: 'projects' },
+  // One way to create a project (Kunal, 2026-12-31): Projects → Create project. No menu entry of its own.
   { href: '/projects/board', label: 'Project board', icon: Columns3, group: 'Fieldwork', keywords: 'kanban gantt timeline stages pipeline board', feature: 'projects' },
   { href: '/won-bids', label: 'Won bids', icon: Trophy, group: 'Fieldwork', keywords: 'sampbidx bidzo awarded setup project', feature: 'won_bids' },
   { href: '/monitor', label: 'Fieldwork monitor', icon: Activity, group: 'Fieldwork', keywords: 'alerts pace autopilot stalled incidence quality', feature: 'monitor' },
@@ -49,6 +49,7 @@ export const NAV: NavItem[] = [
   { href: '/settings/privacy', label: 'Privacy', icon: ShieldCheck, group: 'Admin', keywords: 'gdpr retention consent erase delete anonymise personal data', adminOnly: true, feature: 'privacy' },
   { href: '/settings/subscription', label: 'Subscription', icon: CreditCard, group: 'Admin', keywords: 'plan billing pay payment renew upgrade invoice receipt razorpay stripe bank transfer upi', adminOnly: true },
   { href: '/settings/branding', label: 'Branding', icon: Stamp, group: 'Admin', keywords: 'white label logo colours domain custom brand name email sender', adminOnly: true, feature: 'branding' },
+  { href: '/settings/master-data', label: 'Master data', icon: Boxes, group: 'Admin', keywords: 'master data dropdown options lists categories client vendor categories departments designations document categories target groups languages link variables custom fields add field project managers team members logos statuses', feature: 'settings' },
   { href: '/settings/surveys', label: 'Survey', icon: ClipboardList, group: 'Admin', keywords: 'survey library gate survey audience sets screener questions consumer tobacco b2b decision makers healthcare hcp caregiver demographics', feature: 'settings' },
   { href: '/settings', label: 'Settings', icon: Settings, group: 'Admin', keywords: 'organization redirects domains', feature: 'settings' },
   { href: '/super-admin', label: 'Super Admin', icon: Crown, group: 'Admin', keywords: 'super admin organisations tenants subscriptions plans features mobile app activity automation registrations', superAdminOnly: true },

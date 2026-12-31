@@ -39,6 +39,8 @@ const uploadSchema = z
     projectId: id.optional(),
     ticketId: id.optional(),
     note: z.string().max(500).optional(),
+    /** Document category from Master data (staff only). */
+    category: z.string().trim().max(200).optional(),
     expiresAt: z.coerce.date().optional(),
     clientId: id.optional(),
     vendorId: id.optional(),

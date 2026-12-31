@@ -4,7 +4,7 @@
  * builders (common/config.ts) stay the same and old .env values can be copied in once on start.
  */
 
-export const INTEGRATION_KINDS = ['sampleon', 'smtp', 'sso_google', 'sso_microsoft', 'sso_zoho', 'gemini', 'anthropic', 'openai', 'groq', 'openrouter', 'mistral', 'deepseek', 'openai_compatible', 'zoho_books', 'xero', 'quickbooks', 'tally', 'bidzo', 'razorpay', 'stripe', 'push', 'backup_storage', 'ip_reputation', 'sampconnect'] as const;
+export const INTEGRATION_KINDS = ['sampleon', 'smtp', 'sso_google', 'sso_microsoft', 'sso_zoho', 'gemini', 'anthropic', 'openai', 'groq', 'openrouter', 'mistral', 'deepseek', 'openai_compatible', 'zoho_books', 'xero', 'quickbooks', 'tally', 'bidzo', 'razorpay', 'stripe', 'push', 'backup_storage', 'ip_reputation', 'company_logos', 'sampconnect'] as const;
 /** Payment gateways the server owner uses to collect subscription payments (docs/SUBSCRIPTION_PAYMENTS.md). Never shown to other organisations. */
 export const PAYMENT_KINDS = ['razorpay', 'stripe'] as const;
 export const isPaymentKind = (k: string) => (PAYMENT_KINDS as readonly string[]).includes(k);
@@ -13,7 +13,7 @@ export const SERVER_ONLY_KINDS = [...PAYMENT_KINDS, 'backup_storage', 'sampconne
 export const isServerOnlyKind = (k: string) => (SERVER_ONLY_KINDS as readonly string[]).includes(k);
 export type IntegrationKind = (typeof INTEGRATION_KINDS)[number];
 /** Organisation settings the server owner may share as the default for organisations without their own (as .env once did). */
-export const SHAREABLE_KINDS = ['smtp', 'gemini', 'anthropic', 'openai', 'groq', 'openrouter', 'mistral', 'deepseek', 'openai_compatible', 'ip_reputation', 'bidzo'] as const;
+export const SHAREABLE_KINDS = ['smtp', 'gemini', 'anthropic', 'openai', 'groq', 'openrouter', 'mistral', 'deepseek', 'openai_compatible', 'ip_reputation', 'company_logos', 'bidzo'] as const;
 export const isShareableKind = (k: string) => (SHAREABLE_KINDS as readonly string[]).includes(k);
 /** AI providers besides Gemini: one plan feature (integration.gemini, "AI providers") covers them all. */
 export const EXTRA_AI_KINDS = ['anthropic', 'openai', 'groq', 'openrouter', 'mistral', 'deepseek', 'openai_compatible'] as const;
@@ -35,7 +35,7 @@ export interface FieldDef {
 }
 export interface KindDef {
   kind: IntegrationKind;
-  group: 'SampAudience' | 'Email' | 'Sign-in' | 'AI' | 'Accounting' | 'SampBidx' | 'Payments' | 'Mobile' | 'Backups' | 'Fraud' | 'Chat';
+  group: 'SampAudience' | 'Email' | 'Sign-in' | 'AI' | 'Accounting' | 'SampBidx' | 'Payments' | 'Mobile' | 'Backups' | 'Fraud' | 'Chat' | 'Company data';
   label: string;
   summary: string;
   /** platform = one per SampTrek server, set by the organisation that runs it (sign-in and accounting apps). */
@@ -534,6 +534,40 @@ export const CATALOG: KindDef[] = [
       { label: 'FireHOL Level 1', href: 'https://iplists.firehol.org/?ipset=firehol_level1' },
     ],
     testable: true,
+  },
+  {
+    kind: 'company_logos',
+    group: 'Company data',
+    label: 'Company logos',
+    summary: 'Fills in client and vendor logos by themselves (docs/AUTO_LOGOS.md). Logos come from the company’s own website, so this works with nothing set up; a free Brandfetch key adds finding the website from the company name alone.',
+    scope: 'org',
+    fields: [
+      {
+        key: 'AUTO_LOGOS',
+        label: 'Automatic logos',
+        type: 'select',
+        default: 'on',
+        options: [{ value: 'on', label: 'On (from the website or the contact’s email domain)' }, { value: 'off', label: 'Off (upload logos by hand)' }],
+        hint: 'SampTrek reads the icons a company publishes on its own website, keeps a copy, and never replaces a logo someone uploaded.',
+      },
+      {
+        key: 'BRANDFETCH_CLIENT_ID',
+        label: 'Brandfetch client ID (optional, free)',
+        type: 'secret',
+        hint: 'Only used to suggest a company’s website when you type its name. You pick the right one; SampTrek keeps only the website you picked.',
+      },
+    ],
+    steps: [
+      'Keep Automatic logos On. A client or vendor with a website, or a contact email at the company’s own domain, gets its logo straight away.',
+      'Optional: create a free account at developers.brandfetch.com, copy the Brand Search client ID and paste it here. Typing a company name on a client or vendor form then suggests its website.',
+      'Save and press Test. Clients and vendors without a logo can be filled in at once from Master data → Company logos.',
+    ],
+    links: [
+      { label: 'Brandfetch developers (free)', href: 'https://developers.brandfetch.com' },
+      { label: 'Brand Search API', href: 'https://docs.brandfetch.com/reference/brand-search-api' },
+    ],
+    testable: true,
+    next: { label: 'Master data → Company logos', href: '/settings/master-data#logos' },
   },
   {
     kind: 'sampconnect',

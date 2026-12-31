@@ -23,7 +23,7 @@ export class UsersController {
   list(@CurrentUser() u: AuthUser) {
     return this.prisma.user.findMany({
       where: { organizationId: u.organizationId, active: true, role: { in: ['ADMIN', 'PROJECT_MANAGER', 'SALES', 'VIEWER'] } },
-      select: { id: true, name: true, email: true, role: true },
+      select: { id: true, name: true, email: true, role: true, department: true, designation: true },
       orderBy: { name: 'asc' },
     });
   }

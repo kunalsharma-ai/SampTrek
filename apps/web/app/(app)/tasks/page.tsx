@@ -1,4 +1,5 @@
 'use client';
+import { PeopleSelect, type Person as PersonOpt } from '@/components/people/people-select';
 import clsx from 'clsx';
 import { Plus, Sparkles } from 'lucide-react';
 import Link from 'next/link';
@@ -87,7 +88,7 @@ export default function TasksPage() {
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <label className="block sm:col-span-2"><Label>Title</Label><input className="input" value={form.title} maxLength={200} onChange={(e) => setForm({ ...form, title: e.target.value })} /></label>
             <label className="block"><Label>Assignee</Label>
-              <select className="input" value={form.assigneeId} onChange={(e) => setForm({ ...form, assigneeId: e.target.value })}><option value="">Unassigned</option>{people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+              <PeopleSelect people={people as PersonOpt[]} value={form.assigneeId} onChange={(id) => setForm((f) => ({ ...f, assigneeId: id }))} emptyLabel="Unassigned" addLabel="Add team member" onAdded={(p) => setPeople((ps) => [...ps, p as never])} />
             </label>
             <label className="block"><Label>Priority</Label>
               <select className="input" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value as Priority })}>{(['LOW', 'MEDIUM', 'HIGH', 'URGENT'] as Priority[]).map((p) => <option key={p} value={p}>{p[0] + p.slice(1).toLowerCase()}</option>)}</select>

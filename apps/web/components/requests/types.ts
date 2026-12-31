@@ -3,7 +3,7 @@ export type RequestStatus = 'OPEN' | 'ANSWERED' | 'CLOSED';
 export type FileKind = 'QUESTIONNAIRE' | 'SCREENER' | 'ZIP_CODES' | 'DELIVERABLE' | 'COMPLIANCE' | 'OTHER';
 
 export interface SharedFile {
-  id: string; kind: FileKind; name: string; contentType: string; size: number; note: string | null;
+  id: string; kind: FileKind; name: string; category?: string | null; contentType: string; size: number; note: string | null;
   expiresAt: string | null; expired: boolean; fromPortal: boolean; uploadedBy: string; mine: boolean; createdAt: string;
   project: { id: string; projectCode: string } | null; ticketId: string | null;
   sharedWith?: { kind: 'client' | 'vendor' | 'vendors'; id: string; name: string } | null;

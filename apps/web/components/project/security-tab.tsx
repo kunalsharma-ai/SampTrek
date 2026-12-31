@@ -122,6 +122,40 @@ export function SecurityTab({ project, editable, reload }: { project: ProjectDet
   const currency = project.countries[0]?.currency ?? 'USD';
   const testLink = project.countries.flatMap((c) => c.allocations)[0]?.testEntryLink.replace('[UID]', 'qa-preview').replace('&sig=[SIG]', '');
 
+  /**
+   * Apply all: turns on every check this project can use and saves it straight away. Each check is
+   * then read back from the saved project: "Applied" only when the server has it on, "Waiting" when
+   * it is on but still needs setup (e.g. the geolocation header), "Not applied" when the save failed.
+   * URL protection is left as it is: it needs every vendor to sign its links.
+   */
+  const applicable = GROUPS.flatMap((g) => g.items).filter((it) => it.key !== 'urlProtection' && (fraudOn || !FRAUD_KEYS.includes(it.key)));
+  const [applying, setApplying] = useState(false);
+  const [applied, setApplied] = useState<{ key: Key; label: string; state: 'ok' | 'pending' | 'failed'; detail?: string }[] | null>(null);
+  async function applyAll() {
+    if (project.status === 'LIVE' && !confirm('The survey is live. Turn on every check for new respondents now?')) return;
+    setError(null);
+    setApplying(true);
+    setApplied(null);
+    const next = { ...security, ...Object.fromEntries(applicable.map((it) => [it.key, true])) } as typeof security;
+    setSecurity(next);
+    try {
+      await patch(`/projects/${project.id}`, { security: next });
+      const fresh = await get<ProjectDetail>(`/projects/${project.id}`);
+      const sec = fresh.security as Record<string, boolean | undefined>;
+      setApplied(applicable.map((it) => {
+        if (!sec[it.key]) return { key: it.key, label: it.label, state: 'failed', detail: 'The server did not keep it on.' };
+        const n = note(it.key, sec);
+        return n?.tone === 'warn' ? { key: it.key, label: it.label, state: 'pending', detail: n.text } : { key: it.key, label: it.label, state: 'ok' };
+      }));
+      reload();
+    } catch (e) {
+      setError(e);
+      setApplied(applicable.map((it) => ({ key: it.key, label: it.label, state: 'failed', detail: 'Not saved.' })));
+    } finally {
+      setApplying(false);
+    }
+  }
+
   async function save() {
     setError(null);
     setSaving(true);
@@ -137,8 +171,8 @@ export function SecurityTab({ project, editable, reload }: { project: ProjectDet
     }
   }
 
-  function note(key: Key): { text: string; tone: 'warn' | 'ok' } | null {
-    if (!security[key]) return null;
+  function note(key: Key, sec: Record<string, boolean | undefined> = security): { text: string; tone: 'warn' | 'ok' } | null {
+    if (!sec[key]) return null;
     if (key === 'geolocation' && status && !status.geolocation.configured) return { text: 'Not active yet: the server needs a country header from your CDN (GEO_COUNTRY_HEADER). Entries are let through until then.', tone: 'warn' };
     if (key === 'torDetection' && status && !status.tor.nodes) return { text: 'The TOR exit list has not loaded yet, so entries are let through.', tone: 'warn' };
     if (key === 'torDetection' && status?.tor.nodes) return { text: `${status.tor.nodes.toLocaleString()} TOR exit addresses loaded.`, tone: 'ok' };
@@ -162,10 +196,40 @@ export function SecurityTab({ project, editable, reload }: { project: ProjectDet
           <p className="mb-4 text-sm text-muted">
             Order for every respondent: entry checks → human check → gate survey → prescreener → browser checks → client survey. Set these before launch. Test links run every check but never block, so QA can click through.
           </p>
-          {editable && (
-            <div className="mb-4 flex flex-wrap gap-2">
-              <button type="button" className="btn-ghost px-2.5 py-1.5 text-xs" onClick={() => setSecurity(Object.fromEntries(Object.keys(security).map((k) => [k, false])) as typeof security)}>Turn every check off</button>
-              <button type="button" className="btn-ghost px-2.5 py-1.5 text-xs" onClick={() => setSecurity(Object.fromEntries(Object.keys(security).map((k) => [k, !FRAUD_KEYS.includes(k as Key) || fraudOn])) as typeof security)}>Turn every check on</button>
+          {(() => {
+            const on = applicable.filter((it) => security[it.key]).length;
+            return (
+              <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-brand/30 bg-brand/5 p-3">
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-semibold">{on} of {applicable.length} checks on</div>
+                  <div className="mt-1 h-1.5 w-full max-w-xs overflow-hidden rounded-full bg-line" aria-hidden><div className="h-full rounded-full bg-brand transition-[width] duration-500" style={{ width: `${(on / Math.max(1, applicable.length)) * 100}%` }} /></div>
+                  <div className="mt-1 text-xs text-muted">Apply all turns on every check and saves at once. URL protection stays as it is, because vendors must sign their links for it.</div>
+                </div>
+                {editable && (
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" className="btn-primary" disabled={applying || saving} onClick={applyAll}><ShieldCheck className="h-4 w-4" /> {applying ? 'Applying…' : 'Apply all'}</button>
+                    <button type="button" className="btn-ghost px-2.5 py-1.5 text-xs" onClick={() => setSecurity(Object.fromEntries(Object.keys(security).map((k) => [k, false])) as typeof security)}>Turn every check off</button>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+          {applied && (
+            <div className="mb-4 rounded-xl border border-line p-3" role="status" aria-live="polite">
+              <div className="mb-2 flex flex-wrap items-center gap-2 text-sm font-semibold">
+                {applied.every((a) => a.state === 'failed') ? <span className="text-bad">Apply all failed: nothing was changed.</span> : <span className="text-ok">Saved: {applied.filter((a) => a.state === 'ok').length} applied</span>}
+                {applied.some((a) => a.state === 'pending') && <span className="chip bg-warn/15 text-warn">{applied.filter((a) => a.state === 'pending').length} waiting for setup</span>}
+                {applied.some((a) => a.state === 'failed') && !applied.every((a) => a.state === 'failed') && <span className="chip bg-bad/15 text-bad">{applied.filter((a) => a.state === 'failed').length} not applied</span>}
+                <button type="button" className="btn-ghost ml-auto h-7 px-2 text-xs" onClick={() => setApplied(null)}>Close</button>
+              </div>
+              <ul className="grid grid-cols-1 gap-1 text-xs sm:grid-cols-2">
+                {applied.map((a) => (
+                  <li key={a.key} className="flex items-start gap-1.5">
+                    <span className={clsx('mt-0.5 h-2 w-2 shrink-0 rounded-full', a.state === 'ok' ? 'bg-ok' : a.state === 'pending' ? 'bg-warn' : 'bg-bad')} aria-hidden />
+                    <span><b className="font-medium">{a.label}</b>: {a.state === 'ok' ? 'applied' : a.state === 'pending' ? `on, waiting: ${a.detail}` : `not applied. ${a.detail ?? ''}`}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
           <div className="space-y-5">

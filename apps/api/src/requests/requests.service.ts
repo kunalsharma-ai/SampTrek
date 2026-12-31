@@ -369,7 +369,7 @@ export class RequestsService {
     u: AuthUser,
     p: Party,
     file: { originalname: string; mimetype: string; size: number; buffer: Buffer } | undefined,
-    b: { kind?: SharedFileKind; projectId?: string; ticketId?: string; note?: string; expiresAt?: Date; clientId?: string; vendorId?: string; vendorsAll?: boolean },
+    b: { kind?: SharedFileKind; projectId?: string; ticketId?: string; note?: string; category?: string; expiresAt?: Date; clientId?: string; vendorId?: string; vendorsAll?: boolean },
   ) {
     if (!file?.buffer?.length) throw new BadRequestException('Choose a file');
     if (file.size > MAX_FILE_BYTES || file.buffer.length > MAX_FILE_BYTES) throw new PayloadTooLargeException('Files can be up to 10 MB');
@@ -421,6 +421,7 @@ export class RequestsService {
         organizationId: u.organizationId,
         kind,
         name,
+        category: p.kind === 'staff' ? b.category?.trim() || null : null,
         contentType: ALLOWED_TYPES[ext],
         size: file.buffer.length,
         sha256: createHash('sha256').update(file.buffer).digest('hex'),
@@ -474,6 +475,7 @@ const FILE_FIELDS = {
   id: true,
   kind: true,
   name: true,
+  category: true,
   contentType: true,
   size: true,
   note: true,
@@ -499,6 +501,7 @@ function fileView(f: FileRow, people: Map<string, string>, staff = true, viewerI
     id: f.id,
     kind: f.kind,
     name: f.name,
+    category: staff ? f.category ?? null : null,
     contentType: f.contentType,
     size: f.size,
     note: f.note,

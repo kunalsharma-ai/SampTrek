@@ -2,6 +2,12 @@
 import { SmartForm, type FieldDef, type FormSchema, type Values } from '@/components/form/smart-form';
 import { checkPhone, checkRedirectUrl, checkWebsite, guessFromComplete, normaliseWebsite, VENDOR_REDIRECTS } from '@/lib/contact-rules';
 import { hostOf, suggestCode } from '@/lib/suggest';
+import { saveCustomOption, useOptionList } from '@/components/form/option-select';
+import { useCustomFieldDefs } from '@/components/custom-fields/custom-fields';
+import { customFromValues, customInitial, customSection, withFileHints } from '@/components/custom-fields/smart';
+import { suggestWebsites } from '@/components/parties/client-form';
+import { Loading } from '@/components/ui';
+import { LINK_VARIABLES, VENDOR_CATEGORIES, type CustomValues } from '@/lib/master-data';
 
 export interface VendorDetail {
   id: string; name: string; code: string; status: string; website: string | null;
@@ -9,6 +15,7 @@ export interface VendorDetail {
   redirectAllowedDomains: string[]; callbackUrlTemplate: string | null; redirectUrls: Record<string, string> | null; logoUrl?: string | null;
   securityOverrides?: Record<string, boolean> | null;
   payoutSharePercent?: number | null; autoAssign?: boolean; portalHidePayout?: boolean; uidParam?: string | null; uidMacro?: string | null;
+  category?: string | null; customFields?: CustomValues | null;
 }
 
 const DOMAIN = /^(\*\.)?[a-z0-9.-]+\.[a-z]{2,}$|^localhost$/i;
@@ -20,6 +27,9 @@ const key = (s: string) => `r_${s}`;
  */
 export function VendorForm({ vendor, taken, onSubmit, onCancel }: { vendor?: VendorDetail; taken: string[]; onSubmit: (body: Record<string, unknown>) => Promise<void>; onCancel: () => void }) {
   const others = taken.filter((c) => c !== vendor?.code);
+  const categories = useOptionList('vendorCategory', VENDOR_CATEGORIES);
+  const variables = useOptionList('uidParam', LINK_VARIABLES);
+  const defs = useCustomFieldDefs('vendor');
   const redirectField = (r: (typeof VENDOR_REDIRECTS)[number]): FieldDef => ({
     name: key(r.status), type: 'text', label: r.label, span: 'full', hint: r.hint, validate: checkRedirectUrl,
     placeholder: r.status === 'COMPLETE' ? 'https://panel.example.com/end?status=complete&uid={respondent_uid}' : undefined,
@@ -31,6 +41,8 @@ export function VendorForm({ vendor, taken, onSubmit, onCancel }: { vendor?: Ven
         }
       : undefined,
   });
+  if (!defs) return <Loading />;
+  const withCurrent = (list: string[], cur?: string | null) => [...list, ...(cur && !list.includes(cur) ? [cur] : [])].map((c) => ({ value: c, label: c }));
   const schema: FormSchema = {
     sections: [
       {
@@ -44,6 +56,7 @@ export function VendorForm({ vendor, taken, onSubmit, onCancel }: { vendor?: Ven
             suggest: vendor ? undefined : (v) => { const c = suggestCode(String(v.name ?? ''), others); return c ? { value: c, reason: 'from the name, not used yet' } : null; },
           },
           ...(vendor ? [{ name: 'status', type: 'segmented' as const, label: 'Status', options: [{ value: 'ACTIVE', label: 'Active' }, { value: 'INACTIVE', label: 'Inactive' }] }] : []),
+          { name: 'category', type: 'select', label: 'Category', creatable: true, span: 'full', placeholder: 'Choose or type to add', options: withCurrent(categories.all, vendor?.category), hint: 'From Master data. Type a new one to add it for everyone.' },
         ],
       },
       {
@@ -53,7 +66,15 @@ export function VendorForm({ vendor, taken, onSubmit, onCancel }: { vendor?: Ven
           { name: 'contactName', type: 'text', label: 'Contact name', maxLength: 200 },
           { name: 'contactEmail', type: 'email', label: 'Contact email' },
           { name: 'contactPhone', type: 'text', label: 'Phone', placeholder: '+44 20 7946 0000', validate: checkPhone },
-          { name: 'website', type: 'text', label: 'Website', placeholder: 'panel.example.com', validate: checkWebsite },
+          {
+            name: 'website', type: 'text', label: 'Website', placeholder: 'panel.example.com', validate: checkWebsite, hint: 'The logo is taken from here by itself.',
+            suggest: (v) => {
+              if (String(v.website ?? '').trim()) return null;
+              const mail = String(v.contactEmail ?? '').split('@')[1];
+              if (mail && !/gmail|yahoo|outlook|hotmail|icloud|proton|rediff|zoho/i.test(mail)) return { value: `https://${mail}`, reason: 'from the contact’s email' };
+              return suggestWebsites(String(v.name ?? '')).then((r) => (r[0] ? { value: `https://${r[0].domain}`, reason: `website of ${r[0].name}` } : null));
+            },
+          },
         ],
       },
       {
@@ -65,7 +86,7 @@ export function VendorForm({ vendor, taken, onSubmit, onCancel }: { vendor?: Ven
           { name: 'payoutShare', type: 'number', label: 'Payout share (% of client CPI)', min: 0, max: 100, placeholder: 'e.g. 60', required: (v) => !!v.autoAssign, hint: 'Needed for Auto assign' },
           { name: 'autoAssign', type: 'switch', label: 'Auto assign to new projects', hint: 'Added to every market of each new project, paid its payout share' },
           { name: 'portalHidePayout', type: 'switch', label: 'Hide CPI and payout in vendor login', hint: 'The vendor still sees its projects, links and completes, but no prices or payout amounts' },
-          { name: 'uidParam', type: 'text', label: 'Link variable', placeholder: 'vid', pattern: [/^[A-Za-z0-9_.-]{1,64}$/, 'Use letters, numbers, dot, dash or underscore.'], hint: 'The name in the entry link (?vid=…). Empty = vid' },
+          { name: 'uidParam', type: 'select', creatable: true, options: withCurrent(variables.all, vendor?.uidParam), label: 'Link variable', placeholder: 'vid', pattern: [/^[A-Za-z0-9_.-]{1,64}$/, 'Use letters, numbers, dot, dash or underscore.'], hint: 'The name in the entry link (?vid=…). Empty = vid' },
           {
             name: 'uidMacro', type: 'text', label: "Vendor's respondent variable", placeholder: '{TID}', pattern: [/^(\{[A-Za-z0-9_]{1,40}\}|\[[A-Za-z0-9_]{1,40}\])$/, 'Write it as the vendor does, e.g. {TID} or [RID].'],
             hint: 'Put into every entry link for this vendor, e.g. …/s/Bgxns5AjdOEFiJMR?vid={TID}, so the link is ready to hand over',
@@ -109,6 +130,7 @@ export function VendorForm({ vendor, taken, onSubmit, onCancel }: { vendor?: Ven
           },
         ],
       },
+      ...withFileHints(defs, vendor?.customFields, customSection(defs, !!vendor)),
     ],
   };
   const initial: Values | undefined = vendor
@@ -116,13 +138,20 @@ export function VendorForm({ vendor, taken, onSubmit, onCancel }: { vendor?: Ven
         name: vendor.name, code: vendor.code, status: vendor.status,
         contactName: vendor.contactName ?? '', contactEmail: vendor.contactEmail ?? '', contactPhone: vendor.contactPhone ?? '', website: vendor.website ?? '',
         callback: vendor.callbackUrlTemplate ?? '', domains: vendor.redirectAllowedDomains,
+        category: vendor.category ?? '', ...customInitial(defs, vendor.customFields),
         payoutShare: vendor.payoutSharePercent ?? '', autoAssign: !!vendor.autoAssign, portalHidePayout: !!vendor.portalHidePayout, uidParam: vendor.uidParam ?? '', uidMacro: vendor.uidMacro ?? '',
         ...Object.fromEntries(VENDOR_REDIRECTS.map((r) => [key(r.status), vendor.redirectUrls?.[r.status] ?? ''])),
       }
     : undefined;
 
   async function submit(v: Values) {
+    const category = String(v.category ?? '').trim();
+    if (category && !categories.all.some((c) => c.toLowerCase() === category.toLowerCase())) await saveCustomOption('vendorCategory', category);
+    const variable = String(v.uidParam ?? '').trim();
+    if (variable && !variables.all.includes(variable)) await saveCustomOption('uidParam', variable);
     await onSubmit({
+      category: category || null,
+      ...(defs?.length ? { customFields: await customFromValues(defs, v, vendor ? { vendorId: vendor.id } : null, vendor?.customFields) } : {}),
       name: v.name, code: v.code, ...(vendor ? { status: v.status } : {}),
       contactName: v.contactName || null, contactEmail: v.contactEmail || null, contactPhone: v.contactPhone || null,
       website: normaliseWebsite(String(v.website ?? '')) ?? null,

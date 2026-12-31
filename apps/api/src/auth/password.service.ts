@@ -180,9 +180,11 @@ export class PasswordController {
 // ───────────── Team (staff users), admins only ─────────────
 
 const roleEnum = z.enum(['ADMIN', 'PROJECT_MANAGER', 'SALES', 'VIEWER']);
-const inviteSchema = z.object({ email: z.string().trim().email().transform((s) => s.toLowerCase()), name: z.string().trim().min(1).max(120), role: roleEnum }).strict();
+/** Department and designation come from Master data; empty clears them. */
+const masterValue = z.preprocess((v) => (typeof v === 'string' && !v.trim() ? null : v), z.string().trim().max(200).nullable().optional());
+const inviteSchema = z.object({ email: z.string().trim().email().transform((s) => s.toLowerCase()), name: z.string().trim().min(1).max(120), role: roleEnum, department: masterValue, designation: masterValue }).strict();
 const updateSchema = z
-  .object({ name: z.string().trim().min(1).max(120).optional(), role: roleEnum.optional(), active: z.boolean().optional(), canDeleteProjects: z.boolean().optional() })
+  .object({ name: z.string().trim().min(1).max(120).optional(), role: roleEnum.optional(), active: z.boolean().optional(), canDeleteProjects: z.boolean().optional(), department: masterValue, designation: masterValue })
   .strict()
   .refine((b) => Object.values(b).some((v) => v !== undefined), { message: 'Nothing to change' });
 
@@ -207,7 +209,7 @@ export class TeamController {
     return {
       emailConfigured: (await this.mail.status(u.organizationId)).configured,
       users: users.map((x) => ({
-        id: x.id, name: x.name, email: x.email, role: x.role, active: x.active, canDeleteProjects: x.role === 'ADMIN' || x.canDeleteProjects,
+        id: x.id, name: x.name, email: x.email, role: x.role, department: x.department ?? null, designation: x.designation ?? null, active: x.active, canDeleteProjects: x.role === 'ADMIN' || x.canDeleteProjects,
         status: !x.active ? 'deactivated' : x.passwordSetAt || x.ssoIdentities.length ? 'active' : 'invited',
         inviteExpiresAt: x.passwordTokens[0]?.expiresAt ?? null,
         lastLoginAt: x.lastLoginAt, mfaEnabled: !!x.mfaEnabledAt, sso: [...new Set(x.ssoIdentities.map((i) => i.provider))], createdAt: x.createdAt, isYou: x.id === u.id,
@@ -222,13 +224,13 @@ export class TeamController {
     await this.entitlements.assertSeat(u.organizationId);
     // Nobody can sign in with this password: it is random and never shown.
     const created = await this.prisma.user.create({
-      data: { organizationId: u.organizationId, email: body.email, name: body.name, role: body.role, passwordHash: await bcrypt.hash(randomToken(32), 10) },
+      data: { organizationId: u.organizationId, email: body.email, name: body.name, role: body.role, department: body.department ?? null, designation: body.designation ?? null, passwordHash: await bcrypt.hash(randomToken(32), 10) },
       include: { organization: true },
     });
     const link = await this.passwords.issue(created, 'invite', u.id);
     const emailed = await this.passwords.email(created, 'invite', link, u.name);
     await this.audit.record({ organizationId: u.organizationId, actorId: u.id, action: 'user.invite', entityType: 'User', entityId: created.id, detail: { email: body.email, role: body.role, emailed } });
-    return { id: created.id, emailed, inviteUrl: link.url, expiresAt: link.expiresAt };
+    return { id: created.id, name: created.name, email: created.email, role: created.role, emailed, inviteUrl: link.url, expiresAt: link.expiresAt };
   }
 
   private async member(u: AuthUser, id: string) {

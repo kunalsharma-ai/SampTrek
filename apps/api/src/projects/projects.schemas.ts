@@ -122,6 +122,8 @@ export const createProjectSchema = z.object({
   draftId: z.string().min(1).max(64).optional(),
   type: z.enum(['AD_HOC', 'TRACKER', 'LONGITUDINAL', 'QUALITATIVE']).default('AD_HOC'),
   category: z.string().min(1).max(100),
+  /** Values of the organisation's custom project fields (docs/MASTER_DATA.md#custom-fields). */
+  customFields: z.record(z.string().max(60), z.unknown()).optional(),
   clientId: z.string().min(1),
   clientContactId: z.string().optional(),
   salesPersonId: z.string().optional(),
@@ -153,6 +155,7 @@ export const updateProjectSchema = z.object({
   /** What vendors see instead of the name (empty = "Survey <work order> · <code>"). */
   vendorTitle: z.preprocess((v) => (typeof v === 'string' && !v.trim() ? null : v), z.string().trim().max(200).nullable().optional()),
   category: z.string().min(1).max(100).optional(),
+  customFields: z.record(z.string().max(60), z.unknown()).optional(),
   /** The bid number in SampBidx; only admins may correct it. */
   bidReference: z.preprocess((v) => (typeof v === 'string' && !v.trim() ? null : v), z.string().trim().max(100).nullable().optional()),
   /** Fixes a project created under the wrong client. The contact is cleared unless one of the new client's is given. */

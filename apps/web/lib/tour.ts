@@ -47,10 +47,10 @@ export const TOUR_STEPS: TourStep[] = [
   },
   {
     id: 'create-project',
-    target: 'nav:/projects/new',
+    target: 'nav:/projects',
     editorsOnly: true,
     title: 'Create a project',
-    body: 'Start from scratch, from a saved template, or from a client brief document. Drafts save themselves as you type.',
+    body: 'Open Projects, then press Create project at the top of the list. Start from scratch, from a saved template, or from a client brief document. Drafts save themselves as you type.',
   },
   {
     id: 'won-bids',

@@ -117,7 +117,7 @@ export class IntegrationsService implements OnApplicationBootstrap {
     const leftovers: string[] = [];
     for (const def of CATALOG) {
       // Added after keys moved into the database: never read from .env.
-      if (isExtraAiKind(def.kind)) continue;
+      if (isExtraAiKind(def.kind) || def.kind === 'company_logos') continue;
       const keys = def.fields.filter((f) => !f.transient && env[f.key]?.trim()).map((f) => f.key);
       if (!configuredIn(def.kind, env)) continue;
       if (done.has(def.kind)) {
@@ -686,6 +686,15 @@ export class IntegrationsService implements OnApplicationBootstrap {
       }
       case 'sampconnect':
         return testConnection((await this.resolve(null, 'sampconnect')).env, config.webOrigins);
+      case 'company_logos': {
+        const env = (await this.resolve(u.organizationId, 'company_logos')).env;
+        const parts = [(env.AUTO_LOGOS ?? 'on').trim() === 'off' ? 'Automatic logos are off.' : 'Automatic logos are on: they come from each company’s own website.'];
+        const id = env.BRANDFETCH_CLIENT_ID?.trim();
+        if (!id) return { ok: true, message: `${parts[0]} No Brandfetch client ID, so websites are not suggested from names.` };
+        const r = await this.http(`https://api.brandfetch.io/v2/search/${encodeURIComponent('sampledge')}?c=${encodeURIComponent(id)}`);
+        if (r.status === 200) return { ok: true, message: `${parts[0]} Brandfetch accepted the client ID.` };
+        return { ok: false, message: `${parts[0]} Brandfetch did not accept the client ID (answered ${r.status}).` };
+      }
       case 'ip_reputation': {
         const env = (await this.resolve(u.organizationId, 'ip_reputation')).env;
         const parts: string[] = [];
@@ -812,6 +821,7 @@ export function configuredIn(kind: IntegrationKind, env: EnvMap): boolean {
       return t === 'local' || (t === 's3' && !!s3From(env));
     }
     case 'ip_reputation': return (env.IP_LISTS ?? '').trim() === 'on' || !!env.PROXYCHECK_API_KEY?.trim();
+    case 'company_logos': return (env.AUTO_LOGOS ?? 'on').trim() !== 'off' || !!env.BRANDFETCH_CLIENT_ID?.trim();
     case 'sampconnect': return !!env.SAMPCONNECT_PARTNER_URL?.trim() && !!env.SAMPCONNECT_PARTNER_KEY?.trim();
   }
 }

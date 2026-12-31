@@ -1,4 +1,5 @@
 import { notifyVendors } from '../portal/vendor-notices';
+import { cleanCustomFields } from '../custom-fields/custom-fields';
 import { vendorReport, vendorReportQuery } from './vendor-report';
 import { cleanOverrides, effectiveSecurity, type SecurityOverrides } from '../survey/vendor-security';
 import { EntitlementsService } from '../super-admin/entitlements';
@@ -130,6 +131,7 @@ export class ProjectsService {
     if (input.draftId && !(await this.prisma.projectDraft.count({ where: { id: input.draftId, organizationId: u.organizationId, ownerId: u.id } }))) throw new BadRequestException('Draft not found');
     let skipped: string[] = [];
 
+    const customFields = await cleanCustomFields(this.prisma, u.organizationId, 'project', input.customFields, null);
     const project = await this.prisma.$transaction(async (tx) => {
       const org = await tx.organization.update({ where: { id: u.organizationId }, data: { projectSeq: { increment: 1 } } });
       const projectCode = `${org.projectCodePrefix}${org.projectSeq}`;
@@ -147,6 +149,7 @@ export class ProjectsService {
           name: input.name,
           type: input.type,
           category: input.category,
+          ...(customFields !== undefined ? { customFields } : {}),
           description: input.description,
           clientId: client.id,
           clientContactId: input.clientContactId,
@@ -473,6 +476,7 @@ export class ProjectsService {
     }
     if (body.workOrderNo && body.workOrderNo !== p.workOrderNo) await claimManualWorkOrder(this.prisma, u.organizationId, body.workOrderNo, id);
     const data: Prisma.ProjectUncheckedUpdateInput = { ...body } as Prisma.ProjectUncheckedUpdateInput;
+    if (body.customFields !== undefined) data.customFields = await cleanCustomFields(this.prisma, u.organizationId, 'project', body.customFields, p.customFields);
     if (body.security) data.security = normalizeSecurity(body.security);
     const notesChanged = body.quotaNotes !== undefined && (body.quotaNotes?.trim() || null) !== (p.quotaNotes ?? null);
     if (body.quotaNotes !== undefined) {

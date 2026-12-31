@@ -1,8 +1,7 @@
 'use client';
 import { CopyIcon, Copyable } from '@/components/copy';
-import { ChevronLeft, ChevronRight, Download, LayoutTemplate, Pause, Play, Plus, Search, Sparkles, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, LayoutTemplate, Pause, Play, Plus, Search, X } from 'lucide-react';
 import Link from 'next/link';
-import { useBriefAvailability } from '@/components/project/brief-reader';
 import { useEffect, useState } from 'react';
 import { DataGrid, type GridColumn, type Sort } from '@/components/data-grid';
 import { Empty, ErrorBox, Loading, PageHeader, Progress, StatusChip } from '@/components/ui';
@@ -190,7 +189,6 @@ export default function ProjectsPage() {
     }
   }
 
-  const briefAvailable = useBriefAvailability();
   const ownCategories = useCustomOptions('category');
   return (
     <>
@@ -201,8 +199,8 @@ export default function ProjectsPage() {
           <>
             <button className="btn-ghost" disabled={!data?.total || exporting} onClick={exportCsv}><Download className="h-4 w-4" /> {exporting ? 'Exporting…' : 'CSV'}</button>
             <Link href="/projects/templates" className="btn-ghost"><LayoutTemplate className="h-4 w-4" /> Templates</Link>
-            {briefAvailable && <Link href="/projects/new?brief=1" className="btn-ghost"><Sparkles className="h-4 w-4" /> From a brief</Link>}
-            <Link href="/projects/new" className="btn-primary"><Plus className="h-4 w-4" /> Create project</Link>
+            {/* The one place to create a project (Kunal, 2026-12-31). A brief or template is picked on the create page. */}
+            <Link href="/projects/new" className="btn-primary" data-tour="create-project"><Plus className="h-4 w-4" /> Create project</Link>
           </>
         }
       />

@@ -34,7 +34,7 @@ export const ACCESS_MODES: AccessMode[] = ['everyone', 'admins', 'people', 'off'
 
 const INTEGRATION_LABEL: Record<string, string> = {
   smtp: 'Email (Zoho Mail / SMTP)', sso_google: 'Google sign-in', sso_microsoft: 'Microsoft sign-in', sso_zoho: 'Zoho sign-in', gemini: 'AI providers (Gemini, Claude, OpenAI, Groq and others)',
-  zoho_books: 'Zoho Books', xero: 'Xero', quickbooks: 'QuickBooks Online', tally: 'Tally Prime', bidzo: 'SampBidx', push: 'Push notifications', ip_reputation: 'IP and proxy reputation',
+  zoho_books: 'Zoho Books', xero: 'Xero', quickbooks: 'QuickBooks Online', tally: 'Tally Prime', bidzo: 'SampBidx', push: 'Push notifications', ip_reputation: 'IP and proxy reputation', company_logos: 'Company logos',
 };
 
 export const FEATURES: FeatureDef[] = [
@@ -150,6 +150,8 @@ const ROUTES: [RegExp, string | null, string?][] = [
   [/^payables(\/|$)/, 'payables'],
   [/^accounting(\/|$)/, 'accounting'],
   [/^clients(\/|$)/, 'clients'],
+  // Automatic company logos for clients and vendors (docs/AUTO_LOGOS.md).
+  [/^logos(\/|$)/, 'clients'],
   [/^(vendors|vendor-applications)(\/|$)/, 'vendors'],
   [/^projects\/:id\/countries\/:countryId\/vendor-suggestions$/, 'vendors'],
   [/^portal-users(\/|$)/, 'portal_access'],
@@ -173,7 +175,7 @@ const ROUTES: [RegExp, string | null, string?][] = [
   [/^project-drafts(\/|$)/, 'projects.create'],
   // The recycle bin of deleted projects (feedback 2026-11-23).
   [/^recycle-bin(\/|$)/, 'projects'],
-  [/^(projects|project-templates|quotes|callbacks|question-templates|security|custom-options)(\/|$)/, 'projects'],
+  [/^(projects|project-templates|quotes|callbacks|question-templates|security|custom-options|custom-fields)(\/|$)/, 'projects'],
 ];
 
 /** `path` is the Express route pattern, e.g. /api/v1/projects/:id. */
