@@ -1,4 +1,5 @@
 'use client';
+import { LOOKS } from '@/components/story/look';
 import clsx from 'clsx';
 import { Check, Eye, Film, Info, Play, RotateCcw, Sparkles, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -281,6 +282,10 @@ export default function ThemeStudio() {
                 ]} />
                 <p className="mt-3 text-sm text-muted">About eight seconds: your greeting and today&rsquo;s numbers, with a Skip button the whole time.</p>
                 <button type="button" className="btn-ghost mt-3" onClick={() => window.dispatchEvent(new Event(INTRO_PLAY_EVENT))}><Play className="h-4 w-4" /> Play it now</button>
+              </div>
+              <div className="lg:col-span-2">
+                <Segmented label="Dashboard design" value={prefs.dashboardLook} onChange={set('dashboardLook')} options={LOOKS.map((l) => ({ id: l.id, label: l.label, hint: l.hint }))} />
+                <p className="mt-3 text-sm text-muted">How the client, vendor, project and home dashboards look for you. You can also switch it at the top of any dashboard.</p>
               </div>
             </div>
           </Section>

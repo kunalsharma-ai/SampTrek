@@ -146,8 +146,8 @@ a.card:hover, .lift:hover { transform: translateY(-2px); }
 [data-vivid='off'] .stage-tile .ti { background: linear-gradient(135deg, var(--sec-a), var(--sec-b)); color: #fff; }
 
 /* ─── 3D illustrations ─── */
-.ill-float { animation: st-float 6s ease-in-out infinite; }
-.ill-float-slow { animation: st-float 8s ease-in-out -2s infinite; }
+.ill-float { animation: st-float 6s ease-in-out 3; }
+.ill-float-slow { animation: st-float 8s ease-in-out -2s 3; }
 @keyframes st-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
 
 /* ─── Sidebar (components/shell/sidebar.tsx) ─── */
@@ -171,7 +171,7 @@ a.card:hover, .lift:hover { transform: translateY(-2px); }
 .nav-item[aria-current='page']::after {
   content: ''; position: absolute; right: 0.6rem; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 99px;
   background: #fff; box-shadow: 0 0 10px 2px rgb(255 255 255 / 0.7);
-  animation: st-blip 2.4s ease-in-out infinite;
+  animation: st-blip 2.4s ease-in-out 3;
 }
 @keyframes st-pill-in { from { opacity: 0.4; transform: scaleX(0.92); } to { opacity: 1; transform: none; } }
 @keyframes st-blip { 0%, 100% { opacity: 0.5; transform: scale(0.8); } 50% { opacity: 1; transform: scale(1.15); } }
@@ -185,13 +185,14 @@ a.card:hover, .lift:hover { transform: translateY(-2px); }
 .nav-sub > div { overflow: hidden; min-height: 0; }
 
 /* ─── Animated backdrops (components/backdrop.tsx) ─── */
-body:has(> .st-backdrop), body:has(.st-backdrop) { background-image: none !important; background-color: transparent !important; }
+/* body.has-backdrop is set by the Backdrop component; no :has() on body (re-checked on every DOM change). */
+body.has-backdrop { background-image: none !important; background-color: transparent !important; }
 .st-backdrop { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; contain: strict; }
 .st-backdrop .blob { position: absolute; border-radius: 9999px; filter: blur(70px); opacity: 0.32; will-change: transform; }
 [data-mode='dark'] .st-backdrop .blob { opacity: 0.38; }
-.st-backdrop .b1 { width: 46vw; height: 46vw; left: -10vw; top: -14vw; background: rgb(var(--brand)); animation: st-drift-1 28s ease-in-out infinite alternate; }
-.st-backdrop .b2 { width: 40vw; height: 40vw; right: -12vw; top: 10vh; background: rgb(var(--accent2)); animation: st-drift-2 34s ease-in-out infinite alternate; }
-.st-backdrop .b3 { width: 36vw; height: 36vw; left: 30vw; bottom: -18vw; background: rgb(var(--accent3)); opacity: 0.22; animation: st-drift-3 30s ease-in-out infinite alternate; }
+.st-backdrop .b1 { width: 46vw; height: 46vw; left: -10vw; top: -14vw; background: rgb(var(--brand)); animation: st-drift-1 28s ease-in-out 2 alternate; }
+.st-backdrop .b2 { width: 40vw; height: 40vw; right: -12vw; top: 10vh; background: rgb(var(--accent2)); animation: st-drift-2 34s ease-in-out 2 alternate; }
+.st-backdrop .b3 { width: 36vw; height: 36vw; left: 30vw; bottom: -18vw; background: rgb(var(--accent3)); opacity: 0.22; animation: st-drift-3 30s ease-in-out 2 alternate; }
 @keyframes st-drift-1 { to { transform: translate3d(14vw, 10vh, 0) scale(1.15); } }
 @keyframes st-drift-2 { to { transform: translate3d(-12vw, 16vh, 0) scale(0.9); } }
 @keyframes st-drift-3 { to { transform: translate3d(-10vw, -12vh, 0) scale(1.2); } }
@@ -213,7 +214,7 @@ body:has(> .st-backdrop), body:has(.st-backdrop) { background-image: none !impor
   mask-image: linear-gradient(to top, #000 10%, transparent 90%);
   -webkit-mask-image: linear-gradient(to top, #000 10%, transparent 90%);
 }
-.st-backdrop .grid-floor > i { position: absolute; inset: 0; background: inherit; animation: st-grid 6s linear infinite; }
+.st-backdrop .grid-floor > i { position: absolute; inset: 0; background: inherit; animation: st-grid 6s linear 5; }
 @keyframes st-grid { to { transform: translateY(64px); } }
 .st-backdrop .horizon { position: absolute; left: 0; right: 0; bottom: 55vh; height: 30vh; background: radial-gradient(50% 60% at 50% 100%, rgb(var(--accent2) / 0.28), transparent 70%); }
 
@@ -256,7 +257,7 @@ body:has(> .st-backdrop), body:has(.st-backdrop) { background-image: none !impor
     radial-gradient(60% 50% at 50% 110%, rgb(var(--accent3) / 0.40), transparent 60%),
     linear-gradient(160deg, color-mix(in srgb, rgb(var(--sidebar)) 92%, #000), rgb(var(--sidebar)));
 }
-.auth-stars { position: absolute; inset: 0; background-image: radial-gradient(1px 1px at 20% 30%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 70% 20%, #fff 50%, transparent 51%), radial-gradient(1.5px 1.5px at 40% 70%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 85% 65%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 10% 85%, #fff 50%, transparent 51%), radial-gradient(1.5px 1.5px at 55% 45%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 30% 10%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 92% 90%, #fff 50%, transparent 51%); opacity: 0.55; animation: st-twinkle 5s ease-in-out infinite alternate; }
+.auth-stars { position: absolute; inset: 0; background-image: radial-gradient(1px 1px at 20% 30%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 70% 20%, #fff 50%, transparent 51%), radial-gradient(1.5px 1.5px at 40% 70%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 85% 65%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 10% 85%, #fff 50%, transparent 51%), radial-gradient(1.5px 1.5px at 55% 45%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 30% 10%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 92% 90%, #fff 50%, transparent 51%); opacity: 0.55; animation: st-twinkle 5s ease-in-out 4 alternate; }
 @keyframes st-twinkle { from { opacity: 0.25; } to { opacity: 0.7; } }
 .auth-stage { perspective: 1100px; transform-style: preserve-3d; }
 .auth-parallax { transition: transform 0.6s var(--ease-out); transform-style: preserve-3d; will-change: transform; }
@@ -265,7 +266,7 @@ body:has(> .st-backdrop), body:has(.st-backdrop) { background-image: none !impor
   background: linear-gradient(160deg, rgb(24 18 72 / 0.78), rgb(24 18 72 / 0.55));
   border: 1px solid rgb(255 255 255 / 0.28);
   box-shadow: 0 18px 40px -18px rgb(0 0 0 / 0.6);
-  animation: st-float 7s ease-in-out infinite;
+  animation: st-float 7s ease-in-out 3;
 }
 .story-step { transition: background-color 0.5s var(--ease-out), border-color 0.5s var(--ease-out), transform 0.5s var(--ease-spring), opacity 0.5s; }
 .story-step[data-on='true'] { transform: translateY(-4px) scale(1.04); background: rgb(255 255 255 / 0.16); border-color: rgb(255 255 255 / 0.45); }
@@ -278,7 +279,7 @@ body:has(> .st-backdrop), body:has(.st-backdrop) { background-image: none !impor
   border-radius: 28px;
 }
 [data-mode='dark'] .auth-card { border-color: rgb(var(--brand) / 0.25); box-shadow: 0 30px 80px -30px rgb(var(--brand) / 0.6), 0 1px 0 rgb(255 255 255 / 0.06) inset; }
-.auth-card-glow { position: absolute; inset: -2px; border-radius: 30px; z-index: -1; background: conic-gradient(from var(--ang, 0deg), rgb(var(--brand)), rgb(var(--accent2)), rgb(var(--accent3)), rgb(var(--brand))); filter: blur(18px); opacity: 0.35; animation: st-spin-glow 8s linear infinite; }
+.auth-card-glow { position: absolute; inset: -2px; border-radius: 30px; z-index: -1; background: conic-gradient(from var(--ang, 0deg), rgb(var(--brand)), rgb(var(--accent2)), rgb(var(--accent3)), rgb(var(--brand))); filter: blur(18px); opacity: 0.35; animation: st-spin-glow 8s linear 3; }
 @keyframes st-spin-glow { to { --ang: 360deg; } }
 @property --ang { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
 .shine-btn { position: relative; overflow: hidden; }
@@ -295,7 +296,7 @@ body:has(> .st-backdrop), body:has(.st-backdrop) { background-image: none !impor
   radial-gradient(45% 45% at 85% 30%, rgb(var(--accent2) / 0.6), transparent 60%),
   radial-gradient(55% 50% at 50% 100%, rgb(var(--accent3) / 0.55), transparent 60%),
   #05030f;
-  animation: st-sky 14s ease-in-out infinite alternate; }
+  animation: st-sky 14s ease-in-out 2 alternate; }
 @keyframes st-sky { to { transform: scale(1.12) rotate(3deg); } }
 .intro-beam { position: absolute; left: 50%; top: 50%; width: 140vmax; height: 2px; margin-left: -70vmax; background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.65), transparent); opacity: 0; animation: st-beam 2.6s var(--ease-out) 0.3s forwards; }
 @keyframes st-beam { 0% { opacity: 0; transform: scaleX(0.1); } 40% { opacity: 1; } 100% { opacity: 0; transform: scaleX(1); } }
@@ -334,7 +335,21 @@ body:has(> .st-backdrop), body:has(.st-backdrop) { background-image: none !impor
 .period-card::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 2px; background-image: linear-gradient(90deg, rgb(var(--brand)), rgb(var(--accent2)), rgb(var(--accent3))); opacity: 0.8; }
 
 /* ─── Top bar ─── */
-.app-header { box-shadow: 0 1px 0 rgb(255 255 255 / 0.05) inset, 0 8px 24px -20px rgb(var(--brand) / 0.6); }
+/* Top bar: a solid, framed bar in every theme (Kunal 2026-12-31: "header not visible"). It used to be see-through
+   glass with grey icons, so it melted into bright or busy page backgrounds. Now: near-opaque panel with a tint of
+   the section colour, a clear edge, a section-coloured line along the bottom, and icons in full ink colour. No
+   backdrop blur, which also saves paint work on scroll. */
+.app-header {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--sec-a) 8%, transparent), transparent 45%), rgb(var(--panel)) !important;
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  border-bottom-color: rgb(var(--line)) !important;
+  box-shadow: 0 1px 0 rgb(var(--ink) / 0.04), 0 10px 28px -18px rgb(var(--ink) / 0.28);
+}
+.app-header::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; pointer-events: none; background: linear-gradient(90deg, var(--sec-a), var(--sec-b, var(--sec-a)) 55%, transparent); opacity: 0.85; }
+.app-header .hdr-kicker { color: color-mix(in srgb, var(--sec-a) 80%, rgb(var(--ink))); }
+.app-header > div:last-child > :is(button, div, span) :is(button) , .app-header > div:last-child > button { color: rgb(var(--ink) / 0.82); }
+.app-header > div:last-child > button:hover, .app-header > div:last-child :is(button):hover { color: rgb(var(--ink)); }
+.app-header button[data-tour='search'] { background: rgb(var(--sunken)) !important; color: rgb(var(--ink) / 0.72); }
 .avatar-ring { box-shadow: 0 0 0 2px rgb(var(--panel)), 0 0 0 4px rgb(var(--brand) / 0.5); transition: box-shadow var(--dur) var(--ease-out); }
 button:hover .avatar-ring { box-shadow: 0 0 0 2px rgb(var(--panel)), 0 0 0 4px rgb(var(--accent2) / 0.8); }
 .st-header-mark { filter: drop-shadow(0 4px 10px rgb(var(--brand) / 0.45)); }
@@ -386,3 +401,12 @@ button:hover .avatar-ring { box-shadow: 0 0 0 2px rgb(var(--panel)), 0 0 0 4px r
 /* ─── Sign-in scene picture ─── */
 
 @media (max-width: 639px) { .stage-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.45rem; } .stage-tile { min-height: 64px; padding: 0.55rem; font-size: 0.72rem; gap: 0.4rem; } .stage-tile .ti { width: 26px; height: 26px; } }
+
+/* ─── Field icons and focus (Kunal 2026-12-31: icons on form fields, smooth interactions) ─── */
+.field-ico { display: inline-grid; place-items: center; width: 1.25rem; height: 1.25rem; border-radius: 0.4rem; color: rgb(var(--brand)); background: rgb(var(--brand) / 0.1); transition: color 0.2s, background-color 0.2s, transform 0.2s; }
+.field .label { transition: color 0.2s; }
+.field:focus-within .label { color: rgb(var(--ink)); }
+.field:focus-within .field-ico { color: #fff; background: linear-gradient(135deg, rgb(var(--brand)), rgb(var(--accent2, var(--brand)))); transform: scale(1.06); }
+.field :is(input, select, textarea) { transition: border-color 0.2s, box-shadow 0.2s, background-color 0.2s; }
+[data-motion='essential'] .field-ico { transition: none; }
+@media (prefers-reduced-motion: reduce) { .field-ico, .field .label { transition: none; } .field:focus-within .field-ico { transform: none; } }

@@ -32,3 +32,7 @@ Kunal's brief (thread "Redesign SampTrek's entire look and feel", 2026-12-31): a
 - **Terms and Privacy acceptance on registration**: there are no Terms or Privacy Policy pages to link to yet. Add them, then a required checkbox on step 3.
 - **Password on registration**: companies register first and choose the password from the approval email (unchanged flow); the strength meter is on that page.
 - **3D pictures or a 3D library**: on purpose there are none. All artwork is animated CSS and SVG, so pages stay fast.
+
+## Phase 4 (2026-12-31 afternoon)
+
+Story dashboards for every client, vendor and project, executive home section, solid top bar, field icons, recent history removed, website Dashboards and Quality and security sections: see [STORY_DASHBOARDS.md](STORY_DASHBOARDS.md).
