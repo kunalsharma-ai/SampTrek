@@ -38,6 +38,14 @@ describe('Interface preferences (e2e)', () => {
     await pm.patch('/auth/me/preferences', { isAdmin: true }).expect(400);
   });
 
+  it('saves the 2026-12 redesign choices: new themes, background scene and welcome intro', async () => {
+    await pm.patch('/auth/me/preferences', { theme: 'nebula', backdrop: 'grid', intro: 'daily' }).expect(200);
+    const r = (await pm.get('/auth/me').expect(200)).body.preferences;
+    expect(r).toMatchObject({ theme: 'nebula', backdrop: 'grid', intro: 'daily' });
+    await pm.patch('/auth/me/preferences', { backdrop: 'lava' }).expect(400);
+    await pm.patch('/auth/me/preferences', { intro: 'always' }).expect(400);
+  });
+
   it('resets to defaults', async () => {
     await pm.post('/auth/me/preferences/reset').expect(200);
     expect((await pm.get('/auth/me').expect(200)).body.preferences).toEqual({});

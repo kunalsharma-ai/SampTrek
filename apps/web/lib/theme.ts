@@ -8,9 +8,22 @@
  * whenever a user-picked colour would fall below it.
  */
 
-export const THEME_IDS = ['neon', 'midnight', 'arctic', 'emerald', 'obsidian', 'sapphire', 'aurora', 'graphite', 'solar'] as const;
+export const THEME_IDS = ['nebula', 'borealis', 'sunset', 'cyberpunk', 'ocean', 'prism', 'neon', 'midnight', 'arctic', 'emerald', 'obsidian', 'sapphire', 'aurora', 'graphite', 'solar'] as const;
 export type ThemeId = (typeof THEME_IDS)[number];
 export type Mode = 'light' | 'dark' | 'system';
+/** Animated scene behind every page (components/backdrop.tsx). */
+export type Backdrop = 'aurora' | 'mesh' | 'grid' | 'plain';
+/** When the cinematic welcome plays after signing in (components/shell/cinematic-intro.tsx). */
+export type Intro = 'every' | 'daily' | 'off';
+/** Theme families, shown as groups in Appearance & Themes. Minimal themes keep flat, quiet surfaces. */
+export type Family = 'multicolour' | 'gradient' | 'neon' | 'glass' | 'minimal';
+export const FAMILIES: { id: Family; label: string; hint: string }[] = [
+  { id: 'multicolour', label: 'Multicolour', hint: 'Three-colour blends that change the whole vibe' },
+  { id: 'gradient', label: 'Gradient', hint: 'Rich two and three stop gradients' },
+  { id: 'neon', label: 'Futuristic neon', hint: 'Glowing accents on deep surfaces' },
+  { id: 'glass', label: 'Glassmorphism', hint: 'Frosted layers with soft light' },
+  { id: 'minimal', label: 'Minimal premium', hint: 'Quiet, flat and executive' },
+];
 
 export interface Preferences {
   theme: ThemeId;
@@ -34,10 +47,12 @@ export interface Preferences {
   /** Interface language (lib/i18n.ts); English when unset. */
   language: 'en' | 'hi' | 'es';
   recentProjects: { id: string; code: string; name: string }[];
+  backdrop: Backdrop;
+  intro: Intro;
 }
 
 export const DEFAULTS: Preferences = {
-  theme: 'neon',
+  theme: 'nebula',
   mode: 'system',
   accent: null,
   accent2: null,
@@ -57,57 +72,90 @@ export const DEFAULTS: Preferences = {
   favorites: [],
   language: 'en',
   recentProjects: [],
+  backdrop: 'aurora',
+  intro: 'every',
 };
 
-interface Palette { bg: string; panel: string; sunken: string; ink: string; muted: string; brand: string; accent2: string; sidebar: string }
-interface Theme { id: ThemeId; name: string; mood: string; light: Palette; dark: Palette }
+interface Palette { bg: string; panel: string; sunken: string; ink: string; muted: string; brand: string; accent2: string; accent3: string; sidebar: string }
+export interface Theme { id: ThemeId; name: string; mood: string; family: Family; light: Palette; dark: Palette }
 
 export const THEMES: Theme[] = [
+  // 2026-12 redesign: multicolour and gradient themes. The third accent colours glows, gradients and illustrations only, never text.
+  {
+    id: 'nebula', name: 'Nebula Fusion', mood: 'Violet, magenta and amber', family: 'multicolour',
+    light: { bg: '#f7f3ff', panel: '#ffffff', sunken: '#f1ebfd', ink: '#1d1238', muted: '#5e5378', brand: '#7c2ee0', accent2: '#c0267a', accent3: '#f59e0b', sidebar: '#1a0b3b' },
+    dark: { bg: '#0d0820', panel: '#181033', sunken: '#221845', ink: '#f1ecff', muted: '#b0a6d1', brand: '#c4a1ff', accent2: '#ff7ac6', accent3: '#fbbf24', sidebar: '#0a0518' },
+  },
+  {
+    id: 'borealis', name: 'Aurora Borealis', mood: 'Teal, violet and northern green', family: 'multicolour',
+    light: { bg: '#f0faf8', panel: '#ffffff', sunken: '#e5f4f1', ink: '#0b2420', muted: '#4b6661', brand: '#0b7a6e', accent2: '#6d3fd6', accent3: '#16a34a', sidebar: '#062b2a' },
+    dark: { bg: '#041513', panel: '#0a221f', sunken: '#10302b', ink: '#e3f7f2', muted: '#8fb7ae', brand: '#3ee0c5', accent2: '#a78bfa', accent3: '#4ade80', sidebar: '#020e0d' },
+  },
+  {
+    id: 'sunset', name: 'Sunset Boulevard', mood: 'Coral, magenta and gold', family: 'gradient',
+    light: { bg: '#fff6f2', panel: '#ffffff', sunken: '#fdebe4', ink: '#2b1310', muted: '#6f514b', brand: '#b93a0a', accent2: '#be185d', accent3: '#d97706', sidebar: '#3a0d1e' },
+    dark: { bg: '#170a0b', panel: '#231214', sunken: '#2f1a1c', ink: '#fbe9e4', muted: '#c3a29b', brand: '#ff8a5c', accent2: '#f472b6', accent3: '#fbbf24', sidebar: '#10060a' },
+  },
+  {
+    id: 'cyberpunk', name: 'Cyber Neon', mood: 'Hot pink, cyan and lime glow', family: 'neon',
+    light: { bg: '#f6f4fb', panel: '#ffffff', sunken: '#eeebf6', ink: '#120f24', muted: '#57527a', brand: '#c0127f', accent2: '#0369a1', accent3: '#65a30d', sidebar: '#0b0a1a' },
+    dark: { bg: '#05040d', panel: '#0f0c1f', sunken: '#18142c', ink: '#f3f0ff', muted: '#a8a2cc', brand: '#ff4fd8', accent2: '#22e1ff', accent3: '#a3e635', sidebar: '#030208' },
+  },
+  {
+    id: 'ocean', name: 'Deep Ocean', mood: 'Abyss blue, teal and aqua glass', family: 'glass',
+    light: { bg: '#eff7fc', panel: '#ffffff', sunken: '#e3f0f8', ink: '#0a1f33', muted: '#4a6177', brand: '#0261a8', accent2: '#0d8080', accent3: '#0891b2', sidebar: '#072a4a' },
+    dark: { bg: '#031220', panel: '#0a1e33', sunken: '#112a44', ink: '#e2f1fc', muted: '#8fb0c9', brand: '#5cc8ff', accent2: '#2ee6d6', accent3: '#67e8f9', sidebar: '#020b15' },
+  },
+  {
+    id: 'prism', name: 'Prism Glass', mood: 'Indigo, pink and cyan light', family: 'glass',
+    light: { bg: '#f5f6ff', panel: '#ffffff', sunken: '#eceefd', ink: '#141633', muted: '#565a80', brand: '#4f46e5', accent2: '#db2777', accent3: '#0891b2', sidebar: '#161a46' },
+    dark: { bg: '#070818', panel: '#11132e', sunken: '#1a1d40', ink: '#eceeff', muted: '#a5a9d4', brand: '#a5b4fc', accent2: '#f9a8d4', accent3: '#67e8f9', sidebar: '#04050f' },
+  },
   {
     // The default look (2026-11 redesign): violet and electric blue on frosted glass, deep indigo navigation.
-    id: 'neon', name: 'Neon Command', mood: 'Violet, electric blue and glass',
-    light: { bg: '#f1f0fd', panel: '#ffffff', sunken: '#efedfc', ink: '#17133a', muted: '#5d5a80', brand: '#6c3cf0', accent2: '#2f6bff', sidebar: '#120d3d' },
-    dark: { bg: '#080721', panel: '#13113a', sunken: '#1b1848', ink: '#ecebff', muted: '#a4a1cf', brand: '#a98bff', accent2: '#4da3ff', sidebar: '#07061c' },
+    id: 'neon', name: 'Neon Command', mood: 'Violet, electric blue and glass', family: 'neon',
+    light: { bg: '#f1f0fd', panel: '#ffffff', sunken: '#efedfc', ink: '#17133a', muted: '#5d5a80', brand: '#6c3cf0', accent2: '#2f6bff', accent3: '#db2777', sidebar: '#120d3d' },
+    dark: { bg: '#080721', panel: '#13113a', sunken: '#1b1848', ink: '#ecebff', muted: '#a4a1cf', brand: '#a98bff', accent2: '#4da3ff', accent3: '#f472b6', sidebar: '#07061c' },
   },
   {
-    id: 'midnight', name: 'Midnight Intelligence', mood: 'Navy, violet and cyan',
-    light: { bg: '#f4f5fb', panel: '#ffffff', sunken: '#eceef8', ink: '#141a33', muted: '#5b6385', brand: '#5b45e0', accent2: '#0e7490', sidebar: '#141a33' },
-    dark: { bg: '#0a0f1f', panel: '#111833', sunken: '#182042', ink: '#e6e9f5', muted: '#9aa3c2', brand: '#9d90ff', accent2: '#22d3ee', sidebar: '#070b17' },
+    id: 'midnight', name: 'Midnight Intelligence', mood: 'Navy, violet and cyan', family: 'gradient',
+    light: { bg: '#f4f5fb', panel: '#ffffff', sunken: '#eceef8', ink: '#141a33', muted: '#5b6385', brand: '#5b45e0', accent2: '#0e7490', accent3: '#0891b2', sidebar: '#141a33' },
+    dark: { bg: '#0a0f1f', panel: '#111833', sunken: '#182042', ink: '#e6e9f5', muted: '#9aa3c2', brand: '#9d90ff', accent2: '#22d3ee', accent3: '#67e8f9', sidebar: '#070b17' },
   },
   {
-    id: 'arctic', name: 'Arctic Executive', mood: 'White, sapphire and slate',
-    light: { bg: '#f5f7fb', panel: '#ffffff', sunken: '#eef1f7', ink: '#0f172a', muted: '#5b6678', brand: '#1d4ed8', accent2: '#475569', sidebar: '#ffffff' },
-    dark: { bg: '#0b1120', panel: '#121a2c', sunken: '#1a2338', ink: '#e5e9f2', muted: '#95a0b5', brand: '#7aa5ff', accent2: '#94a3b8', sidebar: '#0b1120' },
+    id: 'arctic', name: 'Arctic Executive', mood: 'White, sapphire and slate', family: 'minimal',
+    light: { bg: '#f5f7fb', panel: '#ffffff', sunken: '#eef1f7', ink: '#0f172a', muted: '#5b6678', brand: '#1d4ed8', accent2: '#475569', accent3: '#0e7490', sidebar: '#ffffff' },
+    dark: { bg: '#0b1120', panel: '#121a2c', sunken: '#1a2338', ink: '#e5e9f2', muted: '#95a0b5', brand: '#7aa5ff', accent2: '#94a3b8', accent3: '#38bdf8', sidebar: '#0b1120' },
   },
   {
-    id: 'emerald', name: 'Emerald Matrix', mood: 'Deep emerald and teal',
-    light: { bg: '#f3f8f6', panel: '#ffffff', sunken: '#e8f2ee', ink: '#0d1f1a', muted: '#4f6660', brand: '#047857', accent2: '#0f766e', sidebar: '#06372c' },
-    dark: { bg: '#06140f', panel: '#0c1f19', sunken: '#122a22', ink: '#e0efe9', muted: '#8fb0a5', brand: '#34d399', accent2: '#2dd4bf', sidebar: '#041009' },
+    id: 'emerald', name: 'Emerald Matrix', mood: 'Deep emerald and teal', family: 'gradient',
+    light: { bg: '#f3f8f6', panel: '#ffffff', sunken: '#e8f2ee', ink: '#0d1f1a', muted: '#4f6660', brand: '#047857', accent2: '#0f766e', accent3: '#65a30d', sidebar: '#06372c' },
+    dark: { bg: '#06140f', panel: '#0c1f19', sunken: '#122a22', ink: '#e0efe9', muted: '#8fb0a5', brand: '#34d399', accent2: '#2dd4bf', accent3: '#a3e635', sidebar: '#041009' },
   },
   {
-    id: 'obsidian', name: 'Obsidian Gold', mood: 'Graphite and champagne gold',
-    light: { bg: '#f7f6f3', panel: '#ffffff', sunken: '#efede7', ink: '#1c1b18', muted: '#625e55', brand: '#7d5f17', accent2: '#3f3d38', sidebar: '#1f1e1b' },
-    dark: { bg: '#0f0f10', panel: '#18181a', sunken: '#222225', ink: '#ece8df', muted: '#a39e92', brand: '#d9b766', accent2: '#8f8a7e', sidebar: '#0a0a0b' },
+    id: 'obsidian', name: 'Obsidian Gold', mood: 'Graphite and champagne gold', family: 'minimal',
+    light: { bg: '#f7f6f3', panel: '#ffffff', sunken: '#efede7', ink: '#1c1b18', muted: '#625e55', brand: '#7d5f17', accent2: '#3f3d38', accent3: '#b45309', sidebar: '#1f1e1b' },
+    dark: { bg: '#0f0f10', panel: '#18181a', sunken: '#222225', ink: '#ece8df', muted: '#a39e92', brand: '#d9b766', accent2: '#8f8a7e', accent3: '#f59e0b', sidebar: '#0a0a0b' },
   },
   {
-    id: 'sapphire', name: 'Royal Sapphire', mood: 'Blue and electric cyan',
-    light: { bg: '#f2f6fd', panel: '#ffffff', sunken: '#e7eefb', ink: '#0b1733', muted: '#50608a', brand: '#1a4fd6', accent2: '#0e7490', sidebar: '#0b2a6b' },
-    dark: { bg: '#050d24', panel: '#0b1735', sunken: '#11214a', ink: '#e3eaff', muted: '#93a3cc', brand: '#6f9bff', accent2: '#22d3ee', sidebar: '#040a1c' },
+    id: 'sapphire', name: 'Royal Sapphire', mood: 'Blue and electric cyan', family: 'glass',
+    light: { bg: '#f2f6fd', panel: '#ffffff', sunken: '#e7eefb', ink: '#0b1733', muted: '#50608a', brand: '#1a4fd6', accent2: '#0e7490', accent3: '#7c3aed', sidebar: '#0b2a6b' },
+    dark: { bg: '#050d24', panel: '#0b1735', sunken: '#11214a', ink: '#e3eaff', muted: '#93a3cc', brand: '#6f9bff', accent2: '#22d3ee', accent3: '#a78bfa', sidebar: '#040a1c' },
   },
   {
-    id: 'aurora', name: 'Aurora Rose', mood: 'Plum, rose and lavender',
-    light: { bg: '#faf6f9', panel: '#ffffff', sunken: '#f3eaf1', ink: '#2a1029', muted: '#6e5570', brand: '#b0285f', accent2: '#6d4fc0', sidebar: '#3b1238' },
-    dark: { bg: '#150a17', panel: '#1f1222', sunken: '#2a1a2e', ink: '#f3e6f1', muted: '#b59ab3', brand: '#f472b6', accent2: '#c4b5fd', sidebar: '#0f0611' },
+    id: 'aurora', name: 'Aurora Rose', mood: 'Plum, rose and lavender', family: 'gradient',
+    light: { bg: '#faf6f9', panel: '#ffffff', sunken: '#f3eaf1', ink: '#2a1029', muted: '#6e5570', brand: '#b0285f', accent2: '#6d4fc0', accent3: '#ea580c', sidebar: '#3b1238' },
+    dark: { bg: '#150a17', panel: '#1f1222', sunken: '#2a1a2e', ink: '#f3e6f1', muted: '#b59ab3', brand: '#f472b6', accent2: '#c4b5fd', accent3: '#fb923c', sidebar: '#0f0611' },
   },
   {
-    id: 'graphite', name: 'Graphite Minimal', mood: 'Charcoal and monochrome',
-    light: { bg: '#f5f5f5', panel: '#ffffff', sunken: '#ededed', ink: '#171717', muted: '#5c5c5c', brand: '#262626', accent2: '#737373', sidebar: '#fafafa' },
-    dark: { bg: '#0d0d0d', panel: '#171717', sunken: '#212121', ink: '#ededed', muted: '#a3a3a3', brand: '#e5e5e5', accent2: '#a3a3a3', sidebar: '#0a0a0a' },
+    id: 'graphite', name: 'Graphite Minimal', mood: 'Charcoal and monochrome', family: 'minimal',
+    light: { bg: '#f5f5f5', panel: '#ffffff', sunken: '#ededed', ink: '#171717', muted: '#5c5c5c', brand: '#262626', accent2: '#737373', accent3: '#525252', sidebar: '#fafafa' },
+    dark: { bg: '#0d0d0d', panel: '#171717', sunken: '#212121', ink: '#ededed', muted: '#a3a3a3', brand: '#e5e5e5', accent2: '#a3a3a3', accent3: '#d4d4d4', sidebar: '#0a0a0a' },
   },
   {
-    id: 'solar', name: 'Solar Executive', mood: 'Warm ivory and amber',
-    light: { bg: '#fbf8f1', panel: '#fffdf8', sunken: '#f4eedf', ink: '#2a2114', muted: '#6b5d45', brand: '#9a5700', accent2: '#b45309', sidebar: '#f6efdf' },
-    dark: { bg: '#14100a', panel: '#1d1810', sunken: '#282115', ink: '#f3eadb', muted: '#b3a58c', brand: '#f5b544', accent2: '#fb923c', sidebar: '#0f0c07' },
+    id: 'solar', name: 'Solar Executive', mood: 'Warm ivory and amber', family: 'minimal',
+    light: { bg: '#fbf8f1', panel: '#fffdf8', sunken: '#f4eedf', ink: '#2a2114', muted: '#6b5d45', brand: '#9a5700', accent2: '#b45309', accent3: '#be123c', sidebar: '#f6efdf' },
+    dark: { bg: '#14100a', panel: '#1d1810', sunken: '#282115', ink: '#f3eadb', muted: '#b3a58c', brand: '#f5b544', accent2: '#fb923c', accent3: '#fb7185', sidebar: '#0f0c07' },
   },
 ];
 
@@ -184,7 +232,13 @@ export function resolve(p: Preferences, dark: boolean): Resolved {
   const sidebarActive = ensureContrast(brand, sidebar, 4.5);
   const chart = p.chartPalette === 'theme' ? [brand, accent2, status.info, status.ok] : CHARTS[p.chartPalette][dark ? 'dark' : 'light'];
 
+  // Gradients behind white text (buttons, the current page, tabs): the theme's saturated light-mode accents,
+  // or the person's own, darkened only as far as white text needs (4.5:1). Mixing a dark-mode pastel with black looked grey.
+  const deepA = ensureContrast(p.accent ?? theme.light.brand, '#ffffff', 4.5);
+  const deepB = ensureContrast(p.accent2 ?? theme.light.accent2, '#ffffff', 4.5);
   const vars: Record<string, string> = {
+    '--neon-a': deepA,
+    '--neon-b': deepB,
     '--bg': triplet(bg),
     '--panel': triplet(panel),
     '--sunken': triplet(sunken),
@@ -194,6 +248,7 @@ export function resolve(p: Preferences, dark: boolean): Resolved {
     '--brand': triplet(brand),
     '--brand-ink': triplet(onColor(brand)),
     '--accent2': triplet(accent2),
+    '--accent3': triplet(base.accent3),
     '--ok': triplet(ensureContrast(status.ok, panel)),
     '--warn': triplet(ensureContrast(status.warn, panel)),
     '--bad': triplet(ensureContrast(status.bad, panel)),
@@ -213,7 +268,7 @@ export function resolve(p: Preferences, dark: boolean): Resolved {
   };
   return {
     vars,
-    attrs: { 'data-mode': dark ? 'dark' : 'light', 'data-sidebar-tone': sidebarInk === '#ffffff' ? 'dark' : 'light', 'data-density': p.density, 'data-motion': p.motion, 'data-theme': theme.id },
+    attrs: { 'data-mode': dark ? 'dark' : 'light', 'data-sidebar-tone': sidebarInk === '#ffffff' ? 'dark' : 'light', 'data-density': p.density, 'data-motion': p.motion, 'data-theme': theme.id, 'data-family': theme.family, 'data-vivid': theme.family === 'minimal' ? 'off' : 'on', 'data-backdrop': p.backdrop },
     adjusted,
   };
 }

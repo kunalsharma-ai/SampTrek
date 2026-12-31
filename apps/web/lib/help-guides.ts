@@ -47,7 +47,7 @@ export const GUIDES: Guide[] = [
       { text: 'Star any page to pin it under Favorites at the top of the menu.', target: 'aside nav >> text=Favorites' },
       { text: 'Search (Ctrl K) finds projects, clients, vendors and pages from anywhere.', target: 'header >> button[aria-label*="Search" i]' },
       { text: 'The + button starts a new project from any page.', target: 'header >> text=New project' },
-      { text: 'Your name opens your account: security, Theme Studio, settings, the product tour and sign out.', target: 'header >> [aria-label="Account"]' },
+      { text: 'Your name opens your account: security, language, Appearance & themes, settings, the product tour and sign out.', target: 'header >> [aria-label="Account"]' },
       { text: 'Every (i) next to a title or field explains that item. This Help page explains every menu.' },
     ],
     tips: ['Collapse the menu with « Collapse at the bottom (or press [ ). In the narrow menu, click a main menu icon to see its pages.', 'Click any picture on this page to open it large; scroll or use + and − to zoom, and drag to move around.'],
@@ -503,7 +503,7 @@ export const GUIDES: Guide[] = [
     shot: { path: '/settings', scroll: 'main >> text=Invoice details' },
   },
   {
-    id: 'theme', group: 'Admin', title: 'Theme Studio', href: '/settings/appearance',
+    id: 'theme', group: 'Admin', title: 'Appearance & themes', href: '/settings/appearance',
     objective: 'How SampTrek looks for you: light, dark or neon theme, colours, density and motion.',
     steps: [{ text: 'Pick a theme and accent; changes apply at once and only for you.', target: 'main >> h2 >> nth=0' }],
     shot: { path: '/settings/appearance' },

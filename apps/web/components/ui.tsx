@@ -1,23 +1,39 @@
 'use client';
 import clsx from 'clsx';
-import { AlertTriangle, Loader2 } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
+import { LogoLoader } from './logo-loader';
 import { ReactNode } from 'react';
 import { STATUS_LABEL } from '@/lib/types';
 import { FieldHelp, PageHelp, SectionHelp } from './help';
 import { PROJECT_STATUS_STYLE } from '@/lib/project-status';
+import { usePathname } from 'next/navigation';
+import { SECTIONS, sectionOf } from '@/lib/sections';
+import { SECTION_ICON } from './section-icons';
+import { SectionIllustration } from './illustrations';
 
-/** `help` is an id in lib/help.ts; without it the page's entry is found from the URL. */
+/**
+ * The top of every page (docs/EXPERIENCE_REDESIGN.md): a band in the section's own colours with its icon,
+ * the section name, the page title and subtitle, the section's 3D illustration on wide screens and the
+ * page actions. The illustration has its own column, so it never sits under text or buttons.
+ * `help` is an id in lib/help.ts; without it the page's entry is found from the URL.
+ */
 export function PageHeader({ title, subtitle, actions, help }: { title: string; subtitle?: ReactNode; actions?: ReactNode; help?: string }) {
+  const pathname = usePathname() ?? '/';
+  const sec = sectionOf(pathname);
+  const Icon = SECTION_ICON[sec];
   return (
-    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-      <div className="min-w-0">
-        <div className="flex items-center gap-2">
-          <h1 className="min-w-0 text-xl font-semibold tracking-tight sm:text-2xl">{title}</h1>
+    <div className="sec-hero page-hero mb-6" data-section={sec}>
+      <span className="sec-tile hidden h-12 w-12 shrink-0 sm:grid" aria-hidden><Icon className="h-6 w-6" /></span>
+      <div className="min-w-0 flex-1">
+        <div className="sec-kicker">{SECTIONS[sec].label}</div>
+        <div className="flex min-w-0 items-center gap-2">
+          <h1 className="min-w-0 break-words text-xl font-bold tracking-tight sm:text-2xl">{title}</h1>
           <PageHelp id={help} />
         </div>
-        {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
+        {subtitle && <p className="mt-1 max-w-3xl text-sm text-muted">{subtitle}</p>}
       </div>
-      {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+      <SectionIllustration section={sec} className="sec-ill hidden h-[84px] w-[120px] shrink-0 2xl:block" />
+      {actions && <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:justify-end">{actions}</div>}
     </div>
   );
 }
@@ -108,14 +124,11 @@ export function ErrorBox({ error }: { error: unknown }) {
   );
 }
 
-/** Skeleton placeholder in the shape of a page; the label is announced to screen readers. */
+/** The SampTrek mark and a skeleton in the shape of a page; the label is announced to screen readers. */
 export function Loading({ label = 'Loading' }: { label?: string }) {
   return (
-    <div className="space-y-3 p-2" role="status" aria-live="polite">
-      <span className="sr-only">{label}…</span>
-      <div className="flex items-center gap-2 text-sm text-muted" aria-hidden>
-        <Loader2 className="h-4 w-4 animate-spin" /> {label}…
-      </div>
+    <div className="space-y-3 p-2">
+      <LogoLoader label={label} />
       <div className="skeleton h-4 w-1/3" aria-hidden />
       <div className="skeleton h-24 w-full" aria-hidden />
       <div className="skeleton h-4 w-2/3" aria-hidden />
@@ -123,8 +136,15 @@ export function Loading({ label = 'Loading' }: { label?: string }) {
   );
 }
 
+/** Nothing to show yet: the section's illustration above the message. */
 export function Empty({ children }: { children: ReactNode }) {
-  return <div className="rounded-lg border border-dashed border-line p-8 text-center text-sm text-muted">{children}</div>;
+  const sec = sectionOf(usePathname() ?? '/');
+  return (
+    <div className="empty-state rounded-2xl border border-dashed border-line p-8 text-center text-sm text-muted" data-section={sec}>
+      <SectionIllustration section={sec} className="mx-auto mb-3 h-20 w-28 opacity-90" />
+      <div>{children}</div>
+    </div>
+  );
 }
 
 /** `help` is an id in lib/help.ts; without it the label is looked up there. */

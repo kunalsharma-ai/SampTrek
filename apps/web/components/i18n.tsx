@@ -189,3 +189,24 @@ export function LanguageMenu() {
     </Popover>
   );
 }
+
+/** The language choice as a row of buttons, for menus that already are a popover (account menu). Hidden when the plan has no languages. */
+export function LanguageChoices() {
+  const { prefs, update } = useTheme();
+  const on = useSyncExternalStore(allowedStore.subscribe, allowedStore.get, () => true);
+  if (!on) return null;
+  const current = languageOf(prefs.language);
+  return (
+    <div className="px-3 py-2">
+      <div className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-muted"><Languages className="h-3.5 w-3.5" aria-hidden />Language</div>
+      <div className="grid grid-cols-3 gap-1 rounded-lg bg-sunken p-1" role="radiogroup" aria-label="Language">
+        {LANGUAGES.map((l) => (
+          <button key={l.id} type="button" role="radio" aria-checked={l.id === current.id} onClick={() => update({ language: l.id })} translate="no" title={l.name}
+            className={clsx('truncate rounded-md px-1 py-1 text-xs transition-colors duration-[var(--dur)]', l.id === current.id ? 'bg-panel font-semibold text-ink shadow-sm' : 'text-muted hover:text-ink')}>
+            {l.native}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}

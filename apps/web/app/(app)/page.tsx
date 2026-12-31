@@ -4,6 +4,7 @@ import { BarChart3, ChevronDown, ChevronUp, MousePointerClick, TrendingUp, Activ
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Empty, ErrorBox, Loading, OutcomeChip, PageHeader, Progress, Section } from '@/components/ui';
+import { CountUp, dayPart } from '@/components/motion';
 import { canEdit, useMe } from '@/components/me';
 import { CommandHero } from '@/components/dashboard/hero';
 import { Overview, type Snapshot } from '@/components/dashboard/overview';
@@ -426,7 +427,24 @@ const DETAILS_KEY = 'samptrek.dashboard.details';
  * for today, yesterday, the last 7 days and this month), then the detailed panels (charts, top lists, finance,
  * map, board) behind one button. Whether the details are open is remembered in this browser.
  */
+/** Today in one line under the greeting: completes, clicks, conversion and revenue, counting up. */
+function DashboardPulse({ snap }: { snap: Snapshot | null }) {
+  const date = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+  const t = snap?.periods.find((p) => p.id === 'today');
+  if (!snap || !t) return <>{date} · Your projects, clients, vendors and traffic at a glance. Test traffic is never counted.</>;
+  return (
+    <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <span>{date}</span>
+      <span><span className="mr-1.5 inline-block h-2 w-2 rounded-full bg-ok align-middle shadow-[0_0_0_3px_rgb(var(--ok)/0.2)]" aria-hidden />Today: <b className="text-ink"><CountUp value={t.completes} /></b> completes from <b className="text-ink"><CountUp value={t.clicks} /></b> clicks{t.conversion != null && <> · <b className="text-ink">{t.conversion}%</b> conversion</>}</span>
+      <span>Revenue <b className="text-ink">{snap.currency} <CountUp value={t.revenue} format={(n) => amt.format(n)} /></b></span>
+    </span>
+  );
+}
+
 export default function DashboardPage() {
+  const me = useMe();
+  const greet = dayPart();
+  const first = me?.user.name.split(/\s+/)[0] ?? '';
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [details, setDetails] = useState(false);
@@ -443,11 +461,15 @@ export default function DashboardPage() {
   return (
     <>
       <PageHeader
-        title="Dashboard"
-        subtitle="Your projects, clients, vendors and traffic at a glance. Test traffic is never counted."
-        actions={<Link href="/reports" className="btn-ghost"><BarChart3 className="h-4 w-4" /> Open reports</Link>}
+        title={`${greet.hello}, ${first}`}
+        subtitle={<DashboardPulse snap={snap} />}
+        actions={<>
+          {canEdit(me) && <Link href="/projects/new" className="btn-primary shine-btn"><FolderKanban className="h-4 w-4" /> New project</Link>}
+          <Link href="/monitor" className="btn-ghost"><Activity className="h-4 w-4" /> Monitor</Link>
+          <Link href="/reports" className="btn-ghost"><BarChart3 className="h-4 w-4" /> Reports</Link>
+        </>}
       />
-      {snap ? <Overview s={snap} /> : error ? <ErrorBox error={error} /> : <div className="space-y-4"><div className="skeleton h-28" /><div className="skeleton h-40" /></div>}
+      {snap ? <Overview s={snap} /> : error ? <ErrorBox error={error} /> : <div className="space-y-4"><Loading label="Loading your dashboard" /></div>}
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
         <div>

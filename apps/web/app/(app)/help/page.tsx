@@ -5,7 +5,9 @@ import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { PageHeader, Section } from '@/components/ui';
-import { FAQ, GUIDE_GROUPS, GUIDES, type Guide } from '@/lib/help-guides';
+import { GUIDE_GROUPS, GUIDES, type Guide } from '@/lib/help-guides';
+import { SupportCenter } from '@/components/support-center';
+import { useMe } from '@/components/me';
 import shotsJson from '@/lib/help-shots.json';
 
 /** Written by scripts/help-shots.mjs: picture size and, per step, the box it points at (in % of the picture). */
@@ -91,8 +93,8 @@ function Picture({ g }: { g: Guide }) {
       </button>
       {shot.gif && (
         <div className="mt-2 inline-flex rounded-lg border border-line p-0.5 text-xs" role="group" aria-label="Picture or walkthrough">
-          <button type="button" className={clsx('flex items-center gap-1 rounded-md px-2 py-1', !gif ? 'bg-surface-2 font-medium' : 'text-muted')} aria-pressed={!gif} onClick={() => setGif(false)}><ImageIcon className="h-3.5 w-3.5" />Picture</button>
-          <button type="button" className={clsx('flex items-center gap-1 rounded-md px-2 py-1', gif ? 'bg-surface-2 font-medium' : 'text-muted')} aria-pressed={gif} onClick={() => setGif(true)}><Film className="h-3.5 w-3.5" />Walkthrough (GIF)</button>
+          <button type="button" className={clsx('flex items-center gap-1 rounded-md px-2 py-1', !gif ? 'bg-sunken font-medium' : 'text-muted')} aria-pressed={!gif} onClick={() => setGif(false)}><ImageIcon className="h-3.5 w-3.5" />Picture</button>
+          <button type="button" className={clsx('flex items-center gap-1 rounded-md px-2 py-1', gif ? 'bg-sunken font-medium' : 'text-muted')} aria-pressed={gif} onClick={() => setGif(true)}><Film className="h-3.5 w-3.5" />Walkthrough (GIF)</button>
         </div>
       )}
       {open && <Lightbox g={g} gif={gif} onClose={() => setOpen(false)} />}
@@ -107,15 +109,20 @@ export default function HelpPage() {
   const [q, setQ] = useState('');
   const term = q.trim().toLowerCase();
   const guides = useMemo(() => GUIDES.filter((g) => !term || text(g).includes(term)), [term]);
-  const faq = FAQ.filter((f) => !term || `${f.q} ${f.a}`.toLowerCase().includes(term));
+  const me = useMe();
   return (
     <>
-      <PageHeader title="Help" subtitle="Every menu, step by step. Numbers on each picture match the steps beside it; click a picture to zoom, or play its walkthrough. Every (i) on a page also explains that item." />
+      <PageHeader title="How can we help?" subtitle="Search the answers, follow a step-by-step guide or contact support. Every (i) on a page also explains that item." />
+      <SupportCenter showTitle={false} supportEmail={me?.branding?.supportEmail} signedIn appName={me?.branding?.custom ? me.branding.appName : 'SampTrek'} />
+      <div id="guides" className="mb-4 mt-10 scroll-mt-24">
+        <h2 className="text-xl font-bold tracking-tight">Step-by-step guides</h2>
+        <p className="text-sm text-muted">Every menu, step by step. Numbers on each picture match the steps beside it; click a picture to zoom, or play its walkthrough.</p>
+      </div>
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[15rem_minmax(0,1fr)]">
         <aside className="lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto">
           <label className="relative mb-3 block">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
-            <input className="input pl-9" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search help" aria-label="Search help" />
+            <input className="input pl-9" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search guides" aria-label="Search guides" />
           </label>
           <nav aria-label="Help topics" className="space-y-3 text-sm">
             {GUIDE_GROUPS.map((grp) => {
@@ -125,16 +132,15 @@ export default function HelpPage() {
                 <div key={grp}>
                   <div className="mb-1 text-xs font-medium uppercase tracking-wide text-muted">{grp}</div>
                   <ul>
-                    {items.map((g) => <li key={g.id}><a href={`#${g.id}`} className="block rounded px-2 py-1 hover:bg-surface-2">{g.title}</a></li>)}
+                    {items.map((g) => <li key={g.id}><a href={`#${g.id}`} className="block rounded px-2 py-1 hover:bg-sunken">{g.title}</a></li>)}
                   </ul>
                 </div>
               );
             })}
-            {faq.length > 0 && <a href="#faq" className="block rounded px-2 py-1 font-medium hover:bg-surface-2">Common questions</a>}
           </nav>
         </aside>
         <div className="min-w-0 space-y-6">
-          {!guides.length && !faq.length && <p className="text-sm text-muted">Nothing matches “{q}”.</p>}
+          {!guides.length && <p className="text-sm text-muted">Nothing matches “{q}”.</p>}
           {GUIDE_GROUPS.map((grp) => {
             const items = guides.filter((g) => g.group === grp);
             if (!items.length) return null;
@@ -167,7 +173,7 @@ export default function HelpPage() {
                         </div>
                       )}
                       {g.tips && g.tips.length > 0 && (
-                        <ul className="list-disc space-y-1.5 rounded-lg bg-surface-2 p-3 pl-7 text-xs">
+                        <ul className="list-disc space-y-1.5 rounded-lg bg-sunken p-3 pl-7 text-xs">
                           {g.tips.map((t) => <li key={t}>{t}</li>)}
                         </ul>
                       )}
@@ -177,18 +183,6 @@ export default function HelpPage() {
               </div>
             );
           })}
-          {faq.length > 0 && (
-            <Section id="faq" title="Common questions">
-              <div className="divide-y divide-line">
-                {faq.map((f) => (
-                  <details key={f.q} className="py-3 text-sm">
-                    <summary className="cursor-pointer font-medium">{f.q}</summary>
-                    <p className="mt-2 text-muted">{f.a}</p>
-                  </details>
-                ))}
-              </div>
-            </Section>
-          )}
         </div>
       </div>
     </>

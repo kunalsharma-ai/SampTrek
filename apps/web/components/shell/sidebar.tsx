@@ -8,9 +8,12 @@ import { canEdit, useMe } from '@/components/me';
 import { BrandIcon, ProductLogo } from '@/components/brand-mark';
 import { DEFAULT_BRAND } from '@/lib/branding';
 import { useTheme } from '@/components/theme';
+import { sectionOf, type SectionId } from '@/lib/sections';
 import { isActive, NAV_GROUP_ICON, NAV_GROUP_LABEL, NAV_GROUPS, visibleNav, type NavGroup, type NavItem } from './nav';
 
 const OPEN_KEY = 'samptrek:nav-open';
+/** Colour of each main menu (lib/sections.ts); its pages keep their own. */
+const GROUP_SECTION: Record<NavGroup, SectionId> = { Main: 'dashboard', Fieldwork: 'projects', Reports: 'reports', Finance: 'finance', Workspace: 'workspace', Admin: 'admin' };
 /** Groups opened by hand, remembered in this browser. */
 function readOpen(): string[] {
   try {
@@ -69,20 +72,19 @@ export function Sidebar({ mobileOpen, onClose, badges = {} }: { mobileOpen: bool
     const active = isActive(pathname, n.href);
     const starred = prefs.favorites.includes(n.href);
     return (
-      <div className="group/item relative">
+      <div className="group/item relative" data-section={sectionOf(n.href)}>
         <Link
           href={n.href}
           data-tour={fav ? undefined : `nav:${n.href}`}
           aria-current={active ? 'page' : undefined}
           title={compact ? n.label : undefined}
           className={clsx(
-            'nav-item relative flex items-center gap-3 rounded-xl px-3 py-2 text-sm outline-offset-0 transition-colors duration-[var(--dur)]',
+            'nav-item relative flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-sm outline-offset-0 transition-colors duration-[var(--dur)]',
             compact && 'lg:justify-center lg:px-0',
-            active ? 'bg-sidebar-ink/10 font-medium text-sidebar-ink' : 'text-sidebar-muted hover:bg-sidebar-ink/5 hover:text-sidebar-ink',
+            active ? 'text-sidebar-ink' : 'text-sidebar-muted hover:bg-sidebar-ink/[0.07] hover:text-sidebar-ink',
           )}
         >
-          {active && <span className="nav-bar absolute inset-y-1.5 left-0 w-[3px] rounded-full bg-sidebar-active anim-pop" aria-hidden />}
-          <n.icon className={clsx('h-[18px] w-[18px] shrink-0 transition-transform duration-[var(--dur)] group-hover/item:scale-110', active && 'text-sidebar-active')} aria-hidden />
+          <span className="nav-ico"><n.icon className="h-4 w-4" aria-hidden /></span>
           <span className={clsx('truncate', compact && 'lg:sr-only')}>{n.label}</span>
           {!!badges[n.href] && (
             <span
@@ -112,7 +114,7 @@ export function Sidebar({ mobileOpen, onClose, badges = {} }: { mobileOpen: bool
   };
 
   const Heading = ({ children }: { children: React.ReactNode }) => (
-    <div className={clsx('px-3 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-wider text-sidebar-muted', compact && 'lg:sr-only')}>{children}</div>
+    <div className={clsx('flex items-center gap-2 px-3 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-[0.14em] text-sidebar-muted', compact && 'lg:sr-only')}><span className="nav-dot" aria-hidden />{children}</div>
   );
 
   /** A main menu: a button that opens its pages below it (or beside it, as a flyout, when the sidebar is narrow). */
@@ -122,7 +124,7 @@ export function Sidebar({ mobileOpen, onClose, badges = {} }: { mobileOpen: bool
     const holdsActive = g === activeGroup;
     const count = list.reduce((a, n) => a + (badges[n.href] ?? 0), 0);
     return (
-      <div className="pt-1">
+      <div className="pt-1" data-section={GROUP_SECTION[g]}>
         <button
           type="button"
           aria-expanded={compact ? flyout?.g === g : expanded}
@@ -134,21 +136,24 @@ export function Sidebar({ mobileOpen, onClose, badges = {} }: { mobileOpen: bool
             } else toggleGroup(g);
           }}
           className={clsx(
-            'flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-semibold transition-colors duration-[var(--dur)]',
+            'nav-group flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left text-sm font-semibold transition-colors duration-[var(--dur)]',
             compact && 'lg:justify-center lg:px-0',
-            holdsActive ? 'text-sidebar-ink' : 'text-sidebar-muted hover:bg-sidebar-ink/5 hover:text-sidebar-ink',
+            holdsActive ? 'text-sidebar-ink' : 'text-sidebar-muted hover:bg-sidebar-ink/[0.07] hover:text-sidebar-ink',
           )}
         >
-          <Icon className={clsx('h-[18px] w-[18px] shrink-0', holdsActive && 'text-sidebar-active')} aria-hidden />
+          <span className="nav-ico"><Icon className="h-4 w-4" aria-hidden /></span>
           <span className={clsx('flex-1 truncate', compact && 'lg:sr-only')}>{label}</span>
           {count > 0 && !expanded && <span className={clsx('grid h-5 min-w-5 place-items-center rounded-full bg-sidebar-active px-1.5 text-[11px] font-semibold text-sidebar', compact && 'lg:hidden')}>{count > 99 ? '99+' : count}</span>}
           <ChevronDown className={clsx('h-4 w-4 shrink-0 transition-transform duration-[var(--dur)]', expanded ? 'rotate-0' : '-rotate-90', compact && 'lg:hidden')} aria-hidden />
         </button>
-        {expanded && (
-          <div className={clsx('mt-0.5 space-y-0.5 border-l border-sidebar-ink/10 pl-2 ml-[21px]', compact && 'lg:hidden')}>
-            {list.map((n) => <Item key={n.href} n={n} />)}
+        {/* Always rendered so it can open and close smoothly; closed rows are inert (not focusable). */}
+        <div className={clsx('nav-sub', compact && 'lg:hidden')} data-open={expanded} inert={!expanded}>
+          <div>
+            <div className="ml-[22px] mt-0.5 space-y-0.5 border-l border-sidebar-ink/10 pl-2">
+              {list.map((n) => <Item key={n.href} n={n} />)}
+            </div>
           </div>
-        )}
+        </div>
       </div>
     );
   };
@@ -157,8 +162,8 @@ export function Sidebar({ mobileOpen, onClose, badges = {} }: { mobileOpen: bool
     <aside
       aria-label="Main navigation"
       className={clsx(
-        'neon-rail fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-sidebar-ink/10 bg-sidebar text-sidebar-ink transition-[transform,width] duration-[var(--dur-slow)] ease-[var(--ease)] lg:sticky lg:top-0 lg:h-screen lg:translate-x-0',
-        compact ? 'lg:w-[72px]' : 'lg:w-64',
+        'neon-rail fixed inset-y-0 left-0 z-40 flex w-[280px] max-w-[86vw] flex-col border-r border-sidebar-ink/10 bg-sidebar text-sidebar-ink transition-[transform,width] duration-[var(--dur-slow)] ease-[var(--ease)] lg:sticky lg:top-0 lg:h-screen lg:translate-x-0',
+        compact ? 'lg:w-[72px]' : 'lg:w-[280px]',
         mobileOpen ? 'translate-x-0' : '-translate-x-full',
       )}
     >
@@ -202,11 +207,11 @@ export function Sidebar({ mobileOpen, onClose, badges = {} }: { mobileOpen: bool
           return <Group key={g} g={g} label={label} list={list} />;
         })}
         {flyout && (
-          <div ref={flyRef} role="menu" aria-label={NAV_GROUP_LABEL[flyout.g] ?? ''} className="fixed z-50 hidden w-60 rounded-xl border border-sidebar-ink/10 bg-sidebar p-2 text-sidebar-ink shadow-xl lg:block" style={{ top: Math.max(8, flyout.top), left: flyout.left }}>
+          <div ref={flyRef} role="menu" aria-label={NAV_GROUP_LABEL[flyout.g] ?? ''} className="anim-pop fixed z-50 hidden w-60 rounded-xl border border-sidebar-ink/10 bg-sidebar p-2 text-sidebar-ink shadow-xl lg:block" style={{ top: Math.max(8, flyout.top), left: flyout.left }}>
             <div className="px-3 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-wider text-sidebar-muted">{NAV_GROUP_LABEL[flyout.g]}</div>
             {items.filter((n) => n.group === flyout.g).map((n) => (
-              <Link key={n.href} href={n.href} role="menuitem" className={clsx('flex items-center gap-3 rounded-lg px-3 py-2 text-sm', isActive(pathname, n.href) ? 'bg-sidebar-ink/10 font-medium' : 'text-sidebar-muted hover:bg-sidebar-ink/5 hover:text-sidebar-ink')}>
-                <n.icon className="h-4 w-4 shrink-0" aria-hidden /> <span className="truncate">{n.label}</span>
+              <Link key={n.href} href={n.href} role="menuitem" data-section={sectionOf(n.href)} className={clsx('flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm', isActive(pathname, n.href) ? 'bg-sidebar-ink/10 font-medium' : 'text-sidebar-muted hover:bg-sidebar-ink/5 hover:text-sidebar-ink')}>
+                <span className="nav-ico"><n.icon className="h-4 w-4" aria-hidden /></span> <span className="truncate">{n.label}</span>
                 {!!badges[n.href] && <span className="ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-sidebar-active px-1.5 text-[11px] font-semibold text-sidebar">{badges[n.href]}</span>}
               </Link>
             ))}
