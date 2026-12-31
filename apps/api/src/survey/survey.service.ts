@@ -874,13 +874,13 @@ export class SurveyService {
       organizationDomains: session.project.organization.redirectAllowedDomains,
       organizationFallbackUrl: session.project.organization.fallbackRedirectUrl,
       publicBaseUrl: appConfig.publicBaseUrl,
-      allowHttp: appConfig.allowHttpRedirects,
+      allowHttp: appConfig.allowHttpRespondentRedirects,
     });
     if (result.api) {
       // API destination: ask the endpoint, fall back to the rule's fallback URL on any failure.
       const secret = await redirectSigningSecret(this.prisma, session.organizationId);
       const answer = await askApiDestination(result.api.endpoint, { ...result.api.payload, ...(session.isTest ? { test: true } : {}) }, secret, result.api.timeoutMs);
-      result = finishApiRedirect(result, answer, { publicBaseUrl: appConfig.publicBaseUrl, allowHttp: appConfig.allowHttpRedirects });
+      result = finishApiRedirect(result, answer, { publicBaseUrl: appConfig.publicBaseUrl, allowHttp: appConfig.allowHttpRespondentRedirects });
     }
     await this.prisma.redirectExecution.create({
       data: {

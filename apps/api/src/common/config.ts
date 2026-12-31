@@ -20,6 +20,15 @@ export const config = {
   get allowHttpRedirects(): boolean {
     return process.env.NODE_ENV !== 'production';
   },
+  /**
+   * Respondent redirect destinations (vendor redirects, project redirect rules) may use http:// as
+   * well as https://: some panels have no https end pages (feedback v3, 2026-12-31). Set
+   * REDIRECTS_HTTPS_ONLY=true to accept https:// only again. Server-to-server calls (webhooks,
+   * callbacks, the redirect API endpoint) still follow allowHttpRedirects.
+   */
+  get allowHttpRespondentRedirects(): boolean {
+    return process.env.REDIRECTS_HTTPS_ONLY !== 'true' || this.allowHttpRedirects;
+  },
   get callbackWorkerEnabled(): boolean {
     return process.env.CALLBACK_WORKER_ENABLED !== 'false';
   },

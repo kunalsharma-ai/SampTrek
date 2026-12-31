@@ -97,7 +97,7 @@ export function VendorForm({ vendor, taken, onSubmit, onCancel }: { vendor?: Ven
             validate: (v) => {
               const s = String(v ?? '').trim();
               if (!s) return null;
-              try { const u = new URL(s.replace(/\{[a-z_]+\}/g, 'x')); if (!/^https?:$/.test(u.protocol)) throw 0; } catch { return 'Use a full address starting with https://'; }
+              try { const u = new URL(s.replace(/\{[a-z_]+\}/g, 'x')); if (!/^https?:$/.test(u.protocol)) throw 0; } catch { return 'Use a full address starting with https:// or http://'; }
               return null;
             },
           },

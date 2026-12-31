@@ -49,7 +49,7 @@ export class RedirectsService {
   validate(project: Awaited<ReturnType<RedirectsService['load']>>, mode: RedirectModeT, config: RedirectConfig) {
     const issues = validateConfig(config, mode, {
       allowedDomainsFor: this.domainsFor(project),
-      allowHttp: appConfig.allowHttpRedirects,
+      allowHttp: appConfig.allowHttpRespondentRedirects,
       selfHost: appConfig.publicHost,
     });
     const knownVendors = new Set(project.countries.flatMap((c) => c.allocations.map((a) => a.vendorId)));
@@ -363,7 +363,7 @@ export class RedirectsService {
       const secret = await redirectSigningSecret(this.prisma, u.organizationId);
       const answer = await askApiDestination(result.api.endpoint, { ...result.api.payload, test: true }, secret, result.api.timeoutMs);
       api = { endpoint: result.api.endpoint, ms: answer.ms, answered: answer.url ?? null, error: answer.error ?? null };
-      result = finishApiRedirect(result, answer, { publicBaseUrl: appConfig.publicBaseUrl, allowHttp: appConfig.allowHttpRedirects });
+      result = finishApiRedirect(result, answer, { publicBaseUrl: appConfig.publicBaseUrl, allowHttp: appConfig.allowHttpRespondentRedirects });
     }
     const callbackTemplate = alloc.callbackUrlTemplate ?? alloc.vendor.callbackUrlTemplate;
     return {
@@ -403,7 +403,7 @@ export class RedirectsService {
       organizationDomains: project.organization.redirectAllowedDomains,
       organizationFallbackUrl: project.organization.fallbackRedirectUrl,
       publicBaseUrl: appConfig.publicBaseUrl,
-      allowHttp: appConfig.allowHttpRedirects,
+      allowHttp: appConfig.allowHttpRespondentRedirects,
     });
   }
 }

@@ -22,7 +22,7 @@ const domain = z.string().regex(/^(\*\.)?[a-z0-9.-]+\.[a-z]{2,}$|^localhost$/i, 
 /** Callback macros: {uid} {status} {vendor_id} {country_code} {project_code} (see fillCallbackTemplate). */
 const CALLBACK_MACROS = new Set(['uid', 'respondent_uid', 'status', 'vendor_id', 'country_code', 'project_code']);
 
-/** A vendor redirect: an absolute https URL that may use the redirect macros, e.g. {respondent_uid}. */
+/** A vendor redirect: an absolute http(s) URL that may use the redirect macros, e.g. {respondent_uid}. */
 const redirectUrl = z
   .string()
   .trim()
@@ -33,10 +33,10 @@ const redirectUrl = z
     try {
       url = new URL(s.replace(/\{[a-z_]+\}/g, 'x'));
     } catch {
-      ctx.addIssue({ code: 'custom', message: 'Use a full address starting with https://' });
+      ctx.addIssue({ code: 'custom', message: 'Use a full address starting with https:// or http://' });
       return;
     }
-    if (url.protocol !== 'https:' && !(appConfig.allowHttpRedirects && url.protocol === 'http:')) ctx.addIssue({ code: 'custom', message: 'Use an https:// address' });
+    if (url.protocol !== 'https:' && !(appConfig.allowHttpRespondentRedirects && url.protocol === 'http:')) ctx.addIssue({ code: 'custom', message: appConfig.allowHttpRespondentRedirects ? 'Use an address starting with https:// or http://' : 'Use an https:// address' });
   });
 const redirectUrlsSchema = z
   .object(Object.fromEntries(OUTCOME_STATUSES.map((s) => [s, optional(redirectUrl)])) as Record<(typeof OUTCOME_STATUSES)[number], ReturnType<typeof optional<typeof redirectUrl>>>)

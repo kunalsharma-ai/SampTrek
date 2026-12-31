@@ -20,7 +20,7 @@ export function InfoTip({ id, entry, label, className, size = 'sm' }: { id?: str
   const help = entry ?? (id ? findHelp(id) : null);
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number; above: boolean } | null>(null);
-  const btn = useRef<HTMLButtonElement>(null);
+  const btn = useRef<HTMLSpanElement>(null);
   const card = useRef<HTMLDivElement>(null);
   const cardId = useId();
 
@@ -66,9 +66,15 @@ export function InfoTip({ id, entry, label, className, size = 'sm' }: { id?: str
   const name = label ?? help.title;
   return (
     <>
-      <button
+      {/*
+        A <span role="button">, not a <button>: a <button> is "labelable", so inside a <label> it became
+        the label's control and every click on the field (opening a dropdown, picking an option, a
+        toggle) also "clicked" this icon and popped its card open. A span is never a label's control.
+      */}
+      <span
         ref={btn}
-        type="button"
+        role="button"
+        tabIndex={0}
         data-help
         aria-label={name ? `About ${name}` : 'About this'}
         aria-expanded={open}
@@ -79,15 +85,21 @@ export function InfoTip({ id, entry, label, className, size = 'sm' }: { id?: str
           e.stopPropagation();
           setOpen((o) => !o);
         }}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter' && e.key !== ' ') return;
+          e.preventDefault();
+          e.stopPropagation();
+          setOpen((o) => !o);
+        }}
         className={clsx(
-          'inline-grid shrink-0 place-items-center rounded-full align-middle text-muted transition-colors duration-[var(--dur)] hover:bg-brand/10 hover:text-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand',
+          'inline-grid cursor-pointer shrink-0 place-items-center rounded-full align-middle text-muted transition-colors duration-[var(--dur)] hover:bg-brand/10 hover:text-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand',
           size === 'md' ? 'h-6 w-6' : 'h-[18px] w-[18px]',
           open && 'bg-brand/10 text-brand',
           className,
         )}
       >
         <Info className={size === 'md' ? 'h-4 w-4' : 'h-3.5 w-3.5'} aria-hidden />
-      </button>
+      </span>
       {open && typeof document !== 'undefined' && createPortal(
         <div
           ref={card}

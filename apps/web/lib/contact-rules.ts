@@ -35,7 +35,7 @@ export function checkRedirectUrl(v: unknown): string | null {
     const u = new URL(s.replace(/\{[a-z_]+\}/g, 'x'));
     if (!/^https?:$/.test(u.protocol)) throw 0;
   } catch {
-    return 'Use a full address starting with https://';
+    return 'Use a full address starting with https:// or http://';
   }
   return null;
 }
