@@ -11,4 +11,4 @@ for (const t of THEMES) for (const m of ['light', 'dark'] as const) {
   if (fails.length || r.adjusted.length) { bad++; console.log(t.id, m, fails.join(' '), r.adjusted.join(' ')); }
 }
 if (bad) { console.error(`${bad} palettes fail WCAG AA contrast`); process.exit(1); }
-console.log('All 16 palettes pass WCAG AA contrast checks');
+console.log(`All ${THEMES.length * 2} palettes pass WCAG AA contrast checks`);

@@ -2,6 +2,7 @@
 import clsx from 'clsx';
 import { ArrowDownRight, ArrowUpRight, Building2, CheckCircle2, FlaskConical, FolderKanban, Minus, PauseCircle, PlayCircle, Truck, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
+import { CountUp } from '@/components/motion';
 
 type Trend = number | null;
 export interface SnapshotPeriod {
@@ -44,10 +45,10 @@ function Change({ value, label }: { value: Trend; label: string }) {
 
 function Stat({ href, label, value, sub, icon: Icon, tone }: { href: string; label: string; value: number; sub?: string; icon: LucideIcon; tone: string }) {
   return (
-    <Link href={href} className="group flex min-w-0 items-center gap-3 rounded-xl border border-line bg-panel p-3 transition-colors hover:border-brand/50 hover:bg-sunken/40">
-      <span className={clsx('icon-tile h-9 w-9 shrink-0 rounded-lg', tone)}><Icon className="h-4 w-4" aria-hidden /></span>
+    <Link href={href} className={clsx('stat-card lift group relative flex min-w-0 items-center gap-3 overflow-hidden rounded-xl border border-line bg-panel p-3 hover:border-brand/50', tone)}>
+      <span className={clsx('icon-tile h-10 w-10 shrink-0 rounded-xl transition-transform duration-[var(--dur-slow)] [transition-timing-function:var(--ease-spring)] group-hover:-rotate-6 group-hover:scale-110', tone)}><Icon className="h-5 w-5" aria-hidden /></span>
       <span className="min-w-0">
-        <span className="block text-2xl font-bold leading-tight tabular-nums">{num.format(value)}</span>
+        <span className="block text-2xl font-bold leading-tight tabular-nums"><CountUp value={value} format={(n) => num.format(n)} /></span>
         <span className="block truncate text-xs font-medium text-muted">{label}</span>
         {sub && <span className="block truncate text-[11px] text-muted">{sub}</span>}
       </span>
@@ -63,7 +64,7 @@ function Stat({ href, label, value, sub, icon: Icon, tone }: { href: string; lab
 export function Overview({ s }: { s: Snapshot }) {
   const p = s.projects;
   return (
-    <div className="space-y-4" data-tour="overview">
+    <div className="stagger space-y-4" data-tour="overview">
       <div className="grid gap-4 xl:grid-cols-[5fr_2fr]">
         <section className="card p-4" aria-labelledby="ov-projects">
           <div className="mb-3 flex items-baseline justify-between gap-2">
@@ -97,7 +98,7 @@ export function Overview({ s }: { s: Snapshot }) {
             <Link
               key={w.id}
               href={`/reports?from=${w.from}&to=${w.to}`}
-              className="flex min-w-0 flex-col rounded-xl border border-line bg-panel p-3 transition-colors hover:border-brand/50 hover:bg-sunken/40"
+              className="lift period-card flex min-w-0 flex-col rounded-xl border border-line bg-panel p-3 hover:border-brand/50"
               aria-label={`${w.label}: ${num.format(w.clicks)} clicks, ${num.format(w.completes)} completes, ${s.currency} ${amt.format(w.revenue)} revenue. Open the report`}
             >
               <div className="flex items-baseline justify-between gap-2">
@@ -107,17 +108,17 @@ export function Overview({ s }: { s: Snapshot }) {
               <dl className="mt-2 grid grid-cols-3 gap-2">
                 <div className="min-w-0">
                   <dt className="text-[11px] text-muted">Clicks</dt>
-                  <dd className="truncate text-lg font-bold tabular-nums">{num.format(w.clicks)}</dd>
+                  <dd className="truncate text-lg font-bold tabular-nums"><CountUp value={w.clicks} format={(n) => num.format(n)} /></dd>
                   <dd><Change value={w.trend.clicks} label={w.compare} /></dd>
                 </div>
                 <div className="min-w-0">
                   <dt className="text-[11px] text-muted">Completes</dt>
-                  <dd className="truncate text-lg font-bold tabular-nums">{num.format(w.completes)}</dd>
+                  <dd className="truncate text-lg font-bold tabular-nums text-ok"><CountUp value={w.completes} format={(n) => num.format(n)} /></dd>
                   <dd><Change value={w.trend.completes} label={w.compare} /></dd>
                 </div>
                 <div className="min-w-0">
                   <dt className="text-[11px] text-muted">Revenue</dt>
-                  <dd className="truncate text-lg font-bold tabular-nums" title={`${s.currency} ${amt.format(w.revenue)}`}>{amt.format(w.revenue)}</dd>
+                  <dd className="truncate text-lg font-bold tabular-nums" title={`${s.currency} ${amt.format(w.revenue)}`}><CountUp value={w.revenue} format={(n) => amt.format(n)} /></dd>
                   <dd><Change value={w.trend.revenue} label={w.compare} /></dd>
                 </div>
               </dl>

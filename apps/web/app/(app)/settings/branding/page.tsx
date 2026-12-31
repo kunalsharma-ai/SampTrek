@@ -37,7 +37,7 @@ const schema = (canEdit: boolean): FormSchema => ({
     },
     {
       title: 'Look',
-      description: 'The starting theme and accent for everyone in your organisation. People can still choose their own in Theme Studio.',
+      description: 'The starting theme and accent for everyone in your organisation. People can still choose their own in Appearance & themes.',
       columns: 2,
       fields: [
         { name: 'theme', type: 'select', label: 'Default theme', placeholder: 'Keep the SampTrek default', options: THEMES.map((t) => ({ value: t.id, label: t.name, hint: t.mood })) },

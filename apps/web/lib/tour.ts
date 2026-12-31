@@ -128,7 +128,7 @@ export const TOUR_STEPS: TourStep[] = [
     id: 'theme',
     target: 'nav:/settings/appearance',
     title: 'Make it yours',
-    body: 'Theme Studio changes colours, dark mode, density and motion just for you. Star any page in the sidebar to pin it to Favorites.',
+    body: 'Appearance & themes changes colours, dark mode, the background scene, motion and the welcome intro just for you. Star any page in the sidebar to pin it to Favorites.',
   },
   {
     id: 'account',

@@ -1,7 +1,13 @@
 'use client';
 import { LoginAsBanner } from '@/components/login-as-banner';
 import clsx from 'clsx';
-import { Bell, Compass, Eye, LogOut, Maximize2, Menu, Palette, PanelRight, Plus, Search, Settings, ShieldCheck, Sparkles, X } from 'lucide-react';
+import { Bell, Compass, Eye, FolderPlus, LifeBuoy, LogOut, Maximize2, Menu, Palette, PanelRight, Plus, Search, Settings, ShieldCheck, Sparkles, Trophy, X } from 'lucide-react';
+import { BrandIcon } from '@/components/brand-mark';
+import { Backdrop } from '@/components/backdrop';
+import { LogoLoader } from '@/components/logo-loader';
+import { CinematicIntro, useIntro } from '@/components/shell/cinematic-intro';
+import { SECTION_ICON } from '@/components/section-icons';
+import { SECTIONS, sectionOf } from '@/lib/sections';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
@@ -16,12 +22,11 @@ import { InfoTip } from '@/components/help';
 import { ProductTour } from '@/components/shell/product-tour';
 import { Sidebar } from '@/components/shell/sidebar';
 import { ThemeMenu } from '@/components/shell/theme-menu';
-import { LanguageMenu, useLanguagesAllowed } from '@/components/i18n';
+import { LanguageChoices, useLanguagesAllowed } from '@/components/i18n';
 import { useTheme } from '@/components/theme';
-import { Loading } from '@/components/ui';
 import { endLoginAs, FEATURES_EVENT, get, post } from '@/lib/api';
 import { PlanBlocked, FeatureOff } from '@/components/super-admin/plan-gate';
-import { applyDocumentBrand, orgTheme } from '@/lib/branding';
+import { applyDocumentBrand, DEFAULT_BRAND, orgTheme } from '@/lib/branding';
 import { hasFeature, isPortalRole, portalHome, type Features, type Me } from '@/lib/types';
 import { NAV, isActive } from '@/components/shell/nav';
 import { SampConnectProvider, useLauncherPadding } from '@/components/sampconnect/sampconnect';
@@ -37,6 +42,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const [copilotConv, setCopilotConv] = useState<string | null>(null);
   const [tour, setTour] = useState(false);
   const { prefs, update, hydrate } = useTheme();
+  const intro = useIntro(me);
   const pathname = usePathname();
   const router = useRouter();
 
@@ -147,11 +153,14 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   }, [update, prefs.sidebarCollapsed, toggleInsights]);
 
   useLanguagesAllowed(!me || hasFeature(me, 'languages'));
-  if (!me) return <Loading label="Checking your session" />;
+  if (!me) return <><Backdrop /><LogoLoader fullscreen label="Checking your session" /></>;
   // The page's feature, from the longest matching menu entry.
   const pageFeature = NAV.filter((n) => n.feature && isActive(pathname, n.href)).sort((a, b) => b.href.length - a.href.length)[0]?.feature
     ?? (pathname.startsWith('/projects/new') ? 'projects.create' : undefined);
   const blocked = me.features?.block && !pathname.startsWith('/account') && !(me.features.block === 'SUBSCRIPTION_INACTIVE' && me.user.role === 'ADMIN' && pathname.startsWith('/settings/subscription'));
+  const section = sectionOf(pathname);
+  const SectionIcon = SECTION_ICON[section];
+  const pageLabel = NAV.filter((n) => isActive(pathname, n.href)).sort((a, b) => b.href.length - a.href.length)[0]?.label ?? SECTIONS[section].label;
   const featureOff = !blocked && pageFeature && me.features && me.features.web[pageFeature] === false;
 
   return (
@@ -161,50 +170,51 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       {/* SampConnect chat (docs/SAMPCONNECT_CHAT.md): launcher on every page, one frame per visit. Not tied to plan features. */}
       <SampConnectProvider enabled={!me.loginAs && !me.observing} covered={copilot && pathname !== '/copilot'}>
       <a href="#main" className="sr-only z-50 rounded bg-panel px-3 py-2 focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Skip to content</a>
+      <Backdrop />
       <div className="flex min-h-screen">
         <ChatSidebar mobileOpen={mobileNav} onClose={() => setMobileNav(false)} wonBidsNew={insights?.wonBidsNew ?? 0} />
         {mobileNav && <div className="fixed inset-0 z-30 bg-black/40 lg:hidden" onClick={() => setMobileNav(false)} aria-hidden />}
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="glass sticky top-0 z-20 flex h-16 items-center gap-2 border-b border-line px-3 sm:px-5">
-            <button className="grid h-9 w-9 place-items-center rounded-lg text-muted hover:bg-sunken lg:hidden" onClick={() => setMobileNav(true)} aria-label="Open menu">
+          {/* Top bar (docs/EXPERIENCE_REDESIGN.md): where you are, search, create, and your tools. Nothing else. */}
+          <header className="app-header glass sticky top-0 z-20 flex h-16 items-center gap-2 border-b border-line px-3 sm:px-5" data-section={section}>
+            <button className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-muted hover:bg-sunken lg:hidden" onClick={() => setMobileNav(true)} aria-label="Open menu">
               <Menu className="h-5 w-5" />
             </button>
+            <Link href="/" className="shrink-0 lg:hidden" aria-label="Dashboard"><BrandIcon brand={me.branding ?? DEFAULT_BRAND} className="st-header-mark h-8 w-8" /></Link>
+            <div className="hidden min-w-0 items-center gap-2.5 md:flex">
+              <span className="sec-tile h-8 w-8 shrink-0 rounded-[10px]" aria-hidden><SectionIcon className="h-4 w-4" /></span>
+              <span className="min-w-0 leading-tight">
+                <span className="sec-kicker block truncate">{SECTIONS[section].label}</span>
+                <span className="block max-w-[220px] truncate text-sm font-semibold text-ink">{pageLabel}</span>
+              </span>
+            </div>
             <button
               data-tour="search"
               onClick={() => setPalette(true)}
-              className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-full border border-line bg-panel/70 px-4 text-sm text-muted transition-colors duration-[var(--dur)] hover:border-brand/40 sm:max-w-md"
+              className="ml-auto flex h-10 min-w-0 items-center gap-2 rounded-full border border-line bg-panel/70 px-3 text-sm text-muted transition-[border-color,box-shadow] duration-[var(--dur)] hover:border-brand/40 hover:shadow-[0_0_0_4px_rgb(var(--brand)/0.08)] md:ml-4 md:max-w-sm md:flex-1 md:px-4"
               aria-label="Search and commands"
             >
               <Search className="h-4 w-4 shrink-0" />
-              <span className="truncate">Search projects, clients, vendors or surveys…</span>
-              <kbd className="ml-auto hidden shrink-0 rounded border border-line px-1.5 text-[10px] sm:block">Ctrl K</kbd>
+              <span className="hidden truncate md:inline">Search projects, clients, vendors…</span>
+              <kbd className="ml-auto hidden shrink-0 rounded border border-line px-1.5 text-[10px] lg:block">Ctrl K</kbd>
             </button>
-            <div className="ml-auto flex items-center gap-1">
+            <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1">
               {canEdit(me) && (
-                <Link href="/projects/new" className="btn-primary mr-1 hidden h-9 md:inline-flex"><Plus className="h-4 w-4" /> New project</Link>
-              )}
-              {pathname !== '/copilot' && (
-                <button data-tour="copilot" onClick={() => setCopilot(!copilot)} aria-pressed={copilot} aria-label="AI copilot" title="AI copilot"
-                  className={clsx('grid h-9 w-9 place-items-center rounded-lg transition-colors duration-[var(--dur)] hover:bg-sunken', copilot ? 'bg-brand/10 text-brand' : 'text-muted hover:text-ink')}>
-                  <Sparkles className="h-[18px] w-[18px]" />
-                </button>
-              )}
-              {canEdit(me) && (
-                <Popover label="Quick create" trigger={<Plus className="h-[18px] w-[18px]" />} width="w-60">
+                <Popover label="Create" wide trigger={<span className="flex items-center gap-1.5 px-1.5"><Plus className="h-[18px] w-[18px]" /><span className="hidden text-sm font-semibold xl:inline">Create</span></span>} width="w-64">
                   {(close) => (
-                    <div className="p-1.5 text-sm">
-                      <Link href="/projects/new" onClick={close} className="block rounded-md px-3 py-2 hover:bg-sunken">
-                        <div className="font-medium">New project</div>
-                        <div className="text-xs text-muted">Multi-country project wizard</div>
+                    <div className="p-1.5 text-sm" data-tour="create">
+                      <Link href="/projects/new" onClick={close} className="flex items-start gap-3 rounded-lg px-3 py-2 hover:bg-sunken" data-section="projects">
+                        <span className="sec-tile mt-0.5 h-8 w-8 rounded-[10px]" aria-hidden><FolderPlus className="h-4 w-4" /></span>
+                        <span><span className="block font-medium">New project</span><span className="block text-xs text-muted">Multi-country project wizard</span></span>
                       </Link>
                       {sampbidxUrl(me) ? (
-                        <a href={`${sampbidxUrl(me)}/bids/new`} target="_blank" rel="noopener noreferrer" onClick={close} className="block rounded-md px-3 py-2 hover:bg-sunken">
-                          <div className="font-medium">New bid</div>
-                          <div className="text-xs text-muted">Opens SampBidx, where bids live</div>
+                        <a href={`${sampbidxUrl(me)}/bids/new`} target="_blank" rel="noopener noreferrer" onClick={close} className="flex items-start gap-3 rounded-lg px-3 py-2 hover:bg-sunken" data-section="reports">
+                          <span className="sec-tile mt-0.5 h-8 w-8 rounded-[10px]" aria-hidden><Trophy className="h-4 w-4" /></span>
+                          <span><span className="block font-medium">New bid</span><span className="block text-xs text-muted">Opens SampBidx, where bids live</span></span>
                         </a>
                       ) : (
-                        <div className="rounded-md px-3 py-2 text-muted">
+                        <div className="rounded-lg px-3 py-2 text-muted">
                           <div className="font-medium">New bid</div>
                           <div className="text-xs">Bids are created in SampBidx. An admin can add its address in Settings → Integrations.</div>
                         </div>
@@ -212,6 +222,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                     </div>
                   )}
                 </Popover>
+              )}
+              {pathname !== '/copilot' && (
+                <button data-tour="copilot" onClick={() => setCopilot(!copilot)} aria-pressed={copilot} aria-label="AI copilot" title="AI copilot"
+                  className={clsx('grid h-9 w-9 place-items-center rounded-lg transition-colors duration-[var(--dur)] hover:bg-sunken', copilot ? 'bg-brand/10 text-brand' : 'text-muted hover:text-ink')}>
+                  <Sparkles className="h-[18px] w-[18px]" />
+                </button>
               )}
               <div data-tour="notifications">
               <Popover label="Notifications" trigger={<Bell className="h-[18px] w-[18px]" />} badge={insights?.alerts} width="w-80" onOpenChange={onBellOpen}>
@@ -237,16 +253,18 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 )}
               </Popover>
               </div>
-              <LanguageMenu />
+              <Link href="/help" aria-label="Help and support" title="Help and support" className={clsx('hidden h-9 w-9 place-items-center rounded-lg transition-colors duration-[var(--dur)] hover:bg-sunken sm:grid', pathname.startsWith('/help') ? 'bg-brand/10 text-brand' : 'text-muted hover:text-ink')}>
+                <LifeBuoy className="h-[18px] w-[18px]" />
+              </Link>
               <ThemeMenu />
               <button onClick={toggleInsights} aria-pressed={prefs.insightsOpen} aria-label={prefs.insightsOpen ? 'Hide insights panel' : 'Show insights panel'} title="Insights ( ] )"
-                className={clsx('hidden h-9 w-9 place-items-center rounded-lg transition-colors duration-[var(--dur)] hover:bg-sunken sm:grid', prefs.insightsOpen ? 'bg-brand/10 text-brand' : 'text-muted hover:text-ink')}>
+                className={clsx('hidden h-9 w-9 place-items-center rounded-lg transition-colors duration-[var(--dur)] hover:bg-sunken xl:grid', prefs.insightsOpen ? 'bg-brand/10 text-brand' : 'text-muted hover:text-ink')}>
                 <PanelRight className="h-[18px] w-[18px]" />
               </button>
               <div data-tour="account">
               <Popover label="Account" wide width="w-64" trigger={
                 <span className="flex items-center gap-2">
-                  <span className="grid h-8 w-8 place-items-center rounded-full bg-neon text-xs font-bold shadow-sm">{initialsOf(me.user.name)}</span>
+                  <span className="avatar-ring grid h-9 w-9 place-items-center rounded-full bg-neon text-xs font-bold shadow-sm">{initialsOf(me.user.name)}</span>
                   <span className="hidden max-w-[140px] text-left leading-tight xl:block">
                     <span className="block truncate text-sm font-medium text-ink" translate="no">{me.user.name}</span>
                     <span className="block truncate text-[11px] capitalize text-muted">{me.user.role.replace('_', ' ').toLowerCase()}</span>
@@ -261,8 +279,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                       <div className="mt-1 text-xs text-muted">{me.organization.name} · {me.user.role.replace('_', ' ').toLowerCase()}</div>
                     </div>
                     <div className="my-1 border-t border-line" />
+                    <LanguageChoices />
+                    <div className="my-1 border-t border-line" />
                     <Link href="/account/security" onClick={close} className="flex items-center gap-2 rounded-md px-3 py-2 hover:bg-sunken"><ShieldCheck className="h-4 w-4 text-muted" /> Account security</Link>
-                    <Link href="/settings/appearance" onClick={close} className="flex items-center gap-2 rounded-md px-3 py-2 hover:bg-sunken"><Palette className="h-4 w-4 text-muted" /> Theme Studio</Link>
+                    <Link href="/settings/appearance" onClick={close} className="flex items-center gap-2 rounded-md px-3 py-2 hover:bg-sunken"><Palette className="h-4 w-4 text-muted" /> Appearance &amp; themes</Link>
                     <Link href="/settings" onClick={close} className="flex items-center gap-2 rounded-md px-3 py-2 hover:bg-sunken"><Settings className="h-4 w-4 text-muted" /> Organization settings</Link>
                     <button onClick={() => { close(); startTour(); }} className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left hover:bg-sunken"><Compass className="h-4 w-4 text-muted" /> Take the product tour</button>
                     <button onClick={async () => { if (me.loginAs) { clearChatCache(me.user.id); return endLoginAs(); } await post('/auth/logout'); clearChatCache(me.user.id); router.replace('/login'); }} className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left hover:bg-sunken"><LogOut className="h-4 w-4 text-muted" /> Sign out</button>
@@ -274,7 +294,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           </header>
 
           <div className="flex min-h-0 flex-1">
-            <main id="main" key={pathname} className="anim-in mx-auto w-full min-w-0 max-w-[1440px] px-4 py-6 sm:px-6">
+            <main id="main" key={pathname} data-section={section} className="page-in mx-auto w-full min-w-0 max-w-[1440px] px-4 py-6 sm:px-6">
               {me.loginAs && <LoginAsBanner name={me.user.name} by={me.loginAs.by.name} />}
               {me.observing && (
                 <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-warn/40 bg-warn/10 px-4 py-2.5 text-sm" role="status" data-observing>
@@ -311,7 +331,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </div>
       </div>
       <CommandPalette open={palette} onClose={() => setPalette(false)} onToggleInsights={toggleInsights} onStartTour={startTour} />
-      {tour && (
+      {intro.show && <CinematicIntro me={me} onDone={intro.done} />}
+      {tour && !intro.show && (
         <ProductTour
           role={me.user.role}
           appName={me.branding?.appName || 'SampTrek'}

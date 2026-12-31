@@ -1,12 +1,13 @@
 'use client';
-import { AuthShell } from '@/components/auth-shell';
+import { AuthCard, AuthShell } from '@/components/auth-shell';
+import { AuthField } from '@/components/auth-field';
+import { LockKeyhole } from 'lucide-react';
 import Link from 'next/link';
 import { BrandLogo, useBrandedPage } from '@/components/brand-mark';
 import { FormEvent, useEffect, useState } from 'react';
 import { passwordProblems, PasswordRules } from '@/components/account/password-rules';
 import { ErrorBox, Loading } from '@/components/ui';
 import { get, post } from '@/lib/api';
-import { Label } from '@/components/help';
 
 interface Info { purpose: 'invite' | 'reset'; name: string; email: string; organization: string; mfa: boolean }
 
@@ -41,11 +42,11 @@ export default function SetPasswordPage() {
 
   const ok = passwordProblems(password, confirm).every((r) => r.ok);
   return (
-    <AuthShell>
-      <form onSubmit={submit} className="card w-full max-w-sm space-y-4 p-7">
+    <AuthShell variant="reset">
+      <AuthCard as="form" onSubmit={submit} className="space-y-4">
         <div>
           {brand && <BrandLogo brand={brand} />}
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight">{info?.purpose === 'invite' ? `Welcome to ${appName}` : 'Choose a new password'}</h1>
+          <h1 className="mt-2 text-2xl font-bold tracking-tight">{info?.purpose === 'invite' ? `Welcome to ${appName}` : 'Choose a new password'}</h1>
           {info && <p className="mt-1 text-sm text-muted">{info.purpose === 'invite' ? `Hi ${info.name}, choose a password for ${info.email} in ${info.organization.replace(/\.$/, '')}.` : `For ${info.email} in ${info.organization.replace(/\.$/, '')}. You'll be signed out everywhere else.`}</p>}
         </div>
         <ErrorBox error={error} />
@@ -54,20 +55,16 @@ export default function SetPasswordPage() {
         ) : (
           <>
             <input type="email" autoComplete="username" value={info.email} readOnly hidden />
-            <label className="block">
-              <Label>New password</Label>
-              <input className="input" type="password" autoComplete="new-password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} required />
-            </label>
-            <label className="block">
-              <Label>Type it again</Label>
-              <input className="input" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required />
-            </label>
+            <AuthField label="New password" icon={LockKeyhole} type="password" autoComplete="new-password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} required
+              state={!password ? 'idle' : passwordProblems(password, password).every((r) => r.ok) ? 'ok' : 'idle'} />
+            <AuthField label="Type it again" icon={LockKeyhole} type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required
+              state={!confirm ? 'idle' : confirm === password ? 'ok' : 'bad'} message={confirm && confirm !== password ? 'The two passwords don’t match yet.' : confirm ? 'Passwords match.' : undefined} />
             <PasswordRules password={password} confirm={confirm} />
-            <button className="btn-primary w-full" disabled={busy || !ok}>{busy ? 'Saving…' : info.purpose === 'invite' ? 'Set password and continue' : 'Save new password'}</button>
+            <button className="btn-primary shine-btn h-11 w-full" disabled={busy || !ok}>{busy ? 'Saving…' : info.purpose === 'invite' ? 'Set password and continue' : 'Save new password'}</button>
             {info.mfa && <p className="text-xs text-muted">You&rsquo;ll still enter the code from your authenticator app when you sign in.</p>}
           </>
         )}
-      </form>
+      </AuthCard>
     </AuthShell>
   );
 }

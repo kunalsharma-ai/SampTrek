@@ -7,7 +7,7 @@ import { z } from 'zod';
 /** Interface languages for staff and portal screens (docs/LANGUAGES.md). English is the source and the fallback. */
 export const LANGUAGE_IDS = ['en', 'hi', 'es'] as const;
 
-export const THEME_IDS = ['neon', 'midnight', 'arctic', 'emerald', 'obsidian', 'sapphire', 'aurora', 'graphite', 'solar'] as const;
+export const THEME_IDS = ['nebula', 'borealis', 'sunset', 'cyberpunk', 'ocean', 'prism', 'neon', 'midnight', 'arctic', 'emerald', 'obsidian', 'sapphire', 'aurora', 'graphite', 'solar'] as const;
 
 const hex = z.string().regex(/^#[0-9a-f]{6}$/i, 'Use a #rrggbb colour');
 const pct = z.number().int().min(0).max(100);
@@ -35,6 +35,9 @@ export const preferencesSchema = z
     favorites: z.array(navHref).max(20),
     language: z.enum(LANGUAGE_IDS),
     recentProjects: z.array(z.object({ id: z.string().min(1).max(64), code: z.string().max(40), name: z.string().max(200) })).max(8),
+    /** Animated scene behind pages and when the cinematic welcome plays (2026-12 redesign). */
+    backdrop: z.enum(['aurora', 'mesh', 'grid', 'plain']),
+    intro: z.enum(['every', 'daily', 'off']),
   })
   .partial()
   .strict();

@@ -22,6 +22,7 @@ export default {
         bad: v('bad'),
         info: v('info'),
         accent2: v('accent2'),
+        accent3: v('accent3'),
         sidebar: v('sidebar'),
         'sidebar-ink': v('sidebar-ink'),
         'sidebar-muted': v('sidebar-muted'),
