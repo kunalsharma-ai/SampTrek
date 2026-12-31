@@ -55,6 +55,7 @@ import { UsersModule } from './users/users.controller';
 import { FeatureAccessModule } from './feature-access/feature-access';
 import { VendorsModule } from './vendors/vendors.controller';
 import { StoryModule } from './story/story';
+import { GreetingsModule } from './greetings/greetings';
 import { MarketplaceModule } from './marketplace/catalogue.controller';
 
 @Module({
@@ -73,6 +74,7 @@ import { MarketplaceModule } from './marketplace/catalogue.controller';
     ClientsModule,
     VendorsModule,
     StoryModule,
+    GreetingsModule,
     MarketplaceModule,
     ProjectsModule,
     RecycleBinModule,
