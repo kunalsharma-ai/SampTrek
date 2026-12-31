@@ -1,6 +1,6 @@
 'use client';
 import clsx from 'clsx';
-import { Building2, Compass, CornerDownLeft, FolderKanban, Moon, Palette, PanelLeft, PanelRight, Search, Sun, Truck, Zap } from 'lucide-react';
+import { Building2, Clock, Compass, Star, CornerDownLeft, FolderKanban, Moon, Palette, PanelLeft, PanelRight, Search, Sun, Truck, Zap } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { canEdit, useMe } from '@/components/me';
@@ -8,7 +8,7 @@ import { useTheme } from '@/components/theme';
 import { get } from '@/lib/api';
 import { THEMES } from '@/lib/theme';
 import { hasFeature } from '@/lib/types';
-import { NAV, visibleNav } from './nav';
+import { activeItem, NAV_GROUP_LABEL, readRecent, visibleNav } from './nav';
 
 interface Cmd { id: string; group: string; label: string; hint?: string; icon: React.ComponentType<{ className?: string }>; run: () => void; keywords?: string }
 interface Lookups { clients: { id: string; name: string; code: string }[]; vendors: { id: string; name: string; code: string }[] }
@@ -63,10 +63,18 @@ export function CommandPalette({ open, onClose, onToggleInsights, onStartTour }:
     router.push(href);
   };
 
+  // Recently visited menu pages (no project or client names), read each time search opens.
+  const [recent, setRecent] = useState<string[]>([]);
+  useEffect(() => { if (open && me) setRecent(readRecent(me.user.id).filter((h) => h !== activeItem(window.location.pathname)?.href)); }, [open, me]);
+
   const commands = useMemo<Cmd[]>(() => {
     const dark = prefs.mode === 'dark';
+    const pages = visibleNav(me?.user.role, me?.features);
+    const page = (h: string) => pages.find((n) => n.href === h);
     const cmds: Cmd[] = [
-      ...visibleNav(me?.user.role, me?.features).map((n) => ({ id: `nav-${n.href}`, group: 'Go to', label: n.label, icon: n.icon, run: go(n.href), keywords: n.keywords })),
+      ...prefs.favorites.map(page).filter((n) => !!n).map((n) => ({ id: `fav-${n.href}`, group: 'Favourites', label: n.label, hint: NAV_GROUP_LABEL[n.group] ?? undefined, icon: Star, run: go(n.href) })),
+      ...recent.filter((h) => !prefs.favorites.includes(h)).map(page).filter((n) => !!n).slice(0, 5).map((n) => ({ id: `recent-${n.href}`, group: 'Recently visited', label: n.label, hint: NAV_GROUP_LABEL[n.group] ?? undefined, icon: Clock, run: go(n.href) })),
+      ...pages.map((n) => ({ id: `nav-${n.href}`, group: 'Go to', label: n.label, hint: NAV_GROUP_LABEL[n.group] ?? undefined, icon: n.icon, run: go(n.href), keywords: `${n.keywords ?? ''} ${NAV_GROUP_LABEL[n.group] ?? ''}` })),
       ...(canEdit(me) ? [{ id: 'project-templates', group: 'Actions', label: 'Project templates', icon: Zap, run: go('/projects/templates') }] : []),
       ...(canEdit(me) && hasFeature(me, 'projects.create') ? [{ id: 'new-project', group: 'Actions', label: 'Create project', icon: Zap, run: go('/projects/new'), keywords: 'new add' }] : []),
       { id: 'mode', group: 'Actions', label: dark ? 'Switch to light mode' : 'Switch to dark mode', icon: dark ? Sun : Moon, run: () => { update({ mode: dark ? 'light' : 'dark' }); onClose(); }, keywords: 'theme appearance' },
@@ -76,16 +84,17 @@ export function CommandPalette({ open, onClose, onToggleInsights, onStartTour }:
       ...THEMES.map((t) => ({ id: `theme-${t.id}`, group: 'Themes', label: `Theme: ${t.name}`, hint: t.mood, icon: Palette, run: () => { update({ theme: t.id }); onClose(); }, keywords: 'appearance colour color' })),
     ];
     for (const p of projects) cmds.push({ id: `p-${p.id}`, group: 'Projects', label: `${p.projectCode} · ${p.name}`, icon: FolderKanban, run: go(`/projects/${p.id}`) });
-    for (const c of lookups?.clients ?? []) cmds.push({ id: `c-${c.id}`, group: 'Clients', label: c.name, hint: c.code, icon: Building2, run: go(`/reports?clientId=${c.id}`), keywords: c.code });
-    for (const v of lookups?.vendors ?? []) cmds.push({ id: `v-${v.id}`, group: 'Vendors', label: v.name, hint: v.code, icon: Truck, run: go(`/reports?vendorId=${v.id}`), keywords: v.code });
+    for (const c of lookups?.clients ?? []) cmds.push({ id: `c-${c.id}`, group: 'Clients', label: c.name, hint: c.code, icon: Building2, run: go(`/clients/${c.id}`), keywords: c.code });
+    for (const v of lookups?.vendors ?? []) cmds.push({ id: `v-${v.id}`, group: 'Vendors', label: v.name, hint: v.code, icon: Truck, run: go(`/vendors/${v.id}`), keywords: v.code });
     return cmds;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prefs.mode, prefs.sidebarCollapsed, prefs.insightsOpen, projects, lookups, me]);
+  }, [prefs.mode, prefs.sidebarCollapsed, prefs.insightsOpen, prefs.favorites, recent, projects, lookups, me]);
 
   const results = useMemo(() => {
     const term = norm(q.trim());
-    if (!term) return commands.filter((c) => c.group === 'Go to' || c.group === 'Actions' || c.group === 'Projects');
+    if (!term) return commands.filter((c) => ['Favourites', 'Recently visited', 'Go to', 'Actions', 'Projects'].includes(c.group));
     return commands
+      .filter((c) => c.group !== 'Favourites' && c.group !== 'Recently visited')
       .map((c) => ({ c, s: c.group === 'Projects' ? 2 : Math.max(score(term, c.label), score(term, c.keywords ?? '') && 1) }))
       .filter((x) => x.s > 0)
       .sort((a, b) => b.s - a.s)
