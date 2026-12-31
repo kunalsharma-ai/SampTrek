@@ -18,6 +18,8 @@ import { DashboardWidgetsController } from './dashboard-widgets';
 import { DashboardBoardController } from './dashboard-board';
 import { VendorsModule } from '../vendors/vendors.controller';
 import { DAY, iso, periods, periodSchema, seriesSchema } from './period';
+import { redirects24h } from './redirect-counts';
+import { statusCounts } from '../prisma/session-totals';
 
 function kpis(r: SummaryRow | undefined) {
   return { revenue: r?.revenue ?? 0, cost: r?.payout ?? 0, profit: r?.profit ?? 0, clicks: r?.clicks ?? 0, completes: r?.completes ?? 0, currencies: r?.currencies ?? [] };
@@ -87,15 +89,19 @@ export class DashboardController {
   async dashboard(@CurrentUser() u: AuthUser, @Query(new ZodPipe(periodSchema)) q: z.infer<typeof periodSchema>) {
     const org = u.organizationId;
     const per = periods(q);
-    const [cur, prev, byVendor, byProject, byClient, finance] = await Promise.all([
+    // Everything at once (speed work 2026-12-31): the all-time overview used to wait for the period figures.
+    const [cur, prev, byVendor, byProject, byClient, finance, toBase, payables, overview, rates] = await Promise.all([
       this.reports.summary(org, { from: per.from, to: per.to }, null),
       this.reports.summary(org, { from: per.prevFrom, to: per.prevTo }, null),
       this.reports.summary(org, { from: per.from, to: per.to }, 'vendor'),
       this.reports.summary(org, { from: per.from, to: per.to }, 'project'),
       this.reports.summary(org, { from: per.from, to: per.to }, 'client'),
       this.finance.financeTiles(org),
+      this.payables.converter(org),
+      this.payables.summary(org),
+      this.overview(org),
+      this.reports.rateTable(org),
     ]);
-    const [toBase, payables] = await Promise.all([this.payables.converter(org), this.payables.summary(org)]);
     const c = kpis(cur[0]);
     const p = kpis(prev[0]);
     const top = (rows: SummaryRow[]) =>
@@ -104,7 +110,6 @@ export class DashboardController {
         .sort((a, b) => b.revenue - a.revenue || b.completes - a.completes)
         .slice(0, 5)
         .map((r) => ({ id: r.key, label: r.label, sublabel: r.sublabel, revenue: r.revenue, profit: r.profit, completes: r.completes, clicks: r.clicks, currencies: r.currencies }));
-    const overview = await this.overview(org);
     return {
       ...overview,
       period: {
@@ -122,7 +127,7 @@ export class DashboardController {
           completes: trend(c.completes, p.completes),
         },
         /** The money KPIs in the reporting currency, so currencies are never mixed. */
-        converted: converted(cur[0], prev[0], (await this.reports.rateTable(org)).base),
+        converted: converted(cur[0], prev[0], rates.base),
       },
       finance: Object.fromEntries(Object.entries(finance).map(([k, t]) => [k, { ...t, base: toBase(t.byCurrency) }])),
       payables: { unbilled: payables.totals.unbilled, due: payables.totals.due, paid: payables.totals.paid },
@@ -228,12 +233,8 @@ export class DashboardController {
         _sum: { revenue: true, payout: true },
         _count: { _all: true },
       }),
-      this.prisma.respondentSession.groupBy({ by: ['status'], where: { organizationId: org, isTest: false }, _count: { _all: true } }),
-      this.prisma.redirectExecution.groupBy({
-        by: ['usedFallback'],
-        where: { createdAt: { gte: new Date(Date.now() - 24 * 3600_000) }, session: { organizationId: org } },
-        _count: { _all: true },
-      }),
+      statusCounts(this.prisma, org),
+      redirects24h(this.prisma, org),
       this.prisma.callbackDelivery.groupBy({ by: ['state'], where: { organizationId: org }, _count: { _all: true } }),
     ]);
     const revenue = Number(money._sum.revenue ?? 0);
@@ -253,10 +254,7 @@ export class DashboardController {
       clicks,
       completes: money._count._all,
       sessionsByStatus: Object.fromEntries(sessionsByStatus.map((s) => [s.status, s._count._all])),
-      redirectHealth24h: {
-        total: recentRedirects.reduce((a, r) => a + r._count._all, 0),
-        fallbacks: recentRedirects.find((r) => r.usedFallback)?._count._all ?? 0,
-      },
+      redirectHealth24h: { total: recentRedirects.total, fallbacks: recentRedirects.fallbacks },
       callbacks: Object.fromEntries(callbackStates.map((c) => [c.state, c._count._all])),
       liveProjects: live.map((p) => ({
         id: p.id,
@@ -295,7 +293,7 @@ export class DashboardController {
         _count: { _all: true },
       }),
       this.prisma.callbackDelivery.count({ where: { organizationId: org, state: { in: ['FAILED', 'DEAD_LETTER'] } } }),
-      this.prisma.redirectExecution.count({ where: { usedFallback: true, createdAt: { gte: day }, session: { organizationId: org } } }),
+      redirects24h(this.prisma, org).then((r) => r.fallbacks),
       this.prisma.auditEvent.findMany({ where: { organizationId: org, action: { not: 'auth.sign_in' } }, orderBy: { createdAt: 'desc' }, take: 8 }),
       this.prisma.wonBid.count({ where: { organizationId: org, status: 'NEW' } }),
     ]);
@@ -305,7 +303,7 @@ export class DashboardController {
         select: { id: true, version: true, scheduleError: true, project: { select: { id: true, projectCode: true } } },
         take: 5,
       }),
-      this.prisma.redirectExecution.count({ where: { apiFallback: true, createdAt: { gte: day }, session: { organizationId: org } } }),
+      redirects24h(this.prisma, org).then((r) => r.apiFallbacks),
       this.prisma.ticket.groupBy({ by: ['kind'], where: { organizationId: org, status: 'OPEN' }, _count: { _all: true } }),
       this.prisma.sharedFile.findMany({ where: { organizationId: org, kind: 'COMPLIANCE', expiresAt: { lte: new Date(Date.now() + 30 * 86_400_000) } }, select: { id: true, name: true, expiresAt: true, vendor: { select: { id: true, name: true } } }, orderBy: { expiresAt: 'asc' }, take: 5 }),
       this.prisma.vendorApplication.count({ where: { organizationId: org, status: 'PENDING' } }),

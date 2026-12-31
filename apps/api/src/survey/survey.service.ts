@@ -885,6 +885,7 @@ export class SurveyService {
     await this.prisma.redirectExecution.create({
       data: {
         sessionId: session.id,
+        organizationId: session.organizationId,
         status,
         ruleSource: result.ruleSource,
         versionId: version?.id,

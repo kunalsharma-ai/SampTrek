@@ -6,6 +6,7 @@
  */
 import type { Prisma } from '@prisma/client';
 import type { PrismaService } from './prisma.service';
+import { aggregate, mdate, numOut, rowsByIds } from './agg';
 
 type Key = 'approval' | 'invoiceId' | 'vendorBillId' | 'vendorAllocationId' | 'projectCountryId' | 'projectId' | 'status' | 'organizationId';
 
@@ -39,6 +40,20 @@ export async function sessionGroups(db: Db, where: Prisma.RespondentSessionWhere
 export async function currencyOf(db: Db, countryIds: (string | null | undefined)[]): Promise<Map<string, string>> {
   const ids = [...new Set(countryIds.filter((x): x is string => !!x))];
   if (!ids.length) return new Map();
-  const rows = await db.projectCountry.findMany({ where: { id: { in: ids } }, select: { id: true, currency: true } });
-  return new Map(rows.map((r) => [r.id, r.currency]));
+  // Plain $in lookup: Prisma's `in` becomes one $or branch per id, slow with thousands (speed work 2026-12-31).
+  const rows = await rowsByIds<{ currency: string }>(db.projectCountry, ids, ['currency']);
+  return new Map([...rows.values()].map((r) => [r.id, r.currency]));
+}
+
+/**
+ * Live (non-test) sessions per status, all time or since a moment, in the shape Prisma's groupBy
+ * gives. A plain pipeline so MongoDB can answer from an index: Prisma's own groupBy wraps the filter
+ * in $expr, which read every session and took over a second for 420,000 (speed work 2026-12-31).
+ */
+export async function statusCounts(db: Pick<PrismaService, 'respondentSession'>, organizationId: string, since?: Date): Promise<{ status: string; _count: { _all: number } }[]> {
+  const rows = await aggregate<{ _id: string; n: unknown }>(db.respondentSession, [
+    { $match: { organizationId, isTest: false, ...(since ? { startedAt: { $gte: mdate(since) } } : {}) } },
+    { $group: { _id: '$status', n: { $sum: 1 } } },
+  ]);
+  return rows.filter((r) => r._id != null).map((r) => ({ status: r._id, _count: { _all: numOut(r.n) } }));
 }

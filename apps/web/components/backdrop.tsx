@@ -1,4 +1,5 @@
 'use client';
+import { useEffect } from 'react';
 import { useTheme } from '@/components/theme';
 import type { Backdrop as Kind } from '@/lib/theme';
 
@@ -7,9 +8,21 @@ import type { Backdrop as Kind } from '@/lib/theme';
  * Aurora (slow drifting colour light), Mesh (still gradient mesh), Grid (futuristic floor) or Plain.
  * Drawn in the theme's three accents. Fixed, behind everything, never catches clicks.
  */
+let shown = 0;
+
 export function Backdrop({ kind }: { kind?: Kind }) {
   const { prefs } = useTheme();
   const k = kind ?? prefs.backdrop;
+  // Marks the body while a scene is shown, so CSS can drop the plain wash under it without a
+  // `body:has(...)` selector (those are re-checked on every change anywhere in the page).
+  useEffect(() => {
+    if (k === 'plain') return;
+    shown++;
+    document.body.classList.add('has-backdrop');
+    return () => {
+      if (--shown === 0) document.body.classList.remove('has-backdrop');
+    };
+  }, [k]);
   if (k === 'plain') return null;
   if (k === 'mesh') return <div className="st-backdrop mesh" aria-hidden />;
   if (k === 'grid') {

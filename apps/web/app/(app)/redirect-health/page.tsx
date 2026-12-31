@@ -102,7 +102,8 @@ export default function RedirectHealthPage() {
 
   useEffect(() => {
     load();
-    const t = setInterval(load, 60_000);
+    // Not while the tab is in the background (speed work 2026-12-31).
+    const t = setInterval(() => document.visibilityState === 'visible' && load(), 60_000);
     return () => clearInterval(t);
   }, [load]);
 

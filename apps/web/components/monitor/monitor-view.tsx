@@ -115,6 +115,8 @@ export function AlertsList({ alerts, editable, onChange, showProject = true }: {
   );
 }
 
+const MARKETS_STEP = 60;
+
 /** Live markets with pace, incidence and LOI; expand a row for its vendor links. */
 export function MarketsTable({ markets, editable, onChange, showProject = true, settings }: { markets: MarketView[]; editable: boolean; onChange: () => void; showProject?: boolean; settings?: Record<string, number> }) {
   const irDrop = settings?.irDropPct ?? 30;
@@ -122,6 +124,9 @@ export function MarketsTable({ markets, editable, onChange, showProject = true, 
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
+  // A busy organisation has hundreds of live markets: drawing them all at once (23,000 page elements
+  // for 900 markets) froze the page for a second. Show them in steps (speed work 2026-12-31).
+  const [shown, setShown] = useState(MARKETS_STEP);
   const toggle = async (m: MarketView, aid: string, status: string) => {
     setBusy(aid);
     setError(null);
@@ -149,7 +154,7 @@ export function MarketsTable({ markets, editable, onChange, showProject = true, 
             </tr>
           </thead>
           <tbody>
-            {markets.map((m) => {
+            {markets.slice(0, shown).map((m) => {
               const key = m.country.id;
               const loi = m.metrics.medianLoiMinutes;
               const lowIr = m.ir != null && m.ir < m.country.irPercent * (1 - irDrop / 100);
@@ -228,6 +233,13 @@ export function MarketsTable({ markets, editable, onChange, showProject = true, 
           </tbody>
         </table>
       </div>
+      {markets.length > shown && (
+        <div className="mt-3 flex flex-wrap items-center justify-center gap-3 text-sm text-muted">
+          <span>Showing {shown} of {markets.length} markets</span>
+          <button className="btn-ghost px-3 py-1.5 text-xs" onClick={() => setShown((n) => n + MARKETS_STEP)}>Show {Math.min(MARKETS_STEP, markets.length - shown)} more</button>
+          <button className="btn-ghost px-3 py-1.5 text-xs" onClick={() => setShown(markets.length)}>Show all</button>
+        </div>
+      )}
     </>
   );
 }

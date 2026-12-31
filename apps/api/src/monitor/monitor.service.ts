@@ -12,6 +12,7 @@ import { runAutoPause } from './auto-pause';
 import { RoutingService } from './routing.service';
 import { ForecastMarketIn, forecastProject, marginFloorOf, marginRules, ProjectForecast } from './forecast';
 import { aggregate, countIf, dateOut, mdate, msBetween, numOut, percentileCont } from '../prisma/agg';
+import { cachesOn } from '../prisma/report-epoch';
 
 type Fetcher = (url: string, init: RequestInit) => Promise<{ status: number }>;
 
@@ -63,18 +64,42 @@ export class MonitorService {
   }
 
   /** Counts per market (group = country) or per vendor link (group = allocation) for live projects. */
-  private async metrics(org: string, group: 'country' | 'allocation', projectId: string | undefined, now: Date): Promise<Map<string, Row>> {
+  /**
+   * Metrics per market and per vendor link from one pass over the sessions (speed work 2026-12-31:
+   * it used to read every session of every live project twice, once per grouping). A market is the
+   * sum of its vendor links. Screens that open at the same moment (Monitor and its reallocation
+   * card) share one read, and it is kept for 10 seconds.
+   */
+  private metricsBoth(org: string, projectId: string | undefined, now: Date): Promise<{ country: Map<string, Row>; allocation: Map<string, Row> }> {
+    const key = `${org}|${projectId ?? ''}`;
+    if (!cachesOn()) return this.metricsNow(org, projectId, now);
+    const running = this.metricsRunning.get(key);
+    if (running && Math.abs(running.now - now.getTime()) < 10_000) return running.p;
+    const p = this.metricsNow(org, projectId, now);
+    // Kept 10 seconds after it is read: the Monitor page asks for its reallocation card right after.
+    p.then(
+      () => setTimeout(() => this.metricsRunning.get(key)?.p === p && this.metricsRunning.delete(key), 10_000).unref?.(),
+      () => this.metricsRunning.get(key)?.p === p && this.metricsRunning.delete(key),
+    );
+    this.metricsRunning.set(key, { now: now.getTime(), p });
+    return p;
+  }
+  private readonly metricsRunning = new Map<string, { now: number; p: Promise<{ country: Map<string, Row>; allocation: Map<string, Row> }> }>();
+
+  private async metricsNow(org: string, projectId: string | undefined, now: Date) {
     const d24 = mdate(new Date(now.getTime() - 24 * 3_600_000));
     const d72 = mdate(new Date(now.getTime() - 72 * 3_600_000));
+    const country = new Map<string, Row>();
+    const allocation = new Map<string, Row>();
     const live = await this.prisma.project.findMany({ where: { organizationId: org, status: 'LIVE', ...(projectId ? { id: projectId } : {}) }, select: { id: true } });
-    if (!live.length) return new Map();
-    const raw = await aggregate<{ _id: string | null; completes: number; terminates: number; entries24h: number; quality24h: number; dropped24h: number; completes72h: number; firstEntryAt: unknown; lastEntryAt: unknown; lois: number[] }>(
+    if (!live.length) return { country, allocation };
+    const raw = await aggregate<{ _id: { c: string | null; a: string | null }; completes: number; terminates: number; entries24h: number; quality24h: number; dropped24h: number; completes72h: number; firstEntryAt: unknown; lastEntryAt: unknown; lois: number[] }>(
       this.prisma.respondentSession,
       [
         { $match: { organizationId: org, isTest: false, projectId: { $in: live.map((p) => p.id) } } },
         {
           $group: {
-            _id: group === 'country' ? '$projectCountryId' : '$vendorAllocationId',
+            _id: { c: '$projectCountryId', a: '$vendorAllocationId' },
             completes: countIf({ $eq: ['$status', 'COMPLETE'] }),
             terminates: countIf({ $eq: ['$status', 'TERMINATE'] }),
             entries24h: countIf({ $gte: ['$startedAt', d24] }),
@@ -89,21 +114,30 @@ export class MonitorService {
         },
       ],
     );
-    const rows = raw
-      .filter((r) => r._id != null)
-      .map((r) => ({
-        key: r._id!,
-        completes: numOut(r.completes),
-        terminates: numOut(r.terminates),
-        entries24h: numOut(r.entries24h),
-        quality24h: numOut(r.quality24h),
-        dropped24h: numOut(r.dropped24h),
-        completes72h: numOut(r.completes72h),
-        firstEntryAt: dateOut(r.firstEntryAt),
-        lastEntryAt: dateOut(r.lastEntryAt),
-        medianLoiMinutes: percentileCont((r.lois ?? []).map(numOut), 0.5),
-      }));
-    return new Map(rows.map((r) => [r.key, { ...r, target: 0 }]));
+    type Acc = Omit<Row, 'medianLoiMinutes'> & { lois: number[] };
+    const accC = new Map<string, Acc>();
+    const accA = new Map<string, Acc>();
+    const minDate = (a: Date | null, b: Date | null) => (!a ? b : !b ? a : a < b ? a : b);
+    const maxDate = (a: Date | null, b: Date | null) => (!a ? b : !b ? a : a > b ? a : b);
+    for (const r of raw) {
+      const part = {
+        completes: numOut(r.completes), terminates: numOut(r.terminates), entries24h: numOut(r.entries24h), quality24h: numOut(r.quality24h),
+        dropped24h: numOut(r.dropped24h), completes72h: numOut(r.completes72h), firstEntryAt: dateOut(r.firstEntryAt), lastEntryAt: dateOut(r.lastEntryAt), lois: (r.lois ?? []).map(numOut),
+      };
+      for (const [map, key] of [[accC, r._id?.c], [accA, r._id?.a]] as const) {
+        if (key == null) continue;
+        const a = map.get(key);
+        if (!a) { map.set(key, { key, target: 0, ...part, lois: [...part.lois] }); continue; }
+        a.completes += part.completes; a.terminates += part.terminates; a.entries24h += part.entries24h; a.quality24h += part.quality24h;
+        a.dropped24h += part.dropped24h; a.completes72h += part.completes72h;
+        a.firstEntryAt = minDate(a.firstEntryAt, part.firstEntryAt); a.lastEntryAt = maxDate(a.lastEntryAt, part.lastEntryAt);
+        for (const l of part.lois) a.lois.push(l);
+      }
+    }
+    for (const [src, dst] of [[accC, country], [accA, allocation]] as const) {
+      for (const [k, { lois, ...a }] of src) dst.set(k, { ...a, medianLoiMinutes: percentileCont(lois, 0.5) });
+    }
+    return { country, allocation };
   }
 
   /** Live markets with their vendor links, metrics and pace. */
@@ -118,7 +152,7 @@ export class MonitorService {
       },
       orderBy: [{ project: { projectCode: 'asc' } }, { countryCode: 'asc' }],
     });
-    const [byCountry, byAlloc] = await Promise.all([this.metrics(org, 'country', projectId, now), this.metrics(org, 'allocation', projectId, now)]);
+    const { country: byCountry, allocation: byAlloc } = await this.metricsBoth(org, projectId, now);
     const empty = (target: number): Metrics => ({ target, completes: 0, terminates: 0, entries24h: 0, quality24h: 0, dropped24h: 0, completes72h: 0, firstEntryAt: null, lastEntryAt: null, medianLoiMinutes: null });
     const share = (a: number, b: number) => (b ? Math.round((a / b) * 1000) / 10 : null);
     return countries.map((c) => {

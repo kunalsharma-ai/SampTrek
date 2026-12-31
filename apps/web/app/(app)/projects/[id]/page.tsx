@@ -4,36 +4,17 @@ import { RenameProject } from '@/components/project/rename-project';
 import { CancelProject, SampbidxPanel } from '@/components/project/sampbidx-panel';
 import { Copyable } from '@/components/copy';
 import clsx from 'clsx';
+import dynamic from 'next/dynamic';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { canEdit, useMe } from '@/components/me';
 import { CountriesTab } from '@/components/project/countries-tab';
-import { FilesTab } from '@/components/project/files-tab';
-import { FinanceTab } from '@/components/project/finance-tab';
 import { ForecastPanel } from '@/components/project/forecast-panel';
-import { HistoryTab } from '@/components/project/history-tab';
-import { TeamTab } from '@/components/project/team-tab';
 import { SaveTemplate } from '@/components/project/save-template';
 import { AlertTriangle, Ban, BadgeCheck, Database, CircleSlash, Clock, CopyPlus, Gauge, Trash2, Hourglass, LayoutTemplate, MonitorPlay, Pencil, Percent, Rabbit, Route, ShieldAlert, X } from 'lucide-react';
-import { RedirectsPopup } from '@/components/project/redirects-popup';
-import { RespondentReport } from '@/components/project/vendor-report';
-import { DashboardLinksPopup } from '@/components/project/dashboard-links';
 import { StatusMenu } from '@/components/project/status-menu';
 import { CloneProject } from '@/components/project/clone-project';
 import { DeleteProject } from '@/components/project/delete-project';
-import { MonitorTab } from '@/components/project/monitor-tab';
-import { MarketplaceTab } from '@/components/project/marketplace-tab';
-import { QuotasTab } from '@/components/project/quotas-tab';
-import { QaStudio } from '@/components/project/qa-studio';
-import { RedirectsTab } from '@/components/project/redirects-tab';
-import { RespondentPagesTab } from '@/components/project/respondent-pages-tab';
-import { AnswersView } from '@/components/project/answers-view';
-import { SampleonTab } from '@/components/project/sampleon-tab';
-import { SecurityTab } from '@/components/project/security-tab';
-import { SessionsTab } from '@/components/project/sessions-tab';
-import { VendorsTab } from '@/components/project/vendors-tab';
-import { UniqueLinksTab } from '@/components/project/unique-links-tab';
-import { ClientLinksTab } from '@/components/project/client-links-tab';
 import type { ProjectDetail } from '@/components/project/types';
 import { ErrorBox, Loading, PageHeader, money } from '@/components/ui';
 import { InfoTip } from '@/components/help';
@@ -43,6 +24,32 @@ import { flag } from '@/lib/countries';
 import { hasFeature, SECURITY_LABELS } from '@/lib/types';
 
 const TABS = ['Dashboard', 'Overview', 'Marketplace', 'Client unique links', 'Vendors & links', 'Vendor unique links', 'Quotas & monitor', 'SampAudience', 'Gate & security', 'Respondent pages', 'Redirects', 'QA studio', 'Respondents', 'Answers', 'Reconcile & invoice', 'Files & requests', 'Team', 'History'] as const;
+// Each tab's code loads when the tab is first opened, so the project page opens with only the
+// Overview (speed work 2026-12-31: the page loaded 321 kB of script for every tab at once).
+const TabLoading = () => <Loading />;
+const FilesTab = dynamic(() => import('@/components/project/files-tab').then((m) => m.FilesTab), { loading: TabLoading });
+const FinanceTab = dynamic(() => import('@/components/project/finance-tab').then((m) => m.FinanceTab), { loading: TabLoading });
+const HistoryTab = dynamic(() => import('@/components/project/history-tab').then((m) => m.HistoryTab), { loading: TabLoading });
+const TeamTab = dynamic(() => import('@/components/project/team-tab').then((m) => m.TeamTab), { loading: TabLoading });
+const MonitorTab = dynamic(() => import('@/components/project/monitor-tab').then((m) => m.MonitorTab), { loading: TabLoading });
+const MarketplaceTab = dynamic(() => import('@/components/project/marketplace-tab').then((m) => m.MarketplaceTab), { loading: TabLoading });
+const QuotasTab = dynamic(() => import('@/components/project/quotas-tab').then((m) => m.QuotasTab), { loading: TabLoading });
+const QaStudio = dynamic(() => import('@/components/project/qa-studio').then((m) => m.QaStudio), { loading: TabLoading });
+const RedirectsTab = dynamic(() => import('@/components/project/redirects-tab').then((m) => m.RedirectsTab), { loading: TabLoading });
+const RespondentPagesTab = dynamic(() => import('@/components/project/respondent-pages-tab').then((m) => m.RespondentPagesTab), { loading: TabLoading });
+const AnswersView = dynamic(() => import('@/components/project/answers-view').then((m) => m.AnswersView), { loading: TabLoading });
+const SampleonTab = dynamic(() => import('@/components/project/sampleon-tab').then((m) => m.SampleonTab), { loading: TabLoading });
+const SecurityTab = dynamic(() => import('@/components/project/security-tab').then((m) => m.SecurityTab), { loading: TabLoading });
+const SessionsTab = dynamic(() => import('@/components/project/sessions-tab').then((m) => m.SessionsTab), { loading: TabLoading });
+const VendorsTab = dynamic(() => import('@/components/project/vendors-tab').then((m) => m.VendorsTab), { loading: TabLoading });
+const UniqueLinksTab = dynamic(() => import('@/components/project/unique-links-tab').then((m) => m.UniqueLinksTab), { loading: TabLoading });
+const ClientLinksTab = dynamic(() => import('@/components/project/client-links-tab').then((m) => m.ClientLinksTab), { loading: TabLoading });
+const RedirectsPopup = dynamic(() => import('@/components/project/redirects-popup').then((m) => m.RedirectsPopup));
+const RespondentReport = dynamic(() => import('@/components/project/vendor-report').then((m) => m.RespondentReport));
+const DashboardLinksPopup = dynamic(() => import('@/components/project/dashboard-links').then((m) => m.DashboardLinksPopup));
+
+
+const TABS = ['Overview', 'Marketplace', 'Client unique links', 'Vendors & links', 'Vendor unique links', 'Quotas & monitor', 'SampAudience', 'Gate & security', 'Respondent pages', 'Redirects', 'QA studio', 'Respondents', 'Answers', 'Reconcile & invoice', 'Files & requests', 'Team', 'History'] as const;
 
 export default function ProjectPage() {
   const { id } = useParams<{ id: string }>();
