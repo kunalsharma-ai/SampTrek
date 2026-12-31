@@ -1,5 +1,6 @@
 import { hasFeature, type Features } from '@/lib/types';
-import { Briefcase, MessageCircle, CreditCard, Database, PieChart, Crown, Columns3, Activity, Route, MessagesSquare, ListChecks, ClipboardList, LifeBuoy, Sparkles, BarChart3, BookOpenCheck, Users, HandCoins, Building2, FolderKanban, FormInput, Percent, ReceiptText, Trash2, KeyRound, LayoutDashboard, Palette, PlugZap, Boxes, Settings, ShieldCheck, Stamp, ToggleRight, Trophy, Truck, type LucideIcon } from 'lucide-react';
+import type { SectionId } from '@/lib/sections';
+import { Radar, ChartNoAxesCombined, Wallet, Briefcase, MessageCircle, CreditCard, Database, PieChart, Crown, Columns3, Activity, Route, MessagesSquare, ListChecks, ClipboardList, LifeBuoy, Sparkles, BarChart3, BookOpenCheck, Users, HandCoins, Building2, FolderKanban, FormInput, Percent, ReceiptText, Trash2, KeyRound, LayoutDashboard, Palette, PlugZap, Boxes, Settings, ShieldCheck, Stamp, ToggleRight, Trophy, Truck, type LucideIcon } from 'lucide-react';
 
 export type NavGroup = 'Main' | 'Fieldwork' | 'Reports' | 'Finance' | 'Workspace' | 'Admin';
 export interface NavItem { href: string; label: string; icon: LucideIcon; group: NavGroup; keywords?: string; editorsOnly?: boolean; adminOnly?: boolean; feature?: string; superAdminOnly?: boolean }
@@ -12,7 +13,7 @@ export const NAV_GROUPS: NavGroup[] = ['Main', 'Fieldwork', 'Reports', 'Finance'
 /** Headings shown in the sidebar; null hides the heading. */
 export const NAV_GROUP_LABEL: Record<NavGroup, string | null> = { Main: null, Fieldwork: 'Projects & fieldwork', Reports: 'Report', Finance: 'Finance', Workspace: 'Work', Admin: 'Admin' };
 /** Icon of each main menu; its pages open under it as a sub menu (feedback 2026-11-18). */
-export const NAV_GROUP_ICON: Record<NavGroup, LucideIcon> = { Main: LayoutDashboard, Fieldwork: FolderKanban, Reports: BarChart3, Finance: ReceiptText, Workspace: Briefcase, Admin: Settings };
+export const NAV_GROUP_ICON: Record<NavGroup, LucideIcon> = { Main: LayoutDashboard, Fieldwork: Radar, Reports: ChartNoAxesCombined, Finance: Wallet, Workspace: Briefcase, Admin: Settings };
 
 export const NAV: NavItem[] = [
   { href: '/', label: 'Dashboard', icon: LayoutDashboard, group: 'Main', keywords: 'dashboard home command center overview', feature: 'dashboard' },
@@ -57,6 +58,65 @@ export const NAV: NavItem[] = [
   { href: '/settings/forms', label: 'Form gallery', icon: FormInput, group: 'Admin', keywords: 'smart forms controls components date picker select design system', superAdminOnly: true },
 ];
 
+/**
+ * One navigation config for the whole app (docs/NAVIGATION.md). The sidebar, the phone drawer, icon-only
+ * mode, menu search, Ctrl K search, favourites, recently visited pages, breadcrumbs, the header title
+ * and the page's feature gate all read NAV and NAV_SECTIONS. Pages never keep menu logic of their own.
+ */
+export interface NavSection {
+  /** Colour set (lib/sections.ts, app/experience.css). */
+  colour: SectionId;
+  /** Hover and entry animation of the section's icons (app/nav.css): each section moves its own way. */
+  motion: 'lift' | 'pulse' | 'bars' | 'flip' | 'wiggle' | 'spin';
+  /** One line under the heading in menu search and the breadcrumb tooltip. */
+  blurb: string;
+}
+export const NAV_SECTIONS: Record<NavGroup, NavSection> = {
+  Main: { colour: 'dashboard', motion: 'lift', blurb: 'Dashboard, clients, vendors and projects' },
+  Fieldwork: { colour: 'projects', motion: 'pulse', blurb: 'Live projects, traffic, quality and data' },
+  Reports: { colour: 'reports', motion: 'bars', blurb: 'Overall, client, vendor and conversion reports' },
+  Finance: { colour: 'finance', motion: 'flip', blurb: 'Client invoices and vendor payables' },
+  Workspace: { colour: 'workspace', motion: 'wiggle', blurb: 'Tasks, chat, requests, copilot and help' },
+  Admin: { colour: 'admin', motion: 'spin', blurb: 'Team, access, integrations and settings' },
+};
+
+/** The one menu entry a page belongs to: the longest matching address, so two entries are never lit together. */
+export function activeItem(pathname: string, items: NavItem[] = NAV): NavItem | undefined {
+  let best: NavItem | undefined;
+  for (const n of items) if (isActive(pathname, n.href) && (!best || n.href.length > best.href.length)) best = n;
+  return best;
+}
+
+export interface Crumb { label: string; href?: string }
+const DETAIL_LABEL: Record<string, string> = { new: 'New', templates: 'Templates', edit: 'Edit' };
+/** Breadcrumbs from the config: section › page › detail (for example Main › Clients › Client details). */
+export function breadcrumbsFor(pathname: string, items: NavItem[] = NAV): Crumb[] {
+  const item = activeItem(pathname, items);
+  if (!item) return [];
+  const crumbs: Crumb[] = [{ label: NAV_GROUP_LABEL[item.group] ?? 'Home', href: item.group === 'Main' ? '/' : undefined }, { label: item.label, href: item.href }];
+  if (item.href === '/') crumbs.shift();
+  const rest = pathname.slice(item.href.length).split('/').filter(Boolean);
+  if (rest.length) {
+    const singular = item.label.replace(/ies$/, 'y').replace(/s$/, '');
+    crumbs.push({ label: DETAIL_LABEL[rest[0]] ?? `${singular} details` });
+  }
+  return crumbs;
+}
+
+const fold = (s: string) => s.toLowerCase().normalize('NFKD');
+/** Menu search: label first, then section name and keywords. Searches only what this person may see. */
+export function searchNav(query: string, items: NavItem[]): NavItem[] {
+  const q = fold(query.trim());
+  if (!q) return [];
+  const scored = items.map((n) => {
+    const label = fold(n.label);
+    const s = label === q ? 5 : label.startsWith(q) ? 4 : label.split(/[\s&]+/).some((w) => w.startsWith(q)) ? 3 : label.includes(q) ? 2
+      : fold(`${NAV_GROUP_LABEL[n.group] ?? ''} ${n.keywords ?? ''}`).includes(q) ? 1 : 0;
+    return { n, s };
+  });
+  return scored.filter((x) => x.s > 0).sort((a, b) => b.s - a.s).map((x) => x.n);
+}
+
 export function isActive(pathname: string, href: string) {
   if (href === '/') return pathname === '/';
   if (href === '/projects') return pathname === '/projects' || (pathname.startsWith('/projects/') && !pathname.startsWith('/projects/new') && !pathname.startsWith('/projects/board') && !pathname.startsWith('/projects/recycle-bin'));
@@ -75,3 +135,22 @@ export const visibleNav = (role: string | undefined, features?: Features) =>
   NAV.filter((n) =>
     (!n.editorsOnly || role === 'ADMIN' || role === 'PROJECT_MANAGER') && (!n.adminOnly || role === 'ADMIN') &&
     (n.superAdminOnly ? !!features?.superAdmin : hasFeature({ features }, n.feature)));
+
+/**
+ * Recently visited pages, for Ctrl K search: menu pages only (never a project, client or vendor name),
+ * kept in this browser for each signed-in person. Shown only if the person may still see the page.
+ */
+const recentKey = (userId: string) => `samptrek:recent-pages:${userId}`;
+export function readRecent(userId: string): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(recentKey(userId)) ?? '[]');
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, 6) : [];
+  } catch {
+    return [];
+  }
+}
+export function recordRecent(userId: string, href: string) {
+  try {
+    localStorage.setItem(recentKey(userId), JSON.stringify([href, ...readRecent(userId).filter((h) => h !== href)].slice(0, 6)));
+  } catch { /* private window */ }
+}

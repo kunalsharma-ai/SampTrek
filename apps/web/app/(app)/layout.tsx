@@ -1,7 +1,7 @@
 'use client';
 import { LoginAsBanner } from '@/components/login-as-banner';
 import clsx from 'clsx';
-import { Bell, Compass, Eye, LifeBuoy, LogOut, Maximize2, Menu, Palette, PanelRight, Plus, Search, Settings, ShieldCheck, Sparkles, X } from 'lucide-react';
+import { Bell, ChevronRight, Compass, Eye, LifeBuoy, LogOut, Maximize2, Menu, Palette, PanelLeft, PanelRight, Plus, Search, Settings, ShieldCheck, Sparkles, X } from 'lucide-react';
 import { BrandIcon } from '@/components/brand-mark';
 import { Backdrop } from '@/components/backdrop';
 import { LogoLoader } from '@/components/logo-loader';
@@ -10,7 +10,8 @@ import { SECTION_ICON } from '@/components/section-icons';
 import { SECTIONS, sectionOf } from '@/lib/sections';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import '../nav.css';
 import { CopilotChat } from '@/components/copilot/chat';
 import { ChatProvider, clearChatCache, useChat } from '@/components/chat/chat-provider';
 import { canEdit, MeContext } from '@/components/me';
@@ -27,7 +28,7 @@ import { endLoginAs, FEATURES_EVENT, get, post } from '@/lib/api';
 import { PlanBlocked, FeatureOff } from '@/components/super-admin/plan-gate';
 import { applyDocumentBrand, DEFAULT_BRAND, orgTheme } from '@/lib/branding';
 import { hasFeature, isPortalRole, portalHome, type Features, type Me } from '@/lib/types';
-import { NAV, isActive } from '@/components/shell/nav';
+import { activeItem, breadcrumbsFor } from '@/components/shell/nav';
 import { SampConnectProvider, useLauncherPadding } from '@/components/sampconnect/sampconnect';
 
 const initialsOf = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('') || '?';
@@ -61,6 +62,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     if (me?.mfa?.setupRequired && pathname !== '/account/security') router.replace('/account/security');
   }, [me, pathname, router]);
   useEffect(() => setMobileNav(false), [pathname]);
+  const closeMobileNav = useCallback(() => setMobileNav(false), []);
+  // Page transition (docs/NAVIGATION.md): a short slide when you move to another section, a soft fade inside one.
+  const lastSection = useRef<string | null>(null);
+  const sectionNow = sectionOf(pathname);
+  const enter = lastSection.current && lastSection.current !== sectionNow ? 'section' : 'page';
+  useEffect(() => { lastSection.current = sectionNow; }, [sectionNow]);
 
   // Product tour: opens by itself after sign-in until the person finishes or skips it (docs/PRODUCT_TOUR.md).
   // "Remind me later" hides it until the next sign-in, in this browser tab only.
@@ -155,12 +162,15 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   useLanguagesAllowed(!me || hasFeature(me, 'languages'));
   if (!me) return <><Backdrop /><LogoLoader fullscreen label="Checking your session" /></>;
   // The page's feature, from the longest matching menu entry.
-  const pageFeature = NAV.filter((n) => n.feature && isActive(pathname, n.href)).sort((a, b) => b.href.length - a.href.length)[0]?.feature
-    ?? (pathname.startsWith('/projects/new') ? 'projects.create' : undefined);
+  // The page's feature and title come from the one navigation config (components/shell/nav.ts).
+  const navItem = activeItem(pathname);
+  const pageFeature = (pathname.startsWith('/projects/new') ? 'projects.create' : undefined) ?? navItem?.feature;
   const blocked = me.features?.block && !pathname.startsWith('/account') && !(me.features.block === 'SUBSCRIPTION_INACTIVE' && me.user.role === 'ADMIN' && pathname.startsWith('/settings/subscription'));
   const section = sectionOf(pathname);
   const SectionIcon = SECTION_ICON[section];
-  const pageLabel = NAV.filter((n) => isActive(pathname, n.href)).sort((a, b) => b.href.length - a.href.length)[0]?.label ?? SECTIONS[section].label;
+  const crumbs = breadcrumbsFor(pathname);
+  const pageLabel = crumbs.length ? crumbs[crumbs.length - 1].label : SECTIONS[section].label;
+  const trail = crumbs.slice(0, -1);
   const featureOff = !blocked && pageFeature && me.features && me.features.web[pageFeature] === false;
 
   return (
@@ -172,7 +182,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <a href="#main" className="sr-only z-50 rounded bg-panel px-3 py-2 focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Skip to content</a>
       <Backdrop />
       <div className="flex min-h-screen">
-        <ChatSidebar mobileOpen={mobileNav} onClose={() => setMobileNav(false)} wonBidsNew={insights?.wonBidsNew ?? 0} />
+        <ChatSidebar mobileOpen={mobileNav} onClose={closeMobileNav} wonBidsNew={insights?.wonBidsNew ?? 0} />
         {mobileNav && <div className="fixed inset-0 z-30 bg-black/40 lg:hidden" onClick={() => setMobileNav(false)} aria-hidden />}
 
         <div className="flex min-w-0 flex-1 flex-col">
@@ -182,11 +192,23 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               <Menu className="h-5 w-5" />
             </button>
             <Link href="/" className="shrink-0 lg:hidden" aria-label="Dashboard"><BrandIcon brand={me.branding ?? DEFAULT_BRAND} className="st-header-mark h-8 w-8" /></Link>
+            <button className="hdr-tool hidden lg:grid" onClick={() => update({ sidebarCollapsed: !prefs.sidebarCollapsed })} aria-label={prefs.sidebarCollapsed ? 'Show full menu' : 'Show menu as icons only'} title="Menu: icons only or full ( [ )">
+              <PanelLeft className="h-[18px] w-[18px]" />
+            </button>
             <div className="hidden min-w-0 items-center gap-2.5 md:flex">
-              <span className="sec-tile h-8 w-8 shrink-0 rounded-[10px]" aria-hidden><SectionIcon className="h-4 w-4" /></span>
+              <span key={section} className="sec-tile hdr-tile h-8 w-8 shrink-0 rounded-[10px]" aria-hidden><SectionIcon className="h-4 w-4" /></span>
               <span className="min-w-0 leading-tight">
-                <span className="hdr-kicker block truncate">{SECTIONS[section].label}</span>
-                <span className="block max-w-[220px] truncate text-sm font-semibold text-ink">{pageLabel}</span>
+                <nav aria-label="Breadcrumb" className="hdr-crumbs">
+                  <ol>
+                    {(trail.length ? trail : [{ label: SECTIONS[section].label }]).map((c, i) => (
+                      <li key={i}>
+                        {i > 0 && <ChevronRight className="h-3 w-3 shrink-0 opacity-60" aria-hidden />}
+                        {'href' in c && c.href ? <Link href={c.href}>{c.label}</Link> : <span>{c.label}</span>}
+                      </li>
+                    ))}
+                  </ol>
+                </nav>
+                <span key={pathname} className="hdr-title block max-w-[260px] truncate text-sm font-semibold text-ink" aria-current="page">{pageLabel}</span>
               </span>
             </div>
             <button
@@ -277,7 +299,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           </header>
 
           <div className="flex min-h-0 flex-1">
-            <main id="main" key={pathname} data-section={section} className="page-in mx-auto w-full min-w-0 max-w-[1440px] px-4 py-6 sm:px-6">
+            <main id="main" key={pathname} data-section={section} data-enter={enter} className="page-in mx-auto w-full min-w-0 max-w-[1440px] px-4 py-6 sm:px-6">
               {me.loginAs && <LoginAsBanner name={me.user.name} by={me.loginAs.by.name} />}
               {me.observing && (
                 <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-warn/40 bg-warn/10 px-4 py-2.5 text-sm" role="status" data-observing>
@@ -334,7 +356,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 /** The sidebar, with the unread team chat count on its menu item. */
 function ChatSidebar({ wonBidsNew, ...rest }: { mobileOpen: boolean; onClose: () => void; wonBidsNew: number }) {
   const chat = useChat();
-  return <Sidebar {...rest} badges={{ '/won-bids': wonBidsNew, '/chat': chat?.unread ?? 0 }} />;
+  const unread = chat?.unread ?? 0;
+  const badges = useMemo(() => ({ '/won-bids': wonBidsNew, '/chat': unread }), [wonBidsNew, unread]);
+  return <Sidebar {...rest} badges={badges} />;
 }
 
 /** Room under the page while the SampConnect launcher is on screen, so the end of every page scrolls clear of it. */
