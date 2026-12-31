@@ -1,7 +1,7 @@
 'use client';
 import { LoginAsBanner } from '@/components/login-as-banner';
 import clsx from 'clsx';
-import { Bell, Compass, Eye, LifeBuoy, LogOut, Maximize2, Menu, Palette, PanelRight, Plus, Search, Settings, ShieldCheck, Sparkles, Trophy, X } from 'lucide-react';
+import { Bell, Compass, Eye, LifeBuoy, LogOut, Maximize2, Menu, Palette, PanelRight, Plus, Search, Settings, ShieldCheck, Sparkles, X } from 'lucide-react';
 import { BrandIcon } from '@/components/brand-mark';
 import { Backdrop } from '@/components/backdrop';
 import { LogoLoader } from '@/components/logo-loader';
@@ -16,7 +16,6 @@ import { ChatProvider, clearChatCache, useChat } from '@/components/chat/chat-pr
 import { canEdit, MeContext } from '@/components/me';
 import { CommandPalette } from '@/components/shell/command-palette';
 import { InsightsPanel, type Insights } from '@/components/shell/insights-panel';
-import { sampbidxUrl } from '@/components/shell/nav';
 import { Popover } from '@/components/shell/popover';
 import { InfoTip } from '@/components/help';
 import { ProductTour } from '@/components/shell/product-tour';
@@ -201,25 +200,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               <kbd className="ml-auto hidden shrink-0 rounded border border-line px-1.5 text-[10px] lg:block">Ctrl K</kbd>
             </button>
             <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1">
-              {canEdit(me) && (
-                <Popover label="Create" wide trigger={<span className="flex items-center gap-1.5 px-1.5"><Plus className="h-[18px] w-[18px]" /><span className="hidden text-sm font-semibold xl:inline">Create</span></span>} width="w-64">
-                  {(close) => (
-                    <div className="p-1.5 text-sm" data-tour="create">
-                      {/* Projects are created from Projects → Create project only (one way in). */}
-                      {sampbidxUrl(me) ? (
-                        <a href={`${sampbidxUrl(me)}/bids/new`} target="_blank" rel="noopener noreferrer" onClick={close} className="flex items-start gap-3 rounded-lg px-3 py-2 hover:bg-sunken" data-section="reports">
-                          <span className="sec-tile mt-0.5 h-8 w-8 rounded-[10px]" aria-hidden><Trophy className="h-4 w-4" /></span>
-                          <span><span className="block font-medium">New bid</span><span className="block text-xs text-muted">Opens SampBidx, where bids live</span></span>
-                        </a>
-                      ) : (
-                        <div className="rounded-lg px-3 py-2 text-muted">
-                          <div className="font-medium">New bid</div>
-                          <div className="text-xs">Bids are created in SampBidx. An admin can add its address in Settings → Integrations.</div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </Popover>
+              {/* Create = new project only. Bids are not created in SampTrek: won bids still arrive from SampBidx as draft projects. */}
+              {canEdit(me) && hasFeature(me, 'projects.create') && (
+                <Link href="/projects/new" className="flex h-9 items-center gap-1.5 rounded-lg px-2 text-muted transition-colors duration-[var(--dur)] hover:bg-sunken hover:text-ink" aria-label="Create project" title="Create project" data-tour="create">
+                  <Plus className="h-[18px] w-[18px]" /><span className="hidden text-sm font-semibold xl:inline">Create</span>
+                </Link>
               )}
               {pathname !== '/copilot' && (
                 <button data-tour="copilot" onClick={() => setCopilot(!copilot)} aria-pressed={copilot} aria-label="AI copilot" title="AI copilot"
