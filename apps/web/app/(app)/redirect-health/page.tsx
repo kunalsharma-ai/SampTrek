@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { canEdit, useMe } from '@/components/me';
 import { Empty, ErrorBox, Loading, OutcomeChip, PageHeader, Section } from '@/components/ui';
 import { get, post } from '@/lib/api';
+import { Select } from '@/components/form/select';
 
 type Health = 'healthy' | 'watch' | 'failing' | 'idle';
 type WindowKey = '1h' | '24h' | '7d';
@@ -159,10 +160,10 @@ export default function RedirectHealthPage() {
           ))}
         </div>
         <label className="sr-only" htmlFor="rh-project">Project</label>
-        <select id="rh-project" className="input w-auto min-w-0 max-w-full py-1.5 text-sm" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+        <Select id="rh-project" className="input w-auto min-w-0 max-w-full py-1.5 text-sm" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
           <option value="">All projects</option>
           {allProjects.map((p) => <option key={p.id} value={p.id}>{p.projectCode} · {p.name}</option>)}
-        </select>
+        </Select>
         <button type="button" className="btn-ghost px-2.5 py-1.5 text-sm" onClick={load} disabled={loading} aria-label="Refresh"><RefreshCw className={clsx('h-4 w-4', loading && 'animate-spin')} /></button>
         {data && <span className="text-xs text-muted">Updated {new Date(data.window.to).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })} · refreshes every minute</span>}
       </div>

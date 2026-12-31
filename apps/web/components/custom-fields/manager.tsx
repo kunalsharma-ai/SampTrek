@@ -7,6 +7,7 @@ import { ErrorBox, Field, Loading, Section } from '@/components/ui';
 import { api, get, patch, post } from '@/lib/api';
 import { CUSTOM_FIELD_MODULES, CUSTOM_FIELD_TYPES, type CustomFieldDef, type CustomFieldModule, type CustomFieldType } from '@/lib/master-data';
 import { loadCustomFieldDefs, TYPE_ICON } from './custom-fields';
+import { Select } from '@/components/form/select';
 
 const TYPE_LABEL = Object.fromEntries(CUSTOM_FIELD_TYPES.map((t) => [t.id, t.label])) as Record<CustomFieldType, string>;
 const hasChoices = (t: CustomFieldType) => t === 'select' || t === 'multiselect';
@@ -109,9 +110,9 @@ function FieldEditor({ module, def, onSave, onCancel }: { module: CustomFieldMod
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="Field name *"><input className="input" autoFocus required maxLength={120} value={label} onChange={(e) => setLabel(e.target.value)} placeholder="e.g. Industry" /></Field>
         <Field label="Type" hint={def ? 'The type stays as it is once the field exists.' : undefined}>
-          <select className="input" value={type} disabled={!!def} onChange={(e) => setType(e.target.value as CustomFieldType)}>
+          <Select className="input" value={type} disabled={!!def} onChange={(e) => setType(e.target.value as CustomFieldType)}>
             {CUSTOM_FIELD_TYPES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
-          </select>
+          </Select>
         </Field>
       </div>
       {hasChoices(type) && (

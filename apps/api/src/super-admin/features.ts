@@ -24,6 +24,12 @@ export interface FeatureDef {
    * 'everyone' (default) for features people already use; 'admins' for features the Admin must allow first.
    */
   adminDefault?: AccessMode;
+  /**
+   * A feature added after plans were made: plans that include this feature get it too, unless the
+   * Super Admin switches it off for the organisation (plans store a list of keys, so older plans
+   * would otherwise lose something people already used).
+   */
+  impliedBy?: string;
   /** false: the Admin cannot change who gets it (they would lock themselves or everyone out). */
   adminControl?: boolean;
 }
@@ -76,6 +82,7 @@ export const FEATURES: FeatureDef[] = [
   { key: 'privacy', label: 'Privacy', group: 'Administration', summary: 'Retention, consent and erasure', roles: ADMIN, mobile: false },
   { key: 'branding', label: 'Branding', group: 'Administration', summary: 'White-label name, logo and colours on the app, emails and respondent pages', roles: ADMIN, mobile: false },
   { key: 'custom_domain', label: 'Own domain on links', group: 'Administration', summary: 'Survey links, redirects and respondent pages on the organisation’s own domain and name', roles: ADMIN, mobile: false },
+  { key: 'master_data', label: 'Master data', group: 'Administration', summary: 'Add, rename and hide dropdown options and custom fields (Settings → Master data and “+ Add new” in forms)', roles: EDITORS, mobile: false, impliedBy: 'projects' },
   { key: 'settings', label: 'Settings', group: 'Administration', summary: 'Organisation settings, security, sign-in', roles: STAFF, mobile: true, adminControl: false },
   { key: 'portal.client', label: 'Client portal', group: 'Portals', summary: 'Clients see their projects, invoices and files', roles: ['CLIENT_USER'], mobile: true },
   { key: 'portal.vendor', label: 'Vendor portal', group: 'Portals', summary: 'Vendors see links, respondents, bills and quotes', roles: ['VENDOR_USER'], mobile: true },
@@ -103,6 +110,8 @@ const ROUTES: [RegExp, string | null, string?][] = [
   [/^auth(\/|$)/, null],
   // The phone registers itself for push; what it is told about follows the person's role (push/push.ts).
   [/^push(\/|$)/, null],
+  // Cinematic greetings (greetings/greetings.ts): every staff member is greeted; admin routes check the role.
+  [/^greetings(\/|$)/, null],
   [/^super-admin(\/|$)/, 'super-admin'],
   // The organisation's own plan and payments: admins, also after the subscription ended (auth.guard.ts).
   [/^billing(\/|$)/, 'billing'],
@@ -175,7 +184,11 @@ const ROUTES: [RegExp, string | null, string?][] = [
   [/^project-drafts(\/|$)/, 'projects.create'],
   // The recycle bin of deleted projects (feedback 2026-11-23).
   [/^recycle-bin(\/|$)/, 'projects'],
-  [/^(projects|project-templates|quotes|callbacks|question-templates|security|custom-options|custom-fields)(\/|$)/, 'projects'],
+  // Everyone who fills in forms reads the options and custom fields; changing them is Master data.
+  [/^custom-options(\/|$)/, 'projects', 'GET'],
+  [/^custom-fields(\/|$)/, null, 'GET'],
+  [/^(custom-options|custom-fields)(\/|$)/, 'master_data'],
+  [/^(projects|project-templates|quotes|callbacks|question-templates|security)(\/|$)/, 'projects'],
 ];
 
 /** `path` is the Express route pattern, e.g. /api/v1/projects/:id. */

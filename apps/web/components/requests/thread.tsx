@@ -10,6 +10,7 @@ import { API_URL, authInit, ApiError, get, patch, post } from '@/lib/api';
 import { downloadFile } from '@/lib/download';
 import { flag } from '@/lib/countries';
 import { FILE_ACCEPT, fileSize, KIND_LABEL, PORTAL_STATUS_LABEL, RequestFull, RequestStatus, STATUS_LABEL, STATUS_TONE } from './types';
+import { Select } from '@/components/form/select';
 
 export function StatusPill({ status, portal }: { status: RequestStatus; portal?: boolean }) {
   return <span className={clsx('chip', STATUS_TONE[status])}>{(portal ? PORTAL_STATUS_LABEL : STATUS_LABEL)[status]}</span>;
@@ -136,9 +137,9 @@ export function RequestThread({ id, portal }: { id: string; portal: boolean }) {
               </div>
               <label className="block text-xs text-muted">
                 Status
-                <select className="input mt-1" value={r.status} disabled={busy} onChange={(e) => run(() => patch(`${base}/${id}`, { status: e.target.value }))}>
+                <Select className="input mt-1" value={r.status} disabled={busy} onChange={(e) => run(() => patch(`${base}/${id}`, { status: e.target.value }))}>
                   {(['OPEN', 'ANSWERED', 'CLOSED'] as const).map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
-                </select>
+                </Select>
               </label>
             </div>
           )}

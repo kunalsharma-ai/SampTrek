@@ -7,6 +7,7 @@ import { BrandLogo, useBrandedPage } from '@/components/brand-mark';
 import { Loading, StatusChip, money } from '@/components/ui';
 import { ApiError, get } from '@/lib/api';
 import { countryName, flag } from '@/lib/countries';
+import { Country } from '@/components/country';
 
 interface Quota { group: string; name: string; target: number; completes: number; open: boolean }
 interface Market {
@@ -166,7 +167,7 @@ export default function LiveDashboardPage() {
           <section key={i} className="card p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0">
-                <h3 className="font-medium">{flag(m.countryCode)} {countryName(m.countryCode)} <span className="text-muted">({m.language}){m.targetGroup ? ` · ${m.targetGroup}` : ''}</span></h3>
+                <h3 className="font-medium"><Country code={m.countryCode} /> <span className="text-muted">({m.language}){m.targetGroup ? ` · ${m.targetGroup}` : ''}</span></h3>
                 <div className="mt-0.5 text-xs text-muted">
                   Planned LOI {m.plannedLoiMinutes} min · IR {m.plannedIrPercent}%
                   {m.money && <> · CPI {money(m.money.cpi, m.money.currency)} · spend {money(m.money.spend, m.money.currency)}</>}

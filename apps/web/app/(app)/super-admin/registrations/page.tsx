@@ -5,6 +5,7 @@ import { ErrorBox, Loading, PageHeader, Section, Toggle } from '@/components/ui'
 import { api, get, post } from '@/lib/api';
 import { ago, type OrgSummary, type Plan } from '@/lib/super-admin';
 import { Label } from '@/components/help';
+import { Select } from '@/components/form/select';
 
 interface Settings { registrationOpen: boolean; defaultPlanCode: string | null; trialDays: number }
 
@@ -50,10 +51,10 @@ export default function RegistrationsPage() {
           <div className="grid gap-4 md:grid-cols-[auto_1fr_1fr] md:items-end">
             <div className="flex items-center gap-3"><Toggle checked={settings.registrationOpen} onChange={(v) => saveSettings({ registrationOpen: v })} label="Registration open" /><span className="text-sm">{settings.registrationOpen ? 'Open: anyone with the link can register' : 'Closed'}</span></div>
             <label className="block"><Label>Default plan</Label>
-              <select className="input" value={settings.defaultPlanCode ?? ''} onChange={(e) => saveSettings({ defaultPlanCode: e.target.value || null })}>
+              <Select className="input" value={settings.defaultPlanCode ?? ''} onChange={(e) => saveSettings({ defaultPlanCode: e.target.value || null })}>
                 <option value="">No plan (every feature)</option>
                 {plans.filter((p) => p.active).map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}
-              </select>
+              </Select>
             </label>
             <label className="block"><Label>Free trial (days)</Label><input className="input" type="number" min={0} max={365} value={settings.trialDays} onChange={(e) => setSettings({ ...settings, trialDays: Number(e.target.value) })} onBlur={() => saveSettings({ trialDays: settings.trialDays })} /></label>
             {settings.registrationOpen && <a href="/register" target="_blank" className="flex items-center gap-1.5 text-sm text-brand hover:underline md:col-span-3"><ExternalLink className="h-4 w-4" />{link}</a>}
@@ -74,7 +75,7 @@ export default function RegistrationsPage() {
                     {r.message && <p className="mt-1 text-xs">“{r.message}”</p>}
                   </div>
                   <div className="flex gap-2">
-                    <select className="input h-9 py-0 text-sm" aria-label={`Plan for ${o.name}`} value={c.planCode} onChange={(e) => setChoice({ ...choice, [o.id]: { ...c, planCode: e.target.value } })}>{plans.filter((p) => p.active).map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}</select>
+                    <Select className="input h-9 py-0 text-sm" aria-label={`Plan for ${o.name}`} value={c.planCode} onChange={(e) => setChoice({ ...choice, [o.id]: { ...c, planCode: e.target.value } })}>{plans.filter((p) => p.active).map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}</Select>
                     <label className="flex items-center gap-1 text-xs text-muted"><input className="input h-9 w-16 py-0 text-sm" type="number" min={0} max={365} value={c.trialDays} onChange={(e) => setChoice({ ...choice, [o.id]: { ...c, trialDays: Number(e.target.value) } })} aria-label="Trial days" />trial days</label>
                   </div>
                   <div className="flex gap-2">

@@ -1,6 +1,6 @@
 import { hasFeature, type Features } from '@/lib/types';
 import type { SectionId } from '@/lib/sections';
-import { Radar, ChartNoAxesCombined, Wallet, Briefcase, MessageCircle, CreditCard, Database, PieChart, Crown, Columns3, Activity, Route, MessagesSquare, ListChecks, ClipboardList, LifeBuoy, Sparkles, BarChart3, BookOpenCheck, Users, HandCoins, Building2, FolderKanban, FormInput, Percent, ReceiptText, Trash2, KeyRound, LayoutDashboard, Palette, PlugZap, Boxes, Settings, ShieldCheck, Stamp, ToggleRight, Trophy, Truck, type LucideIcon } from 'lucide-react';
+import { Radar, ChartNoAxesCombined, Wallet, Briefcase, MessageCircle, CreditCard, Database, PieChart, Crown, Columns3, Activity, Route, MessagesSquare, ListChecks, ClipboardList, LifeBuoy, Sparkles, BarChart3, BookOpenCheck, Users, HandCoins, Building2, FolderKanban, FormInput, Percent, ReceiptText, Trash2, KeyRound, LayoutDashboard, Palette, PlugZap, Boxes, Settings, ShieldCheck, Stamp, ToggleRight, Trophy, Truck, type LucideIcon, PartyPopper } from 'lucide-react';
 
 export type NavGroup = 'Main' | 'Fieldwork' | 'Reports' | 'Finance' | 'Workspace' | 'Admin';
 export interface NavItem { href: string; label: string; icon: LucideIcon; group: NavGroup; keywords?: string; editorsOnly?: boolean; adminOnly?: boolean; feature?: string; superAdminOnly?: boolean }
@@ -55,6 +55,7 @@ export const NAV: NavItem[] = [
   { href: '/settings', label: 'Settings', icon: Settings, group: 'Admin', keywords: 'organization redirects domains', feature: 'settings' },
   { href: '/super-admin', label: 'Super Admin', icon: Crown, group: 'Admin', keywords: 'super admin organisations tenants subscriptions plans features mobile app activity automation registrations', superAdminOnly: true },
   { href: '/settings/appearance', label: 'Appearance & themes', icon: Palette, group: 'Admin', keywords: 'appearance theme themes studio colours colors dark light density motion intro welcome background gradient neon glass' },
+  { href: '/settings/greetings', label: 'Greetings', icon: PartyPopper, group: 'Admin', keywords: 'greetings greeting welcome cinematic intro birthday anniversary festival diwali holi eid christmas new year achievement milestone announcement appreciation sound', adminOnly: true },
   { href: '/settings/forms', label: 'Form gallery', icon: FormInput, group: 'Admin', keywords: 'smart forms controls components date picker select design system', superAdminOnly: true },
 ];
 

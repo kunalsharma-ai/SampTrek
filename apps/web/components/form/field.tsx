@@ -3,6 +3,7 @@ import clsx from 'clsx';
 import { HelpCircle } from 'lucide-react';
 import { createContext, ReactNode, useContext, useEffect, useId, useRef, useState } from 'react';
 import { FieldHelp } from '@/components/help';
+import { FieldIcon } from '@/components/field-icon';
 
 /** Ids a control needs to tie itself to its label, help text and error (set by FormField). */
 export interface FieldIds { id: string; describedBy?: string; invalid: boolean }
@@ -31,7 +32,8 @@ export function FormField({ label, hint, error, help, required, optional, floati
     <div className={clsx('min-w-0', floating && 'float-field', className)} data-invalid={error ? '' : undefined}>
       {!floating && (
         <div className="mb-1 flex items-center gap-1">
-          <label htmlFor={id} className="text-xs font-medium text-muted">
+          <label htmlFor={id} className="inline-flex items-center gap-1.5 text-xs font-medium text-muted">
+            {typeof label === 'string' && <FieldIcon label={label} />}
             {label}
             {required && <span className="ml-0.5 text-bad" aria-hidden>*</span>}
             {optional && <span className="ml-1 font-normal opacity-70">(optional)</span>}

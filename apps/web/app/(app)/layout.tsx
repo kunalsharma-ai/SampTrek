@@ -336,7 +336,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </div>
       </div>
       <CommandPalette open={palette} onClose={() => setPalette(false)} onToggleInsights={toggleInsights} onStartTour={startTour} />
-      {intro.show && <CinematicIntro me={me} onDone={intro.done} />}
+      {intro.show && <CinematicIntro me={me} onDone={intro.done} scene={intro.scene} preview={intro.preview} />}
       {tour && !intro.show && (
         <ProductTour
           role={me.user.role}

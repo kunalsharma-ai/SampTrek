@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useMe } from '@/components/me';
 import { Empty } from '@/components/ui';
+import { ModuleSkin } from '@/components/dash/module-skin';
 
 const TABS = [
   { href: '/super-admin', label: 'Overview', icon: Gauge },
@@ -42,7 +43,7 @@ export default function SuperAdminLayout({ children }: { children: React.ReactNo
           })}
         </div>
       </nav>
-      {children}
+      <ModuleSkin name="console">{children}</ModuleSkin>
     </div>
   );
 }

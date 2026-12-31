@@ -9,6 +9,7 @@ import { ErrorBox, Field } from '@/components/ui';
 import { post } from '@/lib/api';
 import { countryName, flag } from '@/lib/countries';
 import type { BidLine, WonBid } from '@/lib/types';
+import { Country } from '@/components/country';
 
 type Row = { countryCode: string; language: string; targetCompletes: number | ''; loiMinutes: number | ''; irPercent: number | ''; cpi: number | ''; skip: boolean };
 const num = (v: string) => (v === '' ? '' : Number(v));
@@ -59,7 +60,7 @@ export function CompleteBid({ bid, onClose, onDone }: { bid: WonBid; onClose: ()
       {rows.length === 0 && <p className="text-sm text-muted">Every market of the bid is on the project. Add more on the project page, or mark the draft complete.</p>}
       {rows.map((r, i) => (
         <div key={r.countryCode + i} className="flex flex-wrap items-end gap-2 border-t border-line pt-3 first:border-0 first:pt-0">
-          <div className="w-40 pb-2 text-sm">{flag(r.countryCode)} {countryName(r.countryCode)}</div>
+          <div className="w-40 pb-2 text-sm"><Country code={r.countryCode} /></div>
           <Field label="Language"><input className="input w-20" value={r.language} onChange={(e) => set(i, { language: e.target.value })} placeholder="de" maxLength={10} disabled={r.skip} /></Field>
           <Field label="Sample"><input className="input w-24" type="number" min={1} value={r.targetCompletes} onChange={(e) => set(i, { targetCompletes: num(e.target.value) })} disabled={r.skip} /></Field>
           <Field label="LOI (min)"><input className="input w-20" type="number" min={1} max={240} value={r.loiMinutes} onChange={(e) => set(i, { loiMinutes: num(e.target.value) })} disabled={r.skip} /></Field>

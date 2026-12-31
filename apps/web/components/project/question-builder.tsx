@@ -6,6 +6,9 @@ import { Field, Toggle } from '@/components/ui';
 import { get } from '@/lib/api';
 import { QuestionSetsDialog } from './question-sets';
 import { QUESTION_TYPE_LABELS, TEXT_FORMAT_LABELS, type OptionAction, type Question, type QuestionOption, type QuestionType, type TextFormat } from '@/lib/types';
+import { Select } from '@/components/form/select';
+import { ClearOptionIcon, optionIcon } from '@/components/field-icon';
+import { Label } from '@/components/help';
 
 const ACTION_LABELS: Record<OptionAction, string> = { accept: 'Accept', qualify: 'Must pick one of these', terminate: 'Screen out' };
 const CHOICE: QuestionType[] = ['single', 'multi', 'dropdown', 'grid'];
@@ -307,9 +310,9 @@ function QuestionEditor({ q, onChange, editable, takenIds }: { q: Question; onCh
           <input className="input" value={q.text} maxLength={500} placeholder="e.g. Which of these brands have you heard of?" onChange={(e) => onChange({ ...q, text: e.target.value, id: !q.text && /^q\d+$/.test(q.id) ? uniqueId(slug(e.target.value), takenIds) : q.id })} />
         </Field>
         <Field label="Type">
-          <select className="input" value={q.type} onChange={(e) => changeType(e.target.value as QuestionType)}>
+          <Select className="input" value={q.type} onChange={(e) => changeType(e.target.value as QuestionType)}>
             {(Object.keys(QUESTION_TYPE_LABELS) as QuestionType[]).map((t) => <option key={t} value={t}>{QUESTION_TYPE_LABELS[t]}</option>)}
-          </select>
+          </Select>
         </Field>
       </div>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_200px]">
@@ -324,7 +327,7 @@ function QuestionEditor({ q, onChange, editable, takenIds }: { q: Question; onCh
 
       {q.type === 'grid' && (
         <div>
-          <div className="label">Rows (statements)</div>
+          <Label>Rows (statements)</Label>
           <div className="space-y-2">
             {(q.rows ?? []).map((r, i) => (
               <div key={i} className="flex gap-2">
@@ -343,10 +346,13 @@ function QuestionEditor({ q, onChange, editable, takenIds }: { q: Question; onCh
           <div className="space-y-2">
             {(q.options ?? []).map((o, i) => (
               <div key={i} className="grid grid-cols-[1fr_auto] gap-2 sm:grid-cols-[1fr_190px_auto]">
-                <input className="input" value={o.label} placeholder={`Answer ${i + 1}`} maxLength={200} onChange={(e) => setOption(i, { label: e.target.value })} />
-                <select className="input col-span-1 row-start-2 sm:row-start-auto" aria-label="What this answer does" value={o.action} onChange={(e) => setOption(i, { action: e.target.value as OptionAction })}>
+                <span className="relative block">
+                  <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2"><ClearOptionIcon label={o.label} /></span>
+                  <input className={clsx('input', optionIcon(o.label) && 'pl-10')} value={o.label} placeholder={`Answer ${i + 1}`} maxLength={200} onChange={(e) => setOption(i, { label: e.target.value })} />
+                </span>
+                <Select className="input col-span-1 row-start-2 sm:row-start-auto" aria-label="What this answer does" value={o.action} onChange={(e) => setOption(i, { action: e.target.value as OptionAction })}>
                   {(Object.keys(ACTION_LABELS) as OptionAction[]).filter((a) => q.type !== 'grid' || a !== 'qualify').map((a) => <option key={a} value={a}>{ACTION_LABELS[a]}</option>)}
-                </select>
+                </Select>
                 <div className="flex items-center">
                   {q.type === 'multi' && (
                     <label className="mr-1 flex items-center gap-1 whitespace-nowrap text-xs text-muted" title="Choosing it clears the other answers">
@@ -382,7 +388,7 @@ function QuestionEditor({ q, onChange, editable, takenIds }: { q: Question; onCh
       )}
 
       <div>
-        <div className="label">Validation</div>
+        <Label>Validation</Label>
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           {q.type === 'number' && (
             <>
@@ -403,9 +409,9 @@ function QuestionEditor({ q, onChange, editable, takenIds }: { q: Question; onCh
           {q.type === 'text' && (
             <>
               <Field label="Format">
-                <select className="input" value={v.format ?? 'any'} onChange={(e) => setV({ format: e.target.value as TextFormat })}>
+                <Select className="input" value={v.format ?? 'any'} onChange={(e) => setV({ format: e.target.value as TextFormat })}>
                   {(Object.keys(TEXT_FORMAT_LABELS) as TextFormat[]).map((f) => <option key={f} value={f}>{TEXT_FORMAT_LABELS[f]}</option>)}
-                </select>
+                </Select>
               </Field>
               <Field label="Shortest"><input className="input" type="number" min={0} value={v.minLength ?? ''} onChange={(e) => setV({ minLength: num(e.target.value) })} /></Field>
               <Field label="Longest"><input className="input" type="number" min={1} max={2000} value={v.maxLength ?? ''} onChange={(e) => setV({ maxLength: num(e.target.value) })} /></Field>

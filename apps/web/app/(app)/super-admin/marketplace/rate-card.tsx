@@ -10,6 +10,7 @@ import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 're
 import { ErrorBox, Loading, Section } from '@/components/ui';
 import { api, get } from '@/lib/api';
 import { downloadFile } from '@/lib/download';
+import { Select } from '@/components/form/select';
 
 type MarketRow = [string, string, number, number, number];
 interface Rule { id: string; name: string; level: string; applies: string; method: string; value: number; active?: boolean; expires?: string | null; when?: Record<string, string | number> }
@@ -165,9 +166,9 @@ export function RateCardTab() {
                       <div className="flex justify-end gap-1">
                         {v.status !== 'ACTIVE' && <button className="btn-primary h-7 px-2 text-xs" disabled={!!busy} onClick={() => act(v, 'activate')}>{busy === `activate:${v.id}` ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}Activate</button>}
                         <button className="btn-ghost h-7 px-2 text-xs" disabled={!!busy} onClick={() => act(v, 'copy')} title="Make a draft copy to edit"><Copy className="h-3.5 w-3.5" />Copy</button>
-                        <select className="input h-7 w-auto py-0 text-xs" disabled={!!busy} value="" aria-label="Download" onChange={(e) => { const f = e.target.value as 'xlsx' | 'csv' | 'docx' | 'json'; e.target.value = ''; if (f) download(v, f); }}>
+                        <Select className="input h-7 w-auto py-0 text-xs" disabled={!!busy} value="" aria-label="Download" onChange={(e) => { const f = e.target.value as 'xlsx' | 'csv' | 'docx' | 'json'; e.target.value = ''; if (f) download(v, f); }}>
                           <option value="">Download…</option><option value="xlsx">Excel (.xlsx)</option><option value="csv">CSV</option><option value="docx">Word (.docx)</option><option value="json">JSON</option>
-                        </select>
+                        </Select>
                         {v.status === 'DRAFT' && <button className="btn-ghost h-7 px-2 text-xs text-red-700" disabled={!!busy} onClick={() => act(v, 'delete')} title="Delete draft"><Trash2 className="h-3.5 w-3.5" /></button>}
                       </div>
                     </td>
@@ -290,7 +291,7 @@ function VersionDetail({ v, onSaved }: { v: FullVersion; onSaved: () => Promise<
       </Section>
 
       <Section title="Price grids (CPI in USD, LOI × IR)" className="mt-5" actions={
-        <select className="input w-80" value={grid} onChange={(e) => setGrid(e.target.value)} aria-label="Price grid">{grids.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>}>
+        <Select className="input w-80" value={grid} onChange={(e) => setGrid(e.target.value)} aria-label="Price grid">{grids.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select>}>
         {g && d.pools[g.key] && (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[800px] text-xs">
@@ -402,14 +403,14 @@ export function SimulatorTab() {
         <div className="space-y-5">
           <Section title="Audience">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <Field label="Rate card"><select className="input" value={rcId} onChange={(e) => setRcId(e.target.value)}>{versions.items.map((v) => <option key={v.id} value={v.id}>v{v.version} · {v.dataVersion}{v.status === 'ACTIVE' ? ' (active)' : v.status === 'DRAFT' ? ' (draft)' : ' (retired)'}</option>)}</select></Field>
-              <Field label="Audience"><select className="input" value={audience} onChange={(e) => setAudience(e.target.value)}>{AUDIENCES.map((a) => <option key={a.key} value={a.key}>{a.name}</option>)}</select></Field>
-              <Field label="Rate card segment"><select className="input" value={segment} onChange={(e) => setSegment(e.target.value)}><option value="">Standard DIY price</option>{tab && tab.id !== 'cn' && tab.s.map((s) => <option key={s.n} value={s.n}>{s.n}</option>)}</select></Field>
-              <Field label="Country"><select className="input" value={country} onChange={(e) => setCountry(e.target.value)}>{markets.map((m) => <option key={m[0]} value={rc!.iso[m[0]]}>{m[0]}</option>)}</select></Field>
+              <Field label="Rate card"><Select className="input" value={rcId} onChange={(e) => setRcId(e.target.value)}>{versions.items.map((v) => <option key={v.id} value={v.id}>v{v.version} · {v.dataVersion}{v.status === 'ACTIVE' ? ' (active)' : v.status === 'DRAFT' ? ' (draft)' : ' (retired)'}</option>)}</Select></Field>
+              <Field label="Audience"><Select className="input" value={audience} onChange={(e) => setAudience(e.target.value)}>{AUDIENCES.map((a) => <option key={a.key} value={a.key}>{a.name}</option>)}</Select></Field>
+              <Field label="Rate card segment"><Select className="input" value={segment} onChange={(e) => setSegment(e.target.value)}><option value="">Standard DIY price</option>{tab && tab.id !== 'cn' && tab.s.map((s) => <option key={s.n} value={s.n}>{s.n}</option>)}</Select></Field>
+              <Field label="Country"><Select className="input" value={country} onChange={(e) => setCountry(e.target.value)}>{markets.map((m) => <option key={m[0]} value={rc!.iso[m[0]]}>{m[0]}</option>)}</Select></Field>
               <Field label="Completes"><input type="number" className="input" min={1} value={n} onChange={(e) => setN(Math.max(1, Number(e.target.value)))} /></Field>
               <Field label="LOI (minutes)"><input type="number" className="input" min={1} max={60} value={loi} onChange={(e) => setLoi(Number(e.target.value))} /></Field>
               <Field label="Expected IR (%)"><input type="number" className="input" min={1} max={100} value={ir} onChange={(e) => setIr(Number(e.target.value))} /></Field>
-              <Field label="Currency"><select className="input" value={currency} onChange={(e) => setCurrency(e.target.value)}>{(rc?.settings.currencies ?? []).filter((c) => c.active).map((c) => <option key={c.code}>{c.code}</option>)}</select></Field>
+              <Field label="Currency"><Select className="input" value={currency} onChange={(e) => setCurrency(e.target.value)}>{(rc?.settings.currencies ?? []).filter((c) => c.active).map((c) => <option key={c.code}>{c.code}</option>)}</Select></Field>
             </div>
           </Section>
           <AttributePicker aud={aud} country={country} picks={picks} setPicks={setPicks} interlock={interlock} setInterlock={setInterlock} n={n} />
@@ -472,7 +473,7 @@ function AttributePicker({ aud, country, picks, setPicks, interlock, setInterloc
   return (
     <Section title="Targeting">
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        {aud.panels.length > 1 && <select className="input w-52" value={panel} onChange={(e) => setPanel(e.target.value as Chosen['panel'])} aria-label="Panel">{aud.panels.map((p) => <option key={p} value={p}>{PANEL_NAME[p]}</option>)}</select>}
+        {aud.panels.length > 1 && <Select className="input w-52" value={panel} onChange={(e) => setPanel(e.target.value as Chosen['panel'])} aria-label="Panel">{aud.panels.map((p) => <option key={p} value={p}>{PANEL_NAME[p]}</option>)}</Select>}
         <div className="relative"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted" /><input className="input w-72 pl-8" placeholder="Find an attribute (age, income, diabetes…)" value={q} onChange={(e) => setQ(e.target.value)} /></div>
       </div>
       <ErrorBox error={error} />
@@ -492,9 +493,9 @@ function AttributePicker({ aud, country, picks, setPicks, interlock, setInterloc
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <div className="text-sm font-medium text-ink">{p.name} <span className="text-xs font-normal text-muted">{PANEL_NAME[p.panel]}{p.total > p.options.length ? ` · first ${p.options.length} of ${p.total.toLocaleString()} answers` : ''}</span></div>
                 <div className="flex items-center gap-2">
-                  <select className="input h-8 w-36 py-0 text-xs" value={p.mode} onChange={(e) => update(i, (x) => ({ ...x, mode: e.target.value as Chosen['mode'] }))} aria-label={`${p.name} quota`}>
+                  <Select className="input h-8 w-36 py-0 text-xs" value={p.mode} onChange={(e) => update(i, (x) => ({ ...x, mode: e.target.value as Chosen['mode'] }))} aria-label={`${p.name} quota`}>
                     <option value="target">Filter only</option><option value="soft">Soft quota</option><option value="hard">Hard quota</option>
-                  </select>
+                  </Select>
                   <button className="btn-ghost h-7 px-1.5" onClick={() => setPicks((all) => all.filter((_, j) => j !== i))} aria-label={`Remove ${p.name}`}><X className="h-4 w-4" /></button>
                 </div>
               </div>

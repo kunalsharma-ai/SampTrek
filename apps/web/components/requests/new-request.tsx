@@ -5,6 +5,7 @@ import { Empty, ErrorBox, Field } from '@/components/ui';
 import { get, post } from '@/lib/api';
 import { flag } from '@/lib/countries';
 import { RequestFull, RequestKind } from './types';
+import { Select } from '@/components/form/select';
 
 interface Disputable { id: string; uid: string; rejectedAt: string | null; countryCode: string; project: { id: string; projectCode: string; name: string } }
 
@@ -80,26 +81,26 @@ export function NewRequestForm({ mode, onCreated, initialKind }: { mode: 'client
       <div className="grid gap-3 sm:grid-cols-2">
         {mode === 'staff' ? (
           <Field label="To">
-            <select className="input" value={target} onChange={(e) => setTarget(e.target.value)}>
+            <Select className="input" value={target} onChange={(e) => setTarget(e.target.value)}>
               <option value="">Choose a client or vendor</option>
               {targets.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
-            </select>
+            </Select>
           </Field>
         ) : (
           <Field label="What is it about?">
-            <select className="input" value={kind} onChange={(e) => { setKind(e.target.value as RequestKind); setPicked(new Set()); }}>
+            <Select className="input" value={kind} onChange={(e) => { setKind(e.target.value as RequestKind); setPicked(new Set()); }}>
               <option value="QUESTION">A question or change request</option>
               <option value="ISSUE">Something is not working</option>
               {mode === 'vendor' && <option value="DISPUTE">Dispute rejected completes</option>}
-            </select>
+            </Select>
           </Field>
         )}
         {mode !== 'staff' && projects.length > 0 && (
           <Field label={dispute ? 'Show completes from' : 'Project (optional)'}>
-            <select className="input" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+            <Select className="input" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
               <option value="">{dispute ? 'All projects' : 'Not about one project'}</option>
               {projects.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
-            </select>
+            </Select>
           </Field>
         )}
       </div>

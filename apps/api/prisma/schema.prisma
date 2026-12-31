@@ -67,6 +67,8 @@ model Organization {
   bidzoWebhookSecret     String?
   /// Free third-party captcha keys set by an admin: { turnstile?: { siteKey, secret }, hcaptcha?: { siteKey, secret } }.
   captchaProviders       Json?
+  /// Cinematic greetings settings (docs/CINEMATIC_GREETINGS.md): frequency, welcome-back days, categories off, built-in festivals.
+  greetingSettings       Json?
   pageAssets             PageAsset[]
   createdAt              DateTime    @default(now())
   updatedAt              DateTime    @updatedAt
@@ -443,6 +445,13 @@ model User {
   /// When the person last chose a password. Null for someone invited who has not set one yet.
   passwordSetAt      DateTime?
   lastLoginAt        DateTime?
+  /// The sign-in before the latest one (epoch 0 = this is the first sign-in ever). Greetings use it for
+  /// "welcome back" and for achievements since the last visit (docs/CINEMATIC_GREETINGS.md).
+  previousLoginAt    DateTime?
+  /// Birthday as "MM-DD" (no year is stored). Set by the person or an admin; only greets the person.
+  birthday           String?
+  /// Joining date for work anniversary greetings; the account creation date when empty.
+  joinedOn           DateTime?
   /// Sessions issued before this time are rejected (password reset, deactivation, sign out everywhere).
   sessionsValidAfter DateTime?
   /// Runs the whole SampTrek server (docs/SUPER_ADMIN.md). Honoured only in the platform owner organisation.
@@ -3194,4 +3203,32 @@ model MarketplaceLaunch {
   @@unique([organizationId, code])
   @@index([quoteId, status])
   @@index([organizationId, updatedAt])
+}
+
+/// Custom cinematic greetings an admin made in Settings → Greetings (docs/CINEMATIC_GREETINGS.md).
+/// A greeting for an everyday category (morning, welcome, ...) replaces the built-in lines; festival,
+/// announcement and appreciation greetings play on their dates.
+model Greeting {
+  id             String   @id @default(cuid()) @map("_id")
+  organizationId String
+  category       String
+  theme          String
+  animation      String
+  sound          String
+  eyebrow        String
+  title          String
+  subtitle       String   @default("")
+  message        String   @default("")
+  /// YYYY-MM-DD; with yearly only the month and day count. Null = any day (everyday categories only).
+  startsOn       String?
+  endsOn         String?
+  yearly         Boolean  @default(false)
+  /// Empty = every staff role.
+  roles          String[] @default([])
+  active         Boolean  @default(true)
+  createdById    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([organizationId, active])
 }

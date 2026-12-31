@@ -49,6 +49,10 @@ export interface Preferences {
   recentProjects: { id: string; code: string; name: string }[];
   backdrop: Backdrop;
   intro: Intro;
+  /** Cinematic greetings (docs/CINEMATIC_GREETINGS.md): sound on/off ('ask' = not chosen yet, shows a switch), volume 0-100, and birthday/festival/achievement greetings. */
+  greetSound: 'on' | 'off' | 'ask';
+  greetVolume: number;
+  greetOccasions: boolean;
   /** Dashboard design picked with the switch on each dashboard (components/story/look.tsx). */
   dashboardLook: 'aurora' | 'orbit' | 'pulse';
 }
@@ -76,6 +80,9 @@ export const DEFAULTS: Preferences = {
   recentProjects: [],
   backdrop: 'aurora',
   intro: 'every',
+  greetSound: 'ask',
+  greetVolume: 60,
+  greetOccasions: true,
   dashboardLook: 'pulse',
 };
 
