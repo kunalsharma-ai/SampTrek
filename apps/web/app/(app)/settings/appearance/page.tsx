@@ -1,14 +1,14 @@
 'use client';
 import { LOOKS } from '@/components/story/look';
 import clsx from 'clsx';
-import { Check, Eye, Film, Info, Play, RotateCcw, Sparkles, X } from 'lucide-react';
+import { Check, Eye, Film, Info, RotateCcw, Sparkles, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { MODES } from '@/components/shell/theme-menu';
 import { useTheme } from '@/components/theme';
 import { OutcomeChip, PageHeader, Progress, Section } from '@/components/ui';
 import { applyPreferences, FAMILIES, THEMES, type Backdrop, type Family, type Preferences, type ThemeId } from '@/lib/theme';
 import { themeSwatch } from '@/components/shell/theme-menu';
-import { INTRO_PLAY_EVENT } from '@/components/shell/cinematic-intro';
+import { MyGreetings } from '@/components/greeting/my-greetings';
 import { Label } from '@/components/help';
 
 function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { id: T; label: string; hint?: string }[]; onChange: (v: T) => void }) {
@@ -261,7 +261,7 @@ export default function ThemeStudio() {
             </div>
           </Section>
 
-          <Section title="Motion and welcome intro">
+          <Section title="Motion">
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
               <div>
                 <Segmented label="Animation level" value={prefs.motion} onChange={set('motion')} options={[
@@ -274,21 +274,18 @@ export default function ThemeStudio() {
                   {' '}If your device asks for reduced motion, SampTrek follows it whatever you choose here.
                 </p>
               </div>
-              <div>
-                <Segmented label="Cinematic welcome after signing in" value={prefs.intro} onChange={set('intro')} options={[
-                  { id: 'every', label: 'Every sign-in' },
-                  { id: 'daily', label: 'Once a day' },
-                  { id: 'off', label: 'Off' },
-                ]} />
-                <p className="mt-3 text-sm text-muted">About eight seconds: your greeting and today&rsquo;s numbers, with a Skip button the whole time.</p>
-                <button type="button" className="btn-ghost mt-3" onClick={() => window.dispatchEvent(new Event(INTRO_PLAY_EVENT))}><Play className="h-4 w-4" /> Play it now</button>
-              </div>
               <div className="lg:col-span-2">
                 <Segmented label="Dashboard design" value={prefs.dashboardLook} onChange={set('dashboardLook')} options={LOOKS.map((l) => ({ id: l.id, label: l.label, hint: l.hint }))} />
                 <p className="mt-3 text-sm text-muted">How the client, vendor, project and home dashboards look for you. You can also switch it at the top of any dashboard.</p>
               </div>
             </div>
           </Section>
+
+          <div id="greetings" className="scroll-mt-20">
+            <Section title={<span className="inline-flex items-center gap-1.5"><Film className="h-4 w-4 text-brand" />Cinematic greetings</span>}>
+              <MyGreetings />
+            </Section>
+          </div>
         </div>
 
         <div className="xl:sticky xl:top-20 xl:self-start">

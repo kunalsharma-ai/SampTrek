@@ -38,6 +38,10 @@ export const preferencesSchema = z
     /** Animated scene behind pages and when the cinematic welcome plays (2026-12 redesign). */
     backdrop: z.enum(['aurora', 'mesh', 'grid', 'plain']),
     intro: z.enum(['every', 'daily', 'off']),
+    /** Cinematic greetings (docs/CINEMATIC_GREETINGS.md). */
+    greetSound: z.enum(['on', 'off', 'ask']),
+    greetVolume: z.number().int().min(0).max(100),
+    greetOccasions: z.boolean(),
     /** Each person's dashboard design (apps/web/components/story/look.tsx), Kunal 2026-12-31. */
     dashboardLook: z.enum(['aurora', 'orbit', 'pulse']),
   })

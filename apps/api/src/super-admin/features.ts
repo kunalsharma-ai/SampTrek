@@ -110,6 +110,8 @@ const ROUTES: [RegExp, string | null, string?][] = [
   [/^auth(\/|$)/, null],
   // The phone registers itself for push; what it is told about follows the person's role (push/push.ts).
   [/^push(\/|$)/, null],
+  // Cinematic greetings (greetings/greetings.ts): every staff member is greeted; admin routes check the role.
+  [/^greetings(\/|$)/, null],
   [/^super-admin(\/|$)/, 'super-admin'],
   // The organisation's own plan and payments: admins, also after the subscription ended (auth.guard.ts).
   [/^billing(\/|$)/, 'billing'],
