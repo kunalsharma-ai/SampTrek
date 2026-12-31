@@ -105,7 +105,7 @@ export function SampBidxApiConnection({ isAdmin }: { isAdmin: boolean }) {
         <div className="mb-1 font-medium">Events to SampBidx (optional)</div>
         <p className="mb-3 text-muted">With these, SampBidx sees a change within a minute. Without them it reads changes on its own schedule. Copy both from SampBidx (API &amp; Webhook Management). The secret is stored encrypted and never shown again.</p>
         <div className="flex flex-wrap items-end gap-3">
-          <Field label="Events address"><input className="input w-96 max-w-full" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://sampbidx.example.com/api/hooks/samptrek/your-org" disabled={!isAdmin} /></Field>
+          <Field label="Events address"><input className="input w-[min(24rem,calc(100vw-4rem))]" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://sampbidx.example.com/api/hooks/samptrek/your-org" disabled={!isAdmin} /></Field>
           <Field label="Signing secret" hint={c.hasSecret ? 'Saved. Leave empty to keep it.' : undefined}><input className="input w-72 max-w-full" type="password" value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="off" disabled={!isAdmin} placeholder={c.hasSecret ? '••••••••' : ''} /></Field>
           {isAdmin && <button className="btn-primary" onClick={() => save({ eventsUrl: url.trim() || null, ...(secret.trim() ? { secret: secret.trim() } : {}) })}>Save</button>}
           {isAdmin && c.eventsUrl && c.hasSecret && <button className="btn-ghost" onClick={sendTest}>Send test</button>}

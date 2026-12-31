@@ -18,6 +18,7 @@
  * autoincrement column, now taken from the `counters` collection (nextSequence).
  */
 import { noteWrite } from './report-epoch';
+import { FAST_MODELS, fastGroup, fastGroupsMode, sameResult, type IdReader } from './fast-groups';
 import { Prisma } from '@prisma/client';
 
 type Data = Record<string, unknown>;
@@ -361,6 +362,27 @@ async function fixOperation(raw: RawRunner, model: string, operation: string, ar
   }
 }
 
+let checked = 0;
+type Internal = { __internalParams?: { transaction?: unknown } };
+type Delegates = Record<string, { aggregateRaw(a: object): PromiseLike<unknown>; findRaw(a: object): PromiseLike<unknown> }>;
+const delegateOf = (client: unknown, model: string) => (client as Delegates)[model.charAt(0).toLowerCase() + model.slice(1)];
+
+/** count/groupBy/aggregate of a big collection as a plain pipeline (fast-groups.ts), never inside a transaction. */
+async function tryFast(client: unknown, model: string, operation: string, args: Data, p: Internal) {
+  if (fastGroupsMode() === 'off' || p.__internalParams?.transaction) return undefined;
+  const d = delegateOf(client, model);
+  if (!d?.aggregateRaw) return undefined;
+  const ids: IdReader = async (m, filter) => {
+    const rd = delegateOf(client, m);
+    if (!rd?.findRaw) throw new Error(`no delegate ${m}`);
+    const docs = (await rd.findRaw({ filter, options: { projection: { _id: 1 } } })) as { _id: unknown }[];
+    return docs.map((x) => (typeof x._id === 'string' ? x._id : String((x._id as { $oid?: string })?.$oid ?? x._id)));
+  };
+  const r = await fastGroup(d, model, operation, args, ids);
+  if (!r && fastGroupsMode() === 'check' && FAST_MODELS.has(model) && ['count', 'groupBy', 'aggregate'].includes(operation)) console.warn(`[fast-groups] left to Prisma: ${model}.${operation} ${JSON.stringify(args).slice(0, 400)}`);
+  return r;
+}
+
 /**
  * The client with the null-filling and comparison guards applied to every model operation,
  * including inside transactions. Returns the extended client (Prisma 6.14+ has no $use).
@@ -369,10 +391,23 @@ export function withMongoCompat<T>(client: T): T {
   return (client as unknown as Extendable).$extends({
     query: {
       $allModels: {
-        async $allOperations({ model, operation, args, query }) {
+        async $allOperations(params) {
+          const { model, operation, args, query } = params;
           // Before and after the write, so a report read in between is not kept as current (report-epoch.ts).
           noteWrite(model, operation, args);
-          const result = await query(await fixOperation(client as unknown as RawRunner, model, operation, args));
+          const fixed = await fixOperation(client as unknown as RawRunner, model, operation, args);
+          const fast = await tryFast(client, model, operation, fixed, params as unknown as Internal);
+          if (fast) {
+            if (fastGroupsMode() !== 'check') return fast.result;
+            const slow = await query(fixed);
+            checked++;
+            if (checked % 25 === 0) console.warn(`[fast-groups] ${checked} compared`);
+            if (!sameResult(fast.result, slow)) console.warn(`[fast-groups] differs: ${model}.${operation} ${JSON.stringify(args)} fast=${JSON.stringify(fast.result).slice(0, 300)} prisma=${JSON.stringify(slow).slice(0, 300)}`);
+            return slow;
+          }
+          const t0 = Date.now();
+          const result = await query(fixed);
+          if (process.env.SLOW_QUERY_MS && Date.now() - t0 >= Number(process.env.SLOW_QUERY_MS)) console.warn(`[slow] ${Date.now() - t0}ms ${model}.${operation} ${JSON.stringify(args).slice(0, 300)}`);
           noteWrite(model, operation, args);
           return result;
         },

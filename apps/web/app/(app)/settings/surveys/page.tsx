@@ -114,7 +114,7 @@ export default function SurveyLibraryPage() {
         {note && <p className="rounded-lg border border-ok/40 bg-ok/10 px-3 py-2 text-sm">{note}</p>}
       </div>
       {!sets || !draft ? <Loading /> : (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[18rem_1fr]">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[18rem_minmax(0,1fr)]">
           <Section title="Audiences" actions={editable && (
             <button type="button" className="btn-ghost px-2.5 py-1.5 text-xs" onClick={() => { if (dirty && !window.confirm('Discard the changes to this set?')) return; setNote(null); setDraft({ key: 'new', name: '', description: '', questions: [], categories: [] }); }}>
               <Plus className="h-3.5 w-3.5" /> New set
