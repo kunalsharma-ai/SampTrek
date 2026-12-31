@@ -5,6 +5,7 @@ import { AuthUser } from '../auth/auth.types';
 import { PrismaService } from '../prisma/prisma.service';
 import { aggregate, countIf, dateOut, mdate, numOut } from '../prisma/agg';
 import { LOGO_SELECT, withLogoUrl } from '../parties/logos';
+import { cachesOn, reportEpoch } from '../prisma/report-epoch';
 import { SECURITY_DEFAULT_ON, SECURITY_KEYS } from '../projects/projects.schemas';
 
 /**
@@ -90,22 +91,53 @@ export class StoryService {
 
   /** Outcome totals for sessions matching `match`, plus totals per `by` field when given. */
   async totals(org: string, match: Record<string, unknown>, by?: string) {
-    const base = { organizationId: org, isTest: false, ...match };
-    const [all, grouped] = await Promise.all([
-      aggregate(this.prisma.respondentSession, [{ $match: base }, { $group: { _id: null, ...groupStage } }]),
-      by ? aggregate<{ _id: string }>(this.prisma.respondentSession, [{ $match: base }, { $group: { _id: `$${by}`, ...groupStage } }]) : Promise.resolve([]),
-    ]);
-    const per = new Map<string, Totals>(grouped.map((g) => [String(g._id), totalsOut(g as Record<string, unknown>)]));
-    return { all: totalsOut(all[0]), per };
+    const rows = await this.kept(`t|${org}|${by ?? ''}|${JSON.stringify(match)}`, () => {
+      const base = { organizationId: org, isTest: false, ...match };
+      return aggregate<Record<string, unknown>>(this.prisma.respondentSession, [{ $match: base }, { $group: { _id: by ? `$${by}` : null, ...groupStage } }]);
+    });
+    // One pass: the overall totals are the sum of the groups (every field of groupStage is a sum).
+    const sum: Record<string, number> = {};
+    for (const g of rows) for (const k of Object.keys(groupStage)) sum[k] = (sum[k] ?? 0) + numOut(g[k]);
+    const per = new Map<string, Totals>(by ? rows.map((g) => [String(g._id), totalsOut(g)]) : []);
+    return { all: totalsOut(rows.length ? sum : undefined), per };
   }
+
+  /**
+   * Session totals behind the dashboards, kept 30 s and then shown while read again in the background
+   * for up to 2 minutes (speed work 2026-12-31: home 2.5 s, client 2.3 s with 420,000 sessions, each
+   * reading every session). An approval, money or test change reads them again at once (report-epoch).
+   */
+  private readonly cache = new Map<string, { at: number; epoch: number; p: Promise<Record<string, unknown>[]> }>();
+  private kept(key: string, read: () => Promise<Record<string, unknown>[]>): Promise<Record<string, unknown>[]> {
+    if (!cachesOn()) return read();
+    const hit = this.cache.get(key);
+    const age = hit ? Date.now() - hit.at : Infinity;
+    if (hit && hit.epoch === reportEpoch() && age < 120_000) {
+      if (age >= 30_000 && !this.refreshing.has(key)) {
+        this.refreshing.add(key);
+        const epoch = reportEpoch();
+        const p = read();
+        p.then(() => this.cache.set(key, { at: Date.now(), epoch, p })).catch(() => undefined).finally(() => this.refreshing.delete(key));
+      }
+      return hit.p;
+    }
+    if (this.cache.size > 2000) this.cache.clear();
+    const p = read();
+    this.cache.set(key, { at: Date.now(), epoch: reportEpoch(), p });
+    p.catch(() => {
+      if (this.cache.get(key)?.p === p) this.cache.delete(key);
+    });
+    return p;
+  }
+  private readonly refreshing = new Set<string>();
 
   /** Clicks, completes and quality rejects per week for the last 12 weeks (weeks start on Monday, UTC). */
   async weekly(org: string, match: Record<string, unknown>) {
     const since = new Date(Date.now() - WEEKS * 7 * 86_400_000);
-    const rows = await aggregate<{ _id: unknown; clicks: unknown; completes: unknown; quality: unknown }>(this.prisma.respondentSession, [
+    const rows = (await this.kept(`w|${org}|${JSON.stringify(match)}`, () => aggregate(this.prisma.respondentSession, [
       { $match: { organizationId: org, isTest: false, ...match, startedAt: { $gte: mdate(since) } } },
       { $group: { _id: { $dateTrunc: { date: '$startedAt', unit: 'week', startOfWeek: 'monday' } }, clicks: { $sum: 1 }, completes: countIf({ $eq: ['$status', 'COMPLETE'] }), quality: countIf({ $in: ['$status', QUALITY] }) } },
-    ]);
+    ]))) as { _id: unknown; clicks: unknown; completes: unknown; quality: unknown }[];
     const byWeek = new Map(rows.map((r) => [dateOut(r._id)!.toISOString().slice(0, 10), r]));
     const start = new Date(since);
     start.setUTCHours(0, 0, 0, 0);
