@@ -6,6 +6,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import { AuthCard, AuthShell } from '@/components/auth-shell';
 import { AuthField, EMAIL_RE, type FieldState } from '@/components/auth-field';
 import { LogoLoader } from '@/components/logo-loader';
+import { LegalConsent, useSampConnectLegal } from '@/components/sampconnect-legal';
 import { ErrorBox } from '@/components/ui';
 import { ApiError, get, post } from '@/lib/api';
 
@@ -23,7 +24,7 @@ const URL_RE = /^(https?:\/\/)?[^\s/$.?#].[^\s]*\.[^\s]{2,}$/i;
  * Public: a company registers for SampTrek (docs/SUPER_ADMIN.md). The Super Admin approves it, or
  * Automation does, and the contact then gets an email to choose their password (with the strength
  * meter on that page). Three short steps with live validation (docs/EXPERIENCE_REDESIGN.md); the
- * request sent to the API is unchanged.
+ * request also carries the version of SampConnect's terms the person accepted.
  */
 export default function RegisterPage() {
   const [info, setInfo] = useState<Info | null>(null);
@@ -34,6 +35,10 @@ export default function RegisterPage() {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [shaking, setShaking] = useState(false);
+  const [tries, setTries] = useState(0);
+  const legal = useSampConnectLegal(tries);
+  // The version that was ticked: when a newer one arrives, the box is empty again.
+  const [accepted, setAccepted] = useState<number | null>(null);
   const load = () => get<Info>('/public/register').then((i) => {
     setInfo(i);
     // A plan chosen on the website (/register?plan=code) starts selected, if it is still offered.
@@ -52,8 +57,9 @@ export default function RegisterPage() {
     email: !f.email ? 'Enter your work email.' : !EMAIL_RE.test(f.email.trim()) ? 'That doesn’t look like an email address (name@company.com).' : '',
     phone: f.phone && !/^[+()\d\s.-]{6,40}$/.test(f.phone) ? 'Use digits, spaces, + and - only.' : '',
     answer: !f.answer.trim() ? 'Answer the quick check.' : '',
+    terms: legal === undefined || (legal && accepted !== legal.version) ? 'Accept the terms to go on.' : '',
   };
-  const stepFields = [['companyName', 'website'], ['contactName', 'email', 'phone'], ['answer']][step];
+  const stepFields = [['companyName', 'website'], ['contactName', 'email', 'phone'], ['answer', 'terms']][step];
   const stepOk = stepFields.every((k) => !checks[k]);
   const state = (k: string, optional = false): FieldState => {
     const v = f[k as keyof typeof f];
@@ -77,7 +83,7 @@ export default function RegisterPage() {
     try {
       await post('/public/register', {
         companyName: f.companyName.trim(), contactName: f.contactName.trim(), email: f.email.trim(), phone: f.phone || undefined, website: f.website || undefined, message: f.message || undefined,
-        plan: f.plan || undefined, challenge: info.challenge.token, answer: f.answer, ...(f.homepage ? { homepage: f.homepage } : {}),
+        plan: f.plan || undefined, challenge: info.challenge.token, answer: f.answer, ...(legal ? { sampconnectTerms: legal.version } : {}), ...(f.homepage ? { homepage: f.homepage } : {}),
       });
       setDone(true);
     } catch (err) {
@@ -86,6 +92,7 @@ export default function RegisterPage() {
       setF((x) => ({ ...x, answer: '' }));
       setTouched((t) => ({ ...t, answer: false }));
       load();
+      setTries((n) => n + 1);
     } finally { setBusy(false); }
   }
 
@@ -204,6 +211,12 @@ export default function RegisterPage() {
                 <div className="text-sm"><div className="flex items-center gap-1.5 font-semibold"><ShieldCheck className="h-4 w-4 text-brand" aria-hidden />Quick check</div><div className="text-muted">{info.challenge?.question}</div></div>
                 <AuthField label={<span className="sr-only">{info.challenge?.question ?? 'Check'}</span>} inputMode="numeric" maxLength={20} value={f.answer} onChange={(e) => setF({ ...f, answer: e.target.value })} onBlur={() => touch('answer')} state={touched.answer && checks.answer ? 'bad' : 'idle'} message={msg('answer')} />
               </div>
+              {legal && (
+                <div>
+                  <LegalConsent legal={legal} appName="SampTrek" checked={accepted === legal.version} onChange={(v) => setAccepted(v ? legal.version : null)} invalid={!!msg('terms')} />
+                  {msg('terms') && <p className="field-msg mt-1.5 text-xs text-bad" role="alert">{msg('terms')}</p>}
+                </div>
+              )}
             </>
           )}
         </div>
@@ -216,10 +229,11 @@ export default function RegisterPage() {
           ) : (
             <p className="text-xs text-muted">Already have an account? <Link href="/login" className="font-semibold text-brand hover:underline">Sign in</Link></p>
           )}
+          {/* Keys: else React turns Continue into the submit button during the click, and the last step opens with errors. */}
           {step < 2 ? (
-            <button type="button" className="btn-primary shine-btn" onClick={next}>Continue <ArrowRight className="h-4 w-4" aria-hidden /></button>
+            <button key="next" type="button" className="btn-primary shine-btn" onClick={next}>Continue <ArrowRight className="h-4 w-4" aria-hidden /></button>
           ) : (
-            <button className="btn-primary shine-btn" disabled={busy}>{busy ? 'Sending…' : <>Create company account <ArrowRight className="h-4 w-4" aria-hidden /></>}</button>
+            <button key="send" className="btn-primary shine-btn" disabled={busy}>{busy ? 'Sending…' : <>Create company account <ArrowRight className="h-4 w-4" aria-hidden /></>}</button>
           )}
         </div>
         <p className="text-center text-xs text-muted">Questions first? <Link href="/support" className="font-medium text-brand hover:underline">Read the FAQ</Link></p>

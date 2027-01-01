@@ -12,7 +12,7 @@ export interface Plan {
 }
 export interface OrgSummary {
   id: string; name: string; slug: string; status: OrgStatus; platformOwner: boolean; createdAt: string; customDomain: string | null;
-  registration: { contactName?: string; phone?: string | null; website?: string | null; message?: string | null; requestedPlan?: string | null; at?: string } | null;
+  registration: { contactName?: string; phone?: string | null; website?: string | null; message?: string | null; requestedPlan?: string | null; sampconnectTerms?: number | null; at?: string } | null;
   block: string | null;
   subscription: { plan: { id: string; code: string; name: string }; status: SubStatus; startsAt: string; endsAt: string | null; trialEndsAt: string | null; live: boolean; mobileEnabled: boolean } | null;
   limits: { maxUsers: number | null; maxProjects: number | null };

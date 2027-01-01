@@ -404,9 +404,48 @@ describe('SampConnect chat (e2e)', () => {
     expect(fake.calls.find((c) => c.path.endsWith('/sign-out'))?.path).toBe(`/v1/partner/orgs/${tenant.org.id}/people/${tenant.users.PROJECT_MANAGER.id}/sign-out`);
   });
 
+  it('register and sign-in show SampConnect’s live terms, and registering keeps the accepted version', async () => {
+    const http = () => request(app.getHttpServer());
+    const shown = async () => (await http().get('/api/v1/public/sampconnect-legal').expect(200)).body.legal;
+    const text = (t: string) => ({
+      terms: { title: t }, offers: { title: 'Network offers' }, privacy: { title: 'Privacy Policy' },
+      consent: { appSignup: 'I agree to the {terms}, {offers} and {privacy}.', appNote: 'Chat in {app}.', appLogin: 'Chat in {app}.' },
+    });
+    const realNow = Date.now;
+    try {
+      // An older SampConnect without the route: nothing to agree to, and registering works as before.
+      expect(await shown()).toBeNull();
+      fake.legal = { version: 3, publishedAt: null, texts: { en: text('Terms'), hinglish: text('Niyam') } };
+      Date.now = () => realNow() + 61_000;
+      const legal = await shown();
+      expect(legal.version).toBe(3);
+      expect(legal.hinglish.links[1]).toEqual({ id: 'offers', title: 'Network offers', url: `${fake.web}/terms?lang=hinglish#offers` });
+
+      await prisma.organization.update({ where: { id: owner.org.id }, data: { platformOwner: true } });
+      await superAdmin.put('/super-admin/settings', { registrationOpen: true }).expect(200);
+      const { challenge } = (await http().get('/api/v1/public/register').expect(200)).body;
+      const words = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+      const [, a, op, b] = /What is (\w+) (plus|minus) (\w+)\?/.exec(challenge.question)!;
+      const answer = String(words.indexOf(a!) + (op === 'plus' ? 1 : -1) * words.indexOf(b!));
+      const form = { companyName: 'Terms Co', contactName: 'Asha', email: 'asha@terms.test', challenge: challenge.token, answer };
+      // SampConnect stops answering: the last words stay, and so does the question.
+      fake.legal = null;
+      Date.now = () => realNow() + 130_000;
+      const no = await http().post('/api/v1/public/register').send(form).expect(400);
+      expect(no.body.message).toBe('Read and accept the SampConnect terms to go on');
+      await http().post('/api/v1/public/register').send({ ...form, sampconnectTerms: 4 }).expect(400);
+      await http().post('/api/v1/public/register').send({ ...form, sampconnectTerms: 3 }).expect(200);
+      const org = await prisma.organization.findFirstOrThrow({ where: { name: 'Terms Co' } });
+      expect(org.registration).toMatchObject({ sampconnectTerms: 3 });
+    } finally {
+      Date.now = realNow;
+    }
+  });
+
   it('switched off for everyone hides it again', async () => {
     await configure({ SAMPCONNECT_ENABLED: 'off' });
     expect((await tPm.get('/sampconnect/chat/status').expect(200)).body.state).toBe('OFF');
     await tPm.post('/sampconnect/chat/launch', { view: 'embed' }).expect(503);
+    expect((await request(app.getHttpServer()).get('/api/v1/public/sampconnect-legal').expect(200)).body).toEqual({ legal: null });
   });
 });

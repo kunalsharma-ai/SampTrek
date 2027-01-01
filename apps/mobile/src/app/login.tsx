@@ -1,6 +1,6 @@
 import { Feather } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ProductLogo } from '@/components/gate';
 import { Backdrop, Card, Field, GradientButton, Muted } from '@/components/ui';
@@ -8,6 +8,8 @@ import { apiRoot, createApi } from '@/lib/api';
 import type { SsoProviderId, SsoProviderInfo } from '@/lib/sso';
 import { useSession } from '@/lib/session';
 import { useTheme } from '@/lib/theme';
+
+interface LoginLegal { en: { login: string; links: { id: string; title: string; url: string }[] } }
 
 export default function Login() {
   const { c } = useTheme();
@@ -24,18 +26,27 @@ export default function Login() {
   const [server, setServer] = useState(s.server);
   const [web, setWeb] = useState(s.webUrl);
   const [providers, setProviders] = useState<SsoProviderInfo[]>([]);
+  const [legal, setLegal] = useState<LoginLegal | null>(null);
   const [ssoBusy, setSsoBusy] = useState<SsoProviderId | null>(null);
 
   // The sign-in buttons the server has set up in Settings → Integrations and Single sign-on.
   useEffect(() => {
     const root = apiRoot(server);
-    if (!root) return setProviders([]);
+    if (!root) {
+      setLegal(null);
+      return setProviders([]);
+    }
     let live = true;
     const t = setTimeout(() => {
       createApi({ baseUrl: root, token: null })
         .get<SsoProviderInfo[]>('/auth/sso/providers')
         .then((p) => live && setProviders(Array.isArray(p) ? p : []))
         .catch(() => live && setProviders([]));
+      // SampConnect's terms for chat, in the words edited in MADP (docs/SAMPCONNECT_CHAT.md).
+      createApi({ baseUrl: root, token: null })
+        .get<{ legal: LoginLegal | null }>('/public/sampconnect-legal')
+        .then((r) => live && setLegal(r?.legal ?? null))
+        .catch(() => live && setLegal(null));
     }, 400);
     return () => {
       live = false;
@@ -131,6 +142,17 @@ export default function Login() {
               </Pressable>
             )}
           </Card>
+
+          {step === 'password' && legal && (
+            <View style={{ gap: 6 }}>
+              <Text style={{ color: c.muted, fontSize: 12, textAlign: 'center' }}>{legal.en.login.replace('{app}', 'SampTrek')}</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 14, rowGap: 6 }}>
+                {legal.en.links.map((l) => (
+                  <Text key={l.id} accessibilityRole="link" onPress={() => void Linking.openURL(l.url)} style={{ color: c.primary, fontSize: 12, fontWeight: '700', paddingVertical: 4 }}>{l.title}</Text>
+                ))}
+              </View>
+            </View>
+          )}
 
           <Pressable onPress={() => setShowServer((v) => !v)} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
             <Feather name="server" size={14} color={c.muted} />

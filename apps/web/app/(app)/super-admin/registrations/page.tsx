@@ -71,7 +71,7 @@ export default function RegistrationsPage() {
                 <li key={o.id} className="grid gap-3 py-4 lg:grid-cols-[1.4fr_1fr_auto] lg:items-center">
                   <div className="min-w-0 text-sm">
                     <div className="font-medium">{o.name} <span className="text-xs font-normal text-muted">· {ago(r.at ?? o.createdAt)}</span></div>
-                    <div className="text-xs text-muted">{[r.contactName, r.phone, r.website].filter(Boolean).join(' · ')}{r.requestedPlan && ` · asked for ${plans.find((p) => p.code === r.requestedPlan)?.name ?? r.requestedPlan}`}</div>
+                    <div className="text-xs text-muted">{[r.contactName, r.phone, r.website].filter(Boolean).join(' · ')}{r.requestedPlan && ` · asked for ${plans.find((p) => p.code === r.requestedPlan)?.name ?? r.requestedPlan}`}{r.sampconnectTerms && ` · accepted SampConnect terms, version ${r.sampconnectTerms}`}</div>
                     {r.message && <p className="mt-1 text-xs">“{r.message}”</p>}
                   </div>
                   <div className="flex gap-2">
