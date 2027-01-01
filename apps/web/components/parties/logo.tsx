@@ -17,13 +17,25 @@ const initials = (name: string) =>
     .map((w) => w[0]!.toUpperCase())
     .join('') || '?';
 
-/** A client's or vendor's logo, or their initials when there is none. `url` is relative to /api/v1. */
+/**
+ * Where the browser loads a logo from. The API returns logos relative to /api/v1 (`/clients/<id>/logo?v=…`),
+ * so they must be joined to the API address; full addresses (http, data, blob) are used as they are.
+ */
+export function logoSrc(url: string | null | undefined): string | null {
+  if (!url) return null;
+  if (/^(https?:|data:|blob:)/i.test(url)) return url;
+  return `${API_URL}/api/v1${url.startsWith('/') ? url : `/${url}`}`;
+}
+
+/** A client's or vendor's logo, or their initials when there is none (or it fails to load). `url` is relative to /api/v1. */
 export function PartyLogo({ url, name, size = 24, className }: { url?: string | null; name: string; size?: number; className?: string }) {
-  const [broken, setBroken] = useState(false);
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const box = { width: size, height: size };
-  if (url && !broken)
+  const src = logoSrc(url);
+  // A new logo (new ?v= hash) gets a fresh try even if the old one failed.
+  if (src && failedUrl !== src)
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={`${API_URL}/api/v1${url}`} alt="" style={box} className={clsx('shrink-0 rounded-md border border-line bg-white object-contain', className)} onError={() => setBroken(true)} loading="lazy" />;
+    return <img src={src} alt="" style={{ ...box, padding: Math.max(1, Math.round(size * 0.08)) }} className={clsx('shrink-0 rounded-md border border-line bg-white object-contain', className)} onError={() => setFailedUrl(src)} loading="lazy" decoding="async" />;
   return (
     <span aria-hidden style={{ ...box, fontSize: Math.max(9, Math.round(size * 0.4)) }} className={clsx('inline-flex shrink-0 items-center justify-center rounded-md bg-brand/10 font-semibold text-brand', className)}>
       {initials(name)}

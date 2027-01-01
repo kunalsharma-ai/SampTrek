@@ -5,7 +5,8 @@ import {
   PauseCircle, PlayCircle, ReceiptText, RotateCcw, ScanFace, ShieldCheck, Sparkles, Timer, Users, Wifi, XCircle, type LucideIcon,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { logoSrc } from '@/components/parties/logo';
 import { PROJECT_STATUS_STYLE } from '@/lib/project-status';
 import { CountUp } from './look';
 
@@ -46,10 +47,14 @@ export const dateText = (v: string | null | undefined) => (v ? new Date(v).toLoc
 /** The logo when there is one (never stretched), otherwise the initials on the section colours. */
 export function PartyAvatar({ name, logoUrl, size = 'md', className }: { name: string; logoUrl?: string | null; size?: 'sm' | 'md' | 'lg' | 'xl'; className?: string }) {
   const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('') || '?';
+  // Logos from the API are relative to /api/v1: logoSrc joins them to the API address (a bare path broke the picture).
+  const src = logoSrc(logoUrl);
+  const [failed, setFailed] = useState<string | null>(null);
+  const show = !!src && failed !== src;
   return (
-    <span className={clsx('party-avatar', `pa-${size}`, className)} translate="no">
+    <span className={clsx('party-avatar', `pa-${size}`, show && 'has-logo', className)} translate="no">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      {logoUrl ? <img src={logoUrl} alt="" loading="lazy" decoding="async" /> : <b>{initials}</b>}
+      {show ? <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(src)} /> : <b>{initials}</b>}
     </span>
   );
 }
