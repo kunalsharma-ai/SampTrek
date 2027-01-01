@@ -21,6 +21,7 @@ import { IntegrationsService } from '../integrations/integrations.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { RateLimiter } from '../public-api/api-key.guard';
 import { decodeConnectionCode, INCOMPLETE_CODE, ownOrigins, PersonBody, PlanBody, SampConnectClient, SampConnectError, testConnection } from './client';
+import { legalView, SampConnectLegal } from './legal';
 
 const ROLE_LABEL: Record<string, string> = { ADMIN: 'Admin', PROJECT_MANAGER: 'Project manager', SALES: 'Sales', VIEWER: 'Viewer' };
 const ORGS_PER_TICK = 25;
@@ -34,6 +35,7 @@ const EXTERNAL_ID = /^[A-Za-z0-9._:@-]{1,128}$/;
 /** Bumped with master prompt v2.0: every organisation is sent once more, so SampConnect can put old doubles together. */
 const ORG_HASH_VERSION = 2;
 const FRAME_CACHE_MS = 5 * 60_000;
+const LEGAL_CACHE_MS = 60_000;
 /** Not proved yet. On MongoDB a field older rows never had is "unset", not null. */
 const UNPROVED = { OR: [{ emailVerifiedAt: null }, { emailVerifiedAt: { isSet: false } }] };
 
@@ -62,6 +64,7 @@ export class SampConnectService {
   private lastCleanup = 0;
   private provedBackfilled = false;
   private frame: { at: number; key: string; origin: string | null } | null = null;
+  private legalCache: { at: number; url: string; legal: SampConnectLegal | null } | null = null;
   static launchLimiter = new RateLimiter(30, 60_000);
 
   constructor(
@@ -630,6 +633,27 @@ export class SampConnectService {
     }
     this.frame = { at: now, key: cacheKey, origin };
     return origin;
+  }
+
+  /**
+   * SampConnect's terms and consent words for the register and sign-in pages, kept a minute. null when
+   * SampConnect is not connected or switched off (then SampTrek has nothing of it to agree to). When it
+   * cannot be asked, the last words it gave stay; a server that never got any shows none.
+   */
+  async legal(now = Date.now()): Promise<SampConnectLegal | null> {
+    const cfg = await this.settings();
+    if (!cfg) return null;
+    const kept = this.legalCache?.url === cfg.url ? this.legalCache : null;
+    if (kept && now - kept.at < LEGAL_CACHE_MS) return kept.legal;
+    let legal = kept?.legal ?? null;
+    try {
+      const [answer, web] = await Promise.all([cfg.client.legal(), this.frameOrigin(now)]);
+      legal = legalView(answer, web ?? new URL(cfg.url).origin);
+    } catch (e) {
+      this.log.warn(`Could not read SampConnect's terms: ${(e as Error).message.slice(0, 200)}`);
+    }
+    this.legalCache = { at: now, url: cfg.url, legal };
+    return legal;
   }
 
   /** This SampTrek's own web addresses, as sent to SampConnect. */

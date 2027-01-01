@@ -101,6 +101,7 @@ Organisations waiting for Super Admin approval get SampConnect once approved. "L
 | `POST /sampconnect/chat/launch` | Staff: `{ view: embed/tab, conversationId?, withUserId? }` → `{ url, origin }` |
 | `GET/PUT /sampconnect/access` | Organisation admins: people with their switch and account; `{ userIds, on }` |
 | `GET /public/sampconnect-frame` | Anyone: `{ origin }`, SampConnect's web origin for frame-src (null = fail closed) |
+| `GET /public/sampconnect-legal` | Anyone: `{ legal }`, SampConnect's terms and consent words, or null |
 | `GET /super-admin/sampconnect` | Super Admin: link health, counts, last 30 errors |
 | `PUT /super-admin/sampconnect/connection` | Super Admin: `{ code }` (or `{ url, key }` under Advanced); saved sealed, then tested |
 | `POST /super-admin/sampconnect/test` | Super Admin: `GET /v1/partner/me` + `PUT /v1/partner/me/origins` |
@@ -130,6 +131,17 @@ the SampConnect Console" on Super Admin → SampConnect and asks again every 2 m
 
 Different companies can only meet through SampConnect Network, which the file keeps out of the panel
 (rule 6); "Open full SampConnect" still reaches it.
+
+## Terms at sign-up and sign-in (Kunal, 2027-01-01)
+
+The register page asks for SampConnect's terms, Network offers and privacy policy in its last step (the box is never
+ticked for the person), and the sign-in page, web and phone, says what applies with three links. The words are written
+in MADP (SampConnect → Terms and privacy) and read from SampConnect's `GET /v1/legal`, kept one minute; SampTrek holds
+no copy. Hindi shows the Hinglish text. The links open SampConnect's own `/terms` page.
+
+The accepted version is kept in `Organization.registration.sampconnectTerms` and shown under Super Admin →
+Registrations. Nothing is asked when SampConnect is off or older than this route, or when it has not answered since the
+server started. People an admin adds are not asked here. These are SampConnect's terms: SampTrek has none of its own.
 
 ## Phone app
 

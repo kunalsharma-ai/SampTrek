@@ -7,6 +7,7 @@ import { CurrentUser, Public, Roles } from '../auth/decorators';
 import { ZodPipe } from '../common/zod.pipe';
 import { PrismaService } from '../prisma/prisma.service';
 import { RateLimiter } from '../public-api/api-key.guard';
+import { SampConnectService } from '../sampconnect/sampconnect.service';
 import { checkChallenge, newChallenge } from '../vendor-signup/vendor-signup';
 import { AutomationService, ruleSchema } from './automation';
 import { FEATURE_KEYS } from './features';
@@ -118,6 +119,8 @@ const registerSchema = z.object({
   answer: z.string().max(20),
   /** Honeypot: hidden from people, filled by bots. */
   homepage: z.string().max(300).optional(),
+  /** The version of SampConnect's terms the person ticked (docs/SAMPCONNECT_CHAT.md). */
+  sampconnectTerms: z.number().int().min(1).optional(),
 }).strict();
 export const registerLimiter = new RateLimiter(5, 3_600_000);
 
@@ -125,7 +128,7 @@ export const registerLimiter = new RateLimiter(5, 3_600_000);
 @Public()
 @Controller('public/register')
 export class RegistrationController {
-  constructor(private readonly svc: SuperAdminService, private readonly prisma: PrismaService) {}
+  constructor(private readonly svc: SuperAdminService, private readonly prisma: PrismaService, private readonly sampconnect: SampConnectService) {}
 
   @Get()
   async form() {
@@ -144,13 +147,15 @@ export class RegistrationController {
     if (b.homepage) return { ok: true };
     const problem = checkChallenge('platform-register', b.challenge, b.answer);
     if (problem) throw new BadRequestException(problem);
+    const terms = await this.sampconnect.legal();
+    if (terms && (!b.sampconnectTerms || b.sampconnectTerms > terms.version)) throw new BadRequestException('Read and accept the SampConnect terms to go on');
     // Same answer whether or not the email is known, so the form does not reveal who uses SampTrek.
     const pending = await this.prisma.user.count({ where: { email: b.email, organization: { status: 'PENDING' } } });
     if (pending) return { ok: true };
     const plan = b.plan && (await this.prisma.plan.findFirst({ where: { code: b.plan, active: true } })) ? b.plan : null;
     await this.svc.createOrganization(null, {
       name: b.companyName, adminName: b.contactName, adminEmail: b.email, status: 'PENDING', planCode: null,
-      registration: { contactName: b.contactName, phone: b.phone ?? null, website: b.website ?? null, message: b.message ?? null, requestedPlan: plan, at: new Date().toISOString() },
+      registration: { contactName: b.contactName, phone: b.phone ?? null, website: b.website ?? null, message: b.message ?? null, requestedPlan: plan, sampconnectTerms: terms ? b.sampconnectTerms : null, at: new Date().toISOString() },
     });
     return { ok: true };
   }

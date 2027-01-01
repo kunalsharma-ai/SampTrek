@@ -20,6 +20,8 @@ export class FakeSampConnect {
   /** An older SampConnect without PUT /v1/partner/me/origins. */
   noOrigins = false;
   origins: string[] = [];
+  /** GET /v1/legal. null: a SampConnect that does not have it yet. */
+  legal: unknown = null;
   private original: SampConnectHttp | null = null;
 
   install() {
@@ -38,6 +40,7 @@ export class FakeSampConnect {
     this.noMode = false;
     this.noOrigins = false;
     this.origins = [];
+    this.legal = null;
   }
   count(re: RegExp, method?: string) {
     return this.calls.filter((c) => re.test(c.path) && (!method || c.method === method)).length;
@@ -62,6 +65,7 @@ export class FakeSampConnect {
     }
     const partner = auth === 'Bearer pk_samptrek_test';
     let m: RegExpExecArray | null;
+    if (method === 'GET' && path === '/v1/legal') return this.legal ? this.json(200, this.legal) : this.json(404, { message: 'Cannot GET /v1/legal', statusCode: 404 });
     if (method === 'GET' && path === '/v1/partner/me') {
       if (!partner) return this.json(401, { error: { code: 'UNAUTHORIZED', message: 'Unknown partner key' } });
       return this.json(200, { partnerId: 'p1', product: 'samptrek', name: 'SampTrek', origins: ['http://localhost:3000'], orgCount: this.orgs.size, webUrl: this.web });

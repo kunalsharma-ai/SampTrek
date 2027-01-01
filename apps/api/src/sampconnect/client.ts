@@ -52,6 +52,13 @@ const join = (base: string, path: string) => `${base.replace(/\/+$/, '')}${path}
 export class SampConnectClient {
   constructor(private readonly baseUrl: string) {}
 
+  /** The live terms, offers, privacy and consent words. Public in SampConnect: no key is sent. */
+  async legal(): Promise<unknown> {
+    const res = await sampconnectHttp.fetch(join(this.baseUrl, '/v1/legal'), { method: 'GET', headers: { accept: 'application/json' } });
+    if (!res.ok) throw new SampConnectError(`SampConnect answered ${res.status} for its terms.`, res.status, null);
+    return res.json();
+  }
+
   private async call<T>(key: string, method: string, path: string, body?: unknown): Promise<T> {
     let res: Response;
     try {

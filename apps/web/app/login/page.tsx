@@ -8,6 +8,7 @@ import Link from 'next/link';
 import { BrandLogo, useBrandedPage } from '@/components/brand-mark';
 import { useRouter } from 'next/navigation';
 import { FormEvent, useEffect, useState } from 'react';
+import { LegalLoginNote, useSampConnectLegal } from '@/components/sampconnect-legal';
 import { ErrorBox } from '@/components/ui';
 import { API_URL, ApiError, get, post } from '@/lib/api';
 
@@ -19,6 +20,7 @@ export default function LoginPage() {
   const brand = useBrandedPage();
   const appName = brand?.appName ?? 'SampTrek';
   const router = useRouter();
+  const legal = useSampConnectLegal();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [organization, setOrganization] = useState('');
@@ -177,6 +179,7 @@ export default function LoginPage() {
         <div className="mt-5 grid w-full gap-2 text-center text-sm text-muted">
           {registerOpen && <p>New to {appName}? <Link href="/register" className="font-semibold text-brand hover:underline">Create your company account</Link></p>}
           <p>Trouble signing in? <Link href="/support#login" className="font-medium text-brand hover:underline">See sign-in help</Link></p>
+          {legal && <LegalLoginNote legal={legal} appName={appName} />}
         </div>
       )}
     </AuthShell>

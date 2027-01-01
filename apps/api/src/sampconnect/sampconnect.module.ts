@@ -98,6 +98,12 @@ export class SampConnectFrameController {
   async frame() {
     return { origin: await this.svc.frameOrigin() };
   }
+
+  /** SampConnect's terms, offers, privacy and consent words for the register and sign-in pages, or null. */
+  @Get('sampconnect-legal')
+  async legal() {
+    return { legal: await this.svc.legal() };
+  }
 }
 
 @Module({ providers: [SampConnectService], controllers: [SampConnectController, SampConnectConsoleController, SampConnectFrameController], exports: [SampConnectService] })
