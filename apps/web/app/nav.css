@@ -144,3 +144,131 @@
   content: ''; position: absolute; right: 3px; top: 50%; margin-top: -4px;
   border: 4px solid transparent; border-left-color: currentColor; opacity: 0.55;
 }
+
+/* ═══ Constellation (Kunal chose this design on 2027-01-01) ═══════════════════════════════════════════
+ * A dark, starry rail with no boxes or frames: sections are glowing orbs on one coloured line (the spine),
+ * pages are plain lines of text, and the open page gets a light beam and a comet on the spine.
+ * Always dark, in every theme, so the glow reads. Moving parts: three soft colour clouds drifting slowly
+ * (transform only, no blur), and one-off entrance, hover and comet animations.
+ */
+.cst {
+  --sidebar: 9 12 34; --sidebar-ink: 233 235 255; --sidebar-muted: 158 163 204; --sidebar-active: 167 139 250;
+  color: rgb(var(--sidebar-ink)); border-color: rgb(255 255 255 / 0.06) !important;
+  background:
+    radial-gradient(1px 1px at 18% 22%, #fff9, transparent), radial-gradient(1px 1px at 72% 9%, #fff8, transparent),
+    radial-gradient(1px 1px at 42% 48%, #fff6, transparent), radial-gradient(1.5px 1.5px at 86% 36%, #fff8, transparent),
+    radial-gradient(1px 1px at 12% 71%, #fff6, transparent), radial-gradient(1px 1px at 63% 84%, #fff7, transparent),
+    radial-gradient(1.5px 1.5px at 30% 93%, #fff6, transparent), radial-gradient(1px 1px at 90% 66%, #fff5, transparent),
+    linear-gradient(180deg, #0b0f2a, #070918 55%, #0d0820) !important;
+}
+.cst-sky { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.cst-sky i { position: absolute; width: 360px; height: 360px; border-radius: 50%; opacity: 0.32; will-change: transform; }
+.cst-sky i:nth-child(1) { left: -170px; top: -130px; background: radial-gradient(closest-side, #7c3aed, transparent); animation: cst-drift 16s ease-in-out infinite alternate; }
+.cst-sky i:nth-child(2) { right: -210px; top: 38%; background: radial-gradient(closest-side, #ec4899, transparent); animation: cst-drift 20s ease-in-out -5s infinite alternate-reverse; }
+.cst-sky i:nth-child(3) { left: -130px; bottom: -170px; background: radial-gradient(closest-side, #0ea5e9, transparent); animation: cst-drift 18s ease-in-out -9s infinite alternate; }
+@keyframes cst-drift { to { transform: translate(40px, 30px); } }
+.cst > :not(.cst-sky):not(.nav-flyout):not(.nav-tip) { position: relative; }
+
+/* Colours of each section, bright enough to glow on the dark rail. */
+.cst [data-grp='Main'] { --c-a: #a78bfa; --c-b: #60a5fa; }
+.cst [data-grp='Fieldwork'], .cst-fly[data-grp='Fieldwork'] { --c-a: #fb923c; --c-b: #f472b6; }
+.cst [data-grp='Reports'], .cst-fly[data-grp='Reports'] { --c-a: #38bdf8; --c-b: #818cf8; }
+.cst [data-grp='Finance'], .cst-fly[data-grp='Finance'] { --c-a: #34d399; --c-b: #2dd4bf; }
+.cst [data-grp='Workspace'], .cst-fly[data-grp='Workspace'] { --c-a: #e879f9; --c-b: #a78bfa; }
+.cst [data-grp='Admin'], .cst-fly[data-grp='Admin'] { --c-a: #cbd5e1; --c-b: #a78bfa; }
+
+/* Search: a single line that lights up in the section colours, not a box. */
+.cst .nav-tools { padding: 2px 18px 4px; }
+.cst .nav-search { border: 0; border-bottom: 1px solid rgb(255 255 255 / 0.14); border-radius: 0; background: none; padding: 0 2px; position: relative; }
+.cst .nav-search::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: linear-gradient(90deg, #a78bfa, #f472b6, #38bdf8); transform: scaleX(0); transform-origin: left; transition: transform 0.5s var(--ease-out); }
+.cst .nav-search:hover::after, .cst .nav-search:focus-within::after { transform: none; }
+.cst .nav-search:focus-within { background: none; }
+.cst .nav-tool { border: 0; border-radius: 50%; }
+
+/* Pinned pages: glowing orbs in a row. */
+.nav-pins { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 18px 6px; }
+.nav-pins-t { display: flex; align-items: center; gap: 5px; margin-right: auto; font-size: 10px; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; color: rgb(var(--sidebar-muted)); }
+.nav-pins-hint { font-size: 11px; color: rgb(var(--sidebar-muted)); }
+.nav-pin {
+  display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; color: #fff;
+  background: radial-gradient(circle at 30% 25%, #ffffff55, transparent 45%), linear-gradient(135deg, var(--c-a), var(--c-b));
+  box-shadow: 0 0 0 3px rgb(255 255 255 / 0.06), 0 6px 16px -4px var(--c-a);
+  transition: transform var(--dur-slow) var(--ease-spring);
+}
+.nav-pin:hover, .nav-pin:focus-visible { transform: translateY(-3px) scale(1.08); }
+.nav-pin[aria-current='page'] { box-shadow: 0 0 0 2px #fff, 0 0 18px 2px var(--c-a); }
+
+/* The spine: one line through every section, in all the section colours. */
+.nav-constellation { position: relative; padding-bottom: 8px; }
+.cst:not([data-icon-only]) .nav-spine {
+  position: absolute; left: 15px; top: 18px; bottom: 12px; width: 2px; border-radius: 2px; opacity: 0.5; pointer-events: none;
+  background: linear-gradient(180deg, #a78bfa, #60a5fa 16%, #fb923c 30%, #f472b6 42%, #38bdf8 54%, #34d399 66%, #e879f9 80%, #cbd5e1);
+}
+
+/* Sections: an orb on the spine, the name in spaced capitals, and how many pages it holds. */
+.cst .nav-panel, .cst .nav-panel[data-open='true'] { background: none !important; border: 0 !important; padding: 0; margin-top: 2px; }
+.cst .nav-panel[data-open='true']::before { display: none; }
+.cst .nav-group { padding: 11px 6px 7px 8px; border-radius: 0; background: none !important; gap: 12px; }
+.cst .nav-group:hover .nav-count { color: #fff; }
+.nav-group-static { cursor: default; }
+.nav-orb {
+  position: relative; width: 16px; height: 16px; border-radius: 50%; flex-shrink: 0;
+  background: radial-gradient(circle at 30% 30%, #fff, var(--c-a) 45%, var(--c-b)); box-shadow: 0 0 12px 2px var(--c-a);
+  transition: transform var(--dur-slow) var(--ease-spring);
+}
+.cst .nav-group:hover .nav-orb { transform: scale(1.2); }
+.cst [data-holds] > .nav-orb::after, .cst [data-holds] > .nav-group .nav-orb::after {
+  content: ''; position: absolute; inset: -6px; border-radius: 50%; border: 1.5px solid var(--c-a); animation: cst-ring 2.2s ease-out 3;
+}
+@keyframes cst-ring { from { opacity: 0.9; transform: scale(0.6); } to { opacity: 0; transform: scale(1.6); } }
+.nav-gtitle { font-size: 11px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; background: linear-gradient(90deg, #fff, var(--c-a)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.nav-count { font: 600 11px ui-monospace, monospace; color: rgb(var(--sidebar-muted)); transition: color var(--dur) var(--ease-out); }
+.cst .nav-chev { opacity: 0.45; }
+.cst .nav-constellation > * { animation: cst-in 0.7s var(--ease-out) both; }
+.cst .nav-constellation > :nth-child(3) { animation-delay: 70ms; } .cst .nav-constellation > :nth-child(4) { animation-delay: 140ms; }
+.cst .nav-constellation > :nth-child(5) { animation-delay: 210ms; } .cst .nav-constellation > :nth-child(6) { animation-delay: 280ms; }
+.cst .nav-constellation > :nth-child(7) { animation-delay: 350ms; }
+@keyframes cst-in { from { opacity: 0; transform: translateX(-14px); } }
+
+/* Pages: plain lines of text. A beam grows from the spine on hover; the open page gets a comet. */
+.cst .nav-sub-list { margin: 0; padding: 0; }
+.cst .nav-sub-list::before { display: none; }
+.cst .nav-item { padding: 6px 6px 6px 38px; border-radius: 0; background: none !important; box-shadow: none !important; color: rgb(var(--sidebar-muted)); font-size: 14px; }
+.cst .nav-item .nav-ico { width: auto; height: auto; background: none !important; color: rgb(var(--sidebar-muted) / 0.85); border-radius: 0; }
+.cst .nav-item:not([aria-current='page']):hover { color: #fff; transform: translateX(4px); }
+.cst .nav-item:hover .nav-ico { color: var(--c-a); }
+.nav-beam { position: absolute; left: 17px; top: 50%; width: 16px; height: 1.5px; background: linear-gradient(90deg, var(--c-a), transparent); transform: scaleX(0); transform-origin: left; transition: transform 0.35s var(--ease-out); pointer-events: none; }
+.cst .nav-item:hover .nav-beam { transform: none; }
+.cst .nav-item[aria-current='page'] { color: #fff; font-weight: 700; animation: none; transform: none; }
+.cst .nav-item[aria-current='page'] .nav-beam { transform: none; height: 2px; background: linear-gradient(90deg, var(--c-a), var(--c-b)); }
+.cst .nav-item[aria-current='page'] .nav-ico { color: var(--c-a); background: none; }
+.cst .nav-item[aria-current='page'] .truncate { background: linear-gradient(90deg, #fff 40%, var(--c-a)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.cst .nav-item[aria-current='page']::after {
+  content: ''; position: absolute; right: auto; left: 11px; top: 50%; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%;
+  background: #fff; box-shadow: 0 0 0 3px var(--c-a), 0 0 16px 4px var(--c-a); animation: cst-comet 0.6s var(--ease-spring) both;
+}
+@keyframes cst-comet { from { transform: scale(0); } }
+.cst .nav-star { color: rgb(var(--sidebar-muted)); }
+.cst .nav-badge { background: linear-gradient(135deg, var(--c-a), var(--c-b)); color: #0b0f2a; }
+.cst .nav-main { padding-top: 0; gap: 0; }
+.cst .nav-heading { color: rgb(var(--sidebar-muted)); }
+
+/* Icons-only: round glowing icons, section orbs with their icon, no boxes. */
+.cst[data-icon-only] .nav-item-icon { padding: 5px 0; }
+.cst[data-icon-only] .nav-item-icon .nav-ico { width: 38px; height: 38px; border-radius: 50%; background: rgb(255 255 255 / 0.05) !important; color: rgb(var(--sidebar-muted)); transition: transform var(--dur-slow) var(--ease-spring), box-shadow var(--dur-slow) var(--ease-out), color var(--dur) var(--ease-out); }
+.cst[data-icon-only] .nav-item-icon:hover .nav-ico { color: #fff; box-shadow: 0 0 0 2px var(--c-a), 0 0 16px -2px var(--c-a); }
+.cst[data-icon-only] .nav-item-icon[aria-current='page'] .nav-ico { color: #fff; background: radial-gradient(circle at 30% 25%, #ffffff55, transparent 45%), linear-gradient(135deg, var(--c-a), var(--c-b)) !important; box-shadow: 0 0 18px 2px var(--c-a); }
+.cst[data-icon-only] .nav-item-icon[aria-current='page']::after, .cst[data-icon-only] .nav-item-icon .nav-beam { display: none; }
+.cst[data-icon-only] .nav-group { justify-content: center; padding: 6px 0; }
+.cst[data-icon-only] .nav-orb { width: 38px; height: 38px; display: grid; place-items: center; color: #fff; box-shadow: 0 0 14px -2px var(--c-a); background: radial-gradient(circle at 30% 25%, #ffffff66, transparent 45%), linear-gradient(135deg, var(--c-a), var(--c-b)); }
+.cst[data-icon-only] .nav-fav-icons { border-color: rgb(255 255 255 / 0.1); }
+
+/* Fly-out (icons-only) in the same night sky. */
+.cst-fly { background: linear-gradient(180deg, #10143a, #0a0c22) !important; border-color: rgb(255 255 255 / 0.1) !important; --sidebar-ink: 233 235 255; --sidebar-muted: 158 163 204; color: rgb(var(--sidebar-ink)); }
+.cst-fly .nav-item { padding-left: 10px; background: none !important; box-shadow: none !important; color: rgb(var(--sidebar-muted)); }
+.cst-fly .nav-item .nav-ico { background: none !important; color: var(--c-a); }
+.cst-fly .nav-item:hover, .cst-fly .nav-item[aria-current='page'] { color: #fff; }
+.cst-fly .nav-item[aria-current='page']::after { display: none; }
+
+[data-motion='essential'] .cst-sky i, [data-motion='essential'] .nav-orb::after, [data-motion='essential'] .cst .nav-constellation > *, [data-motion='essential'] .cst .nav-item::after { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .cst-sky i, .nav-orb::after, .cst .nav-constellation > *, .cst .nav-item::after { animation: none !important; } }

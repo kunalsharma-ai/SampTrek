@@ -71,3 +71,23 @@ Every check below was run as admin and as PM:
 - **Menu search, expand all and collapse all, Ctrl K favourites and recent pages:** checked.
 - **Permissions:** PM sees 27 items and none of the admin-only pages.
 - **Console:** 0 errors.
+
+## Constellation design (Kunal's choice, 2027-01-01)
+
+Kunal rejected the boxed group panels ("do not give this type of boxing frames") and, out of two concepts
+(Constellation and Prism dock, previews in `previews/menu-concepts-2027-01-01/`), chose **Constellation**.
+It is styled in `app/nav.css` under `.cst`:
+
+- **Rail:** always dark, in every theme, so the glow reads. It has a static star field and three soft colour
+  clouds that drift slowly (transform only, no blur).
+- **Sections:** a glowing orb on one spine line that runs through all the section colours. The name is in spaced
+  gradient capitals, with the number of pages beside it. The section of the open page pulses a ring three times.
+- **Pages:** plain lines of text, with no boxes or pills. On hover, a beam grows from the spine and the row slides.
+  The open page gets a comet on the spine and gradient text.
+- **Pinned pages** (favourites): glowing orbs under the search line. Pin or unpin a page with its star.
+- **Search:** a single underline that lights up in the section colours.
+- **Icons-only mode:** round glowing icons, with section orbs carrying their icon and fly-outs in the same night sky.
+- **Motion settings:** Motion: Essential and reduced-motion stop all of it.
+
+All behaviour from the sections above is unchanged. The menu was re-tested: 38/38 items open on the first click
+(label and right edge), icons-only 9/9, phone 6/6, PM sees no admin pages, and there were 0 console errors.

@@ -64,7 +64,7 @@ interface RowProps { n: NavItem; active: boolean; starred: boolean; badge: numbe
 /** One page in the menu: the link, and the star in its own column beside it (never on top of it). */
 const NavRow = memo(function NavRow({ n, active, starred, badge, iconOnly, fav, hint, onFav, onTip }: RowProps) {
   return (
-    <div className="nav-row" data-section={sectionOf(n.href)} data-anim={NAV_SECTIONS[n.group].motion}>
+    <div className="nav-row" data-grp={n.group} data-section={sectionOf(n.href)} data-anim={NAV_SECTIONS[n.group].motion}>
       <Link
         href={n.href}
         data-tour={fav || hint ? undefined : `nav:${n.href}`}
@@ -76,6 +76,7 @@ const NavRow = memo(function NavRow({ n, active, starred, badge, iconOnly, fav, 
         onBlur={iconOnly ? () => onTip(null) : undefined}
         className={clsx('nav-item', iconOnly && 'nav-item-icon', !active && 'text-sidebar-muted hover:text-sidebar-ink')}
       >
+        <span className="nav-beam" aria-hidden />
         <span className="nav-ico"><n.icon className="h-4 w-4" aria-hidden /></span>
         {!iconOnly && (
           <span className="min-w-0 flex-1">
@@ -113,7 +114,7 @@ const NavGroupPanel = memo(function NavGroupPanel({ g, list, expanded, activeHre
   const count = list.reduce((a, n) => a + (badges[n.href] ?? 0), 0);
   const sec = NAV_SECTIONS[g];
   return (
-    <div className={clsx('nav-panel', iconOnly && 'nav-panel-icon')} data-section={sec.colour} data-anim={sec.motion} data-open={!iconOnly && expanded} data-holds={holdsActive || undefined}>
+    <div className={clsx('nav-panel', iconOnly && 'nav-panel-icon')} data-grp={g} data-section={sec.colour} data-anim={sec.motion} data-open={!iconOnly && expanded} data-holds={holdsActive || undefined}>
       <button
         type="button"
         aria-expanded={iconOnly ? flyoutOpen : expanded}
@@ -126,11 +127,11 @@ const NavGroupPanel = memo(function NavGroupPanel({ g, list, expanded, activeHre
         onBlur={iconOnly ? () => onTip(null) : undefined}
         className={clsx('nav-group', iconOnly && 'nav-item-icon', holdsActive ? 'text-sidebar-ink' : 'text-sidebar-muted hover:text-sidebar-ink')}
       >
-        <span className="nav-ico"><Icon className="h-4 w-4" aria-hidden /></span>
-        {!iconOnly && <span className="flex-1 truncate">{label}</span>}
-        {holdsActive && !expanded && !iconOnly && <span className="nav-here" aria-label="Open page is in here" />}
+        <span className="nav-orb">{iconOnly && <Icon className="h-4 w-4" aria-hidden />}</span>
+        {!iconOnly && <span className="nav-gtitle flex-1 truncate">{label}</span>}
         {(!expanded || iconOnly) && <Badge n={count} dot={iconOnly} />}
-        {!iconOnly && <ChevronDown className="nav-chev h-4 w-4 shrink-0" aria-hidden />}
+        {!iconOnly && <span className="nav-count" aria-label={`${list.length} pages`}>{String(list.length).padStart(2, '0')}</span>}
+        {!iconOnly && <ChevronDown className="nav-chev h-3.5 w-3.5 shrink-0" aria-hidden />}
       </button>
       {!iconOnly && (
         // Always rendered so it opens and closes smoothly; closed rows are inert (not clickable or focusable).
@@ -256,12 +257,13 @@ export function Sidebar({ mobileOpen, onClose, badges = {} }: { mobileOpen: bool
       aria-label="Main navigation"
       data-icon-only={iconOnly || undefined}
       className={clsx(
-        'neon-rail nav-shell fixed inset-y-0 left-0 z-40 flex w-[288px] max-w-[86vw] flex-col border-r border-sidebar-ink/10 bg-sidebar text-sidebar-ink transition-[transform,width] duration-[var(--dur-slow)] ease-[var(--ease)] lg:sticky lg:top-0 lg:h-screen lg:translate-x-0',
+        'cst nav-shell fixed inset-y-0 left-0 z-40 flex w-[288px] max-w-[86vw] flex-col border-r border-sidebar-ink/10 bg-sidebar text-sidebar-ink transition-[transform,width] duration-[var(--dur-slow)] ease-[var(--ease)] lg:sticky lg:top-0 lg:h-screen lg:translate-x-0',
         iconOnly ? 'lg:w-[76px]' : 'lg:w-[288px]',
         mobileOpen ? 'translate-x-0' : '-translate-x-full',
       )}
     >
-      <div className={clsx('flex h-16 shrink-0 items-center justify-between px-4', iconOnly && 'justify-center px-0')}>
+      <div className="cst-sky" aria-hidden><i /><i /><i /></div>
+      <div className={clsx('relative flex h-16 shrink-0 items-center justify-between px-4', iconOnly && 'justify-center px-0')}>
         <Link href="/" className="flex min-w-0 items-center gap-2.5 font-semibold tracking-tight" aria-label={iconOnly ? 'Dashboard' : undefined}>
           {brand.custom ? (
             <>
@@ -318,29 +320,47 @@ export function Sidebar({ mobileOpen, onClose, badges = {} }: { mobileOpen: bool
           </div>
         ) : (
           <>
-            {!iconOnly && <div className="nav-heading"><Star className="h-3 w-3" aria-hidden />Favourites</div>}
-            {favorites.length > 0 ? (
-              <div className={clsx('space-y-0.5', iconOnly && 'nav-fav-icons')}>
-                {favorites.map((n) => <NavRow key={`f-${n.href}`} n={n} fav active={n.href === activeHref} starred badge={badges[n.href] ?? 0} iconOnly={iconOnly} onFav={onFav} onTip={onTip} />)}
-              </div>
-            ) : (
-              !iconOnly && <p className="px-3 pb-1 text-xs text-sidebar-muted">Point at a page and click its star to pin it here.</p>
-            )}
-            {groups.map(({ g, list }) =>
-              g === 'Main' ? (
-                <div key={g} className="nav-main" data-section={NAV_SECTIONS.Main.colour}>
-                  {list.map((n) => <NavRow key={n.href} n={n} active={n.href === activeHref} starred={prefs.favorites.includes(n.href)} badge={badges[n.href] ?? 0} iconOnly={iconOnly} onFav={onFav} onTip={onTip} />)}
+            {iconOnly ? (
+              favorites.length > 0 && (
+                <div className="nav-fav-icons">
+                  {favorites.map((n) => <NavRow key={`f-${n.href}`} n={n} fav active={n.href === activeHref} starred badge={badges[n.href] ?? 0} iconOnly onFav={onFav} onTip={onTip} />)}
                 </div>
-              ) : (
-                <NavGroupPanel key={g} g={g} list={list} expanded={open.includes(g)} activeHref={activeHref} favorites={prefs.favorites} badges={badges} iconOnly={iconOnly} flyoutOpen={flyout?.g === g} onToggle={onToggle} onFav={onFav} onTip={onTip} />
-              ),
+              )
+            ) : (
+              <div className="nav-pins">
+                <span className="nav-pins-t"><Star className="h-3 w-3" aria-hidden />Pinned</span>
+                {favorites.length > 0 ? favorites.map((n) => (
+                  <Link key={`f-${n.href}`} href={n.href} className="nav-pin" data-grp={n.group} aria-label={n.label} title={n.label} aria-current={n.href === activeHref ? 'page' : undefined}>
+                    <n.icon className="h-4 w-4" aria-hidden />
+                  </Link>
+                )) : <span className="nav-pins-hint">Star a page to pin it here</span>}
+              </div>
             )}
+            <div className="nav-constellation">
+              <span className="nav-spine" aria-hidden />
+              {groups.map(({ g, list }) =>
+                g === 'Main' ? (
+                  <div key={g} className="nav-main" data-grp={g} data-section={NAV_SECTIONS.Main.colour}>
+                    {!iconOnly && (
+                      <div className="nav-group nav-group-static" data-holds={list.some((n) => n.href === activeHref) || undefined}>
+                        <span className="nav-orb" />
+                        <span className="nav-gtitle flex-1 truncate">Home</span>
+                        <span className="nav-count">{String(list.length).padStart(2, '0')}</span>
+                      </div>
+                    )}
+                    {list.map((n) => <NavRow key={n.href} n={n} active={n.href === activeHref} starred={prefs.favorites.includes(n.href)} badge={badges[n.href] ?? 0} iconOnly={iconOnly} onFav={onFav} onTip={onTip} />)}
+                  </div>
+                ) : (
+                  <NavGroupPanel key={g} g={g} list={list} expanded={open.includes(g)} activeHref={activeHref} favorites={prefs.favorites} badges={badges} iconOnly={iconOnly} flyoutOpen={flyout?.g === g} onToggle={onToggle} onFav={onFav} onTip={onTip} />
+                ),
+              )}
+            </div>
           </>
         )}
       </nav>
 
       {flyout && (
-        <div ref={flyRef} role="menu" aria-label={NAV_GROUP_LABEL[flyout.g] ?? ''} className="nav-flyout anim-pop" data-section={NAV_SECTIONS[flyout.g].colour} style={{ top: flyout.top, left: flyout.left }}>
+        <div ref={flyRef} role="menu" aria-label={NAV_GROUP_LABEL[flyout.g] ?? ''} className="nav-flyout cst-fly anim-pop" data-grp={flyout.g} data-section={NAV_SECTIONS[flyout.g].colour} style={{ top: flyout.top, left: flyout.left }}>
           <div className="nav-heading pt-1"><span className="nav-dot" aria-hidden />{NAV_GROUP_LABEL[flyout.g]}</div>
           {items.filter((n) => n.group === flyout.g).map((n) => (
             <div key={n.href} role="none">
