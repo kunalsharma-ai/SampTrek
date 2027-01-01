@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { I18nProvider } from '@/components/i18n';
 import { ThemeProvider } from '@/components/theme';
+import { UpdateBanner } from '@/components/shell/update-banner';
 import { BOOT_SCRIPT } from '@/lib/theme';
 import './globals.css';
 import './experience.css';
@@ -27,6 +28,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="min-h-screen font-sans">
         <ThemeProvider>
           <I18nProvider>{children}</I18nProvider>
+          <UpdateBanner />
         </ThemeProvider>
       </body>
     </html>
