@@ -229,10 +229,11 @@ export default function RegisterPage() {
           ) : (
             <p className="text-xs text-muted">Already have an account? <Link href="/login" className="font-semibold text-brand hover:underline">Sign in</Link></p>
           )}
+          {/* Keys: else React turns Continue into the submit button during the click, and the last step opens with errors. */}
           {step < 2 ? (
-            <button type="button" className="btn-primary shine-btn" onClick={next}>Continue <ArrowRight className="h-4 w-4" aria-hidden /></button>
+            <button key="next" type="button" className="btn-primary shine-btn" onClick={next}>Continue <ArrowRight className="h-4 w-4" aria-hidden /></button>
           ) : (
-            <button className="btn-primary shine-btn" disabled={busy}>{busy ? 'Sending…' : <>Create company account <ArrowRight className="h-4 w-4" aria-hidden /></>}</button>
+            <button key="send" className="btn-primary shine-btn" disabled={busy}>{busy ? 'Sending…' : <>Create company account <ArrowRight className="h-4 w-4" aria-hidden /></>}</button>
           )}
         </div>
         <p className="text-center text-xs text-muted">Questions first? <Link href="/support" className="font-medium text-brand hover:underline">Read the FAQ</Link></p>
