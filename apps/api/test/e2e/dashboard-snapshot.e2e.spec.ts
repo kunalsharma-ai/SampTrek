@@ -81,8 +81,11 @@ describe('Dashboard overview snapshot (e2e)', () => {
     expect(p.today.trend).toEqual({ clicks: 200, completes: 100, revenue: 100 });
     expect(p.yesterday).toMatchObject({ clicks: 1, completes: 1, revenue: 9 });
     expect(p.week).toMatchObject({ clicks: 4, completes: 3, revenue: 27 });
-    // 20 days ago is before the 7-day window; whether it is in "this month" depends on today's date.
-    expect([3, 4]).toContain(p.month.completes);
+    // "This month" (UTC) always holds today's 2 completes; yesterday's and the one from 20 days ago count
+    // only when they fall in the same month (not on the 1st, for example).
+    const month = (ms: number) => new Date(ms).toISOString().slice(0, 7);
+    const now = Date.now();
+    expect(p.month.completes).toBe(2 + Number(month(now - DAY) === month(now)) + Number(month(now - 20 * DAY) === month(now)));
   });
 
   it('only shows the caller’s own organisation', async () => {
