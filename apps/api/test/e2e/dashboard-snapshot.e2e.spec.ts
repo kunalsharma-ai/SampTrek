@@ -81,9 +81,11 @@ describe('Dashboard overview snapshot (e2e)', () => {
     expect(p.today.trend).toEqual({ clicks: 200, completes: 100, revenue: 100 });
     expect(p.yesterday).toMatchObject({ clicks: 1, completes: 1, revenue: 9 });
     expect(p.week).toMatchObject({ clicks: 4, completes: 3, revenue: 27 });
-    // "This month" (UTC) always has today's 2; yesterday's and the 20-days-ago complete only count once the month is that old.
-    const day = new Date().getUTCDate();
-    expect(p.month.completes).toBe(2 + (day >= 2 ? 1 : 0) + (day >= 21 ? 1 : 0));
+    // "This month" (UTC) always holds today's 2 completes; yesterday's and the one from 20 days ago count
+    // only when they fall in the same month (not on the 1st, for example).
+    const month = (ms: number) => new Date(ms).toISOString().slice(0, 7);
+    const now = Date.now();
+    expect(p.month.completes).toBe(2 + Number(month(now - DAY) === month(now)) + Number(month(now - 20 * DAY) === month(now)));
   });
 
   it('only shows the caller’s own organisation', async () => {
