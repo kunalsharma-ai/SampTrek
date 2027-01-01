@@ -38,7 +38,7 @@ export default {
         'st-draft': v('st-draft'),
         'st-invoiced': v('st-invoiced'),
       },
-      fontFamily: { sans: ['Country Flags', 'Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'] },
+      fontFamily: { sans: ['Country Flags', 'Plex Sans', 'ui-sans-serif', 'system-ui', 'sans-serif'] },
     },
   },
   plugins: [containerQueries],
