@@ -73,11 +73,11 @@ export class AuthController {
   @Post('login/mfa')
   @HttpCode(200)
   async loginMfa(@Body(new ZodPipe(mfaLoginSchema)) body: z.infer<typeof mfaLoginSchema>, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    const sub = await this.session.readMfaToken(body.mfaToken ?? (req as Request & { cookies?: Record<string, string> }).cookies?.[MFA_COOKIE]);
+    const { sub, via } = await this.session.readMfaStep(body.mfaToken ?? (req as Request & { cookies?: Record<string, string> }).cookies?.[MFA_COOKIE]);
     const user = await this.prisma.user.findUnique({ where: { id: sub }, include: { organization: true } });
     if (!user || !user.active) throw new UnauthorizedException('Account is not active');
     const used = await this.mfa.verify(user, body);
-    const out = await this.session.start(user, res);
+    const out = await this.session.start(user, res, via ? { method: via } : {});
     return used === 'recovery' ? { ...out, recoveryCodesLeft: (await this.mfa.status(user.id)).recoveryCodesLeft } : out;
   }
 

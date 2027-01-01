@@ -6,6 +6,9 @@ own for organisations on SampConnect: every message, call, meeting and file live
 pages. It follows **"Master prompt: connect any Samp app to SampConnect chat" v2.0 (28 December 2026)**, which
 replaced the v1.0 SampBidx prompt of 26 December.
 
+The same connection also lets people open SampTrek already signed in from SampConnect's "My applications":
+see [SAMPCONNECT_OPEN.md](SAMPCONNECT_OPEN.md).
+
 ## One-time setup (two steps)
 
 1. **SampConnect Console → Connected apps → SampTrek card → Connect.** Copy the connection code (`scc1_…`). Lost or

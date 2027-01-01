@@ -46,6 +46,8 @@ export interface LaunchBody {
   conversationId?: string; withUser?: { externalUserId: string }; deviceName?: string;
 }
 export interface LaunchAnswer { code: string; expiresAt: string; userId: string; url: string }
+/** POST /v1/partner/open/exchange (docs/SAMPCONNECT_OPEN.md): who clicked SampTrek in "My applications". */
+export interface OpenAnswer { externalOrgId: string; externalUserId: string; sampconnectUserId?: string | null; email?: string | null; twoStep?: boolean }
 
 const join = (base: string, path: string) => `${base.replace(/\/+$/, '')}${path}`;
 
@@ -108,6 +110,15 @@ export class SampConnectClient {
   }
   signOut(partnerKey: string, externalOrgId: string, externalUserId: string) {
     return this.call<unknown>(partnerKey, 'POST', `/v1/partner/orgs/${encodeURIComponent(externalOrgId)}/people/${encodeURIComponent(externalUserId)}/sign-out`, {});
+  }
+
+  /** One-click opening: swap the one-time code from SampConnect's form POST. Called once, never retried. */
+  openExchange(partnerKey: string, code: string) {
+    return this.call<OpenAnswer>(partnerKey, 'POST', '/v1/partner/open/exchange', { code });
+  }
+  /** Tell SampConnect where "My applications" sends people (this SampTrek's own /sampconnect/open). */
+  putOpen(partnerKey: string, openUrl: string) {
+    return this.call<unknown>(partnerKey, 'PUT', '/v1/partner/me/open', { openUrl });
   }
 
   // ── Module API ──

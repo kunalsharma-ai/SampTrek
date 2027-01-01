@@ -21,7 +21,8 @@ export class SessionService {
     private readonly prisma: PrismaService,
   ) {}
 
-  async start(user: User & { organization: Organization }, res: Response) {
+  /** `method` is recorded with the sign-in in the audit log (e.g. "sampconnect" for one-click opening). */
+  async start(user: User & { organization: Organization }, res: Response, opts: { method?: string } = {}) {
     // Super Admin: organisations waiting for approval or paused cannot sign in (docs/SUPER_ADMIN.md).
     if (!user.organization.platformOwner && user.organization.status !== 'ACTIVE') {
       throw new UnauthorizedException(user.organization.status === 'PENDING' ? BLOCK_MESSAGE.ORG_PENDING : BLOCK_MESSAGE.ORG_SUSPENDED);
@@ -31,7 +32,7 @@ export class SessionService {
     const token = await this.jwt.signAsync({ sub: user.id, org: user.organizationId, at: Date.now() }, { secret: config.jwtSecret, expiresIn: '12h' });
     await this.prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date(), previousLoginAt: user.lastLoginAt ?? new Date(0) } });
     // Super Admin → Activity shows sign-ins too.
-    await this.prisma.auditEvent.create({ data: { organizationId: user.organizationId, actorId: user.id, action: 'auth.sign_in', entityType: 'User', entityId: user.id } });
+    await this.prisma.auditEvent.create({ data: { organizationId: user.organizationId, actorId: user.id, action: 'auth.sign_in', entityType: 'User', entityId: user.id, ...(opts.method ? { detail: { method: opts.method } } : {}) } });
     res.cookie(config.cookieName, token, { httpOnly: true, sameSite: 'lax', secure: secure(), maxAge: 12 * 3600 * 1000, path: '/' });
     res.clearCookie(MFA_COOKIE, { path: '/' });
     return {
@@ -42,8 +43,9 @@ export class SessionService {
     };
   }
 
-  mfaToken(userId: string) {
-    return this.jwt.signAsync({ sub: userId, purpose: 'mfa' }, { secret: mfaTokenSecret(), expiresIn: '5m' });
+  /** `via` carries how the first step happened (e.g. "sampconnect") to the sign-in after the code. */
+  mfaToken(userId: string, via?: string) {
+    return this.jwt.signAsync({ sub: userId, purpose: 'mfa', ...(via ? { via } : {}) }, { secret: mfaTokenSecret(), expiresIn: '5m' });
   }
 
   /** For SSO: the code step continues on the sign-in page, which sends this cookie back. */
@@ -52,11 +54,15 @@ export class SessionService {
   }
 
   async readMfaToken(token: string | undefined): Promise<string> {
+    return (await this.readMfaStep(token)).sub;
+  }
+
+  async readMfaStep(token: string | undefined): Promise<{ sub: string; via?: string }> {
     try {
       if (!token) throw new Error('missing');
-      const p = await this.jwt.verifyAsync<{ sub: string; purpose?: string }>(token, { secret: mfaTokenSecret() });
+      const p = await this.jwt.verifyAsync<{ sub: string; purpose?: string; via?: string }>(token, { secret: mfaTokenSecret() });
       if (p.purpose !== 'mfa') throw new Error('wrong token');
-      return p.sub;
+      return { sub: p.sub, ...(typeof p.via === 'string' ? { via: p.via } : {}) };
     } catch {
       throw new UnauthorizedException('This sign-in took too long. Sign in again.');
     }
