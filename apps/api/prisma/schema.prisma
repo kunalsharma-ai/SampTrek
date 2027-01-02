@@ -2749,6 +2749,25 @@ model SampConnectState {
   @@index([provisionStatus, provisionNextAt])
 }
 
+/// One-click opening from SampConnect's "My applications" (docs/SAMPCONNECT_OPEN.md). A short-lived, single-use
+/// step between SampConnect's form POST and the session: FINISH lives 60 seconds, CONFIRM (the "Continue as B?"
+/// question) 5 minutes. Only the SHA-256 of the browser's reference is kept; the row is deleted when it is used.
+model SampConnectOpen {
+  id            String   @id @default(cuid()) @map("_id")
+  refHash       String   @unique
+  /// FINISH | CONFIRM
+  kind          String
+  /// What SampConnect answered: externalOrgId, externalUserId, sampconnectUserId, email, twoStep.
+  data          Json
+  /// CONFIRM: who was signed in when the question was asked, and the token the Yes button must send back.
+  currentUserId String?
+  csrf          String?
+  expiresAt     DateTime
+  createdAt     DateTime @default(now())
+
+  @@index([expiresAt])
+}
+
 /// One person's SampConnect account: a SampTrek user id, or operator:<id> for a Super Admin who joins as a guest.
 model SampConnectLink {
   id             String       @id @default(cuid()) @map("_id")

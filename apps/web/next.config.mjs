@@ -18,9 +18,14 @@ const nextConfig = {
   ...(process.env.NEXT_OUTPUT === 'standalone'
     ? { output: 'standalone', outputFileTracingRoot: join(dirname(fileURLToPath(import.meta.url)), '..', '..') }
     : {}),
-  // Custom domains (docs/WHITE_LABEL.md) reach the API through the web server.
   async rewrites() {
-    return process.env.NEXT_PUBLIC_CUSTOM_DOMAINS === 'true' ? [{ source: '/api/v1/:path*', destination: `${api}/api/v1/:path*` }] : [];
+    return [
+      // One-click opening from SampConnect's "My applications" (docs/SAMPCONNECT_OPEN.md): SampConnect form-POSTs to
+      // this web address; the API checks the Origin, swaps the code and answers with the redirect and its cookie.
+      { source: '/sampconnect/open', destination: `${api}/api/v1/sampconnect/open` },
+      // Custom domains (docs/WHITE_LABEL.md) reach the API through the web server.
+      ...(process.env.NEXT_PUBLIC_CUSTOM_DOMAINS === 'true' ? [{ source: '/api/v1/:path*', destination: `${api}/api/v1/:path*` }] : []),
+    ];
   },
 };
 export default nextConfig;

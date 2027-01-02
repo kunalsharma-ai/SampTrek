@@ -22,6 +22,11 @@ export class FakeSampConnect {
   origins: string[] = [];
   /** GET /v1/legal. null: a SampConnect that does not have it yet. */
   legal: unknown = null;
+  /** One-click opening (docs/SAMPCONNECT_OPEN.md): one-time codes, for which app, until when, used or not. */
+  openCodes = new Map<string, { answer: Record<string, unknown>; app: string; expiresAt: number; used: boolean }>();
+  /** An older SampConnect without POST /v1/partner/open/exchange and PUT /v1/partner/me/open. */
+  noOpen = false;
+  openUrl: string | null = null;
   private original: SampConnectHttp | null = null;
 
   install() {
@@ -41,6 +46,15 @@ export class FakeSampConnect {
     this.noOrigins = false;
     this.origins = [];
     this.legal = null;
+    this.openCodes.clear();
+    this.noOpen = false;
+    this.openUrl = null;
+  }
+  /** A one-time code as SampConnect's "My applications" page would post it. */
+  issueOpen(answer: Record<string, unknown>, opts: { app?: string; ttlMs?: number } = {}) {
+    const code = `oc_${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
+    this.openCodes.set(code, { answer, app: opts.app ?? 'samptrek', expiresAt: Date.now() + (opts.ttlMs ?? 60_000), used: false });
+    return code;
   }
   count(re: RegExp, method?: string) {
     return this.calls.filter((c) => re.test(c.path) && (!method || c.method === method)).length;
@@ -75,6 +89,23 @@ export class FakeSampConnect {
       if (this.noOrigins) return this.json(404, { message: `Cannot PUT ${path}`, statusCode: 404 });
       this.origins = body.origins;
       return this.json(200, { origins: this.origins });
+    }
+    if (method === 'PUT' && path === '/v1/partner/me/open') {
+      if (!partner) return this.json(401, { error: { code: 'UNAUTHORIZED', message: 'Unknown partner key' } });
+      if (this.noOpen) return this.json(404, { message: `Cannot PUT ${path}`, statusCode: 404 });
+      this.openUrl = body.openUrl;
+      return this.json(200, { openUrl: this.openUrl });
+    }
+    if (method === 'POST' && path === '/v1/partner/open/exchange') {
+      if (this.noOpen) return this.json(404, { message: `Cannot POST ${path}`, statusCode: 404 });
+      if (!partner) return this.json(401, { error: { code: 'UNAUTHORIZED', message: 'Unknown partner key' } });
+      const c = this.openCodes.get(String(body?.code ?? ''));
+      if (!c) return this.json(404, { error: { code: 'NOT_FOUND', message: 'Unknown code' } });
+      if (c.used) return this.json(410, { error: { code: 'CODE_USED', message: 'This code was already used' } });
+      if (c.expiresAt < Date.now()) return this.json(410, { error: { code: 'CODE_EXPIRED', message: 'This code has expired' } });
+      if (c.app !== 'samptrek') return this.json(403, { error: { code: 'WRONG_APP', message: 'This code is for another app' } });
+      c.used = true;
+      return this.json(200, c.answer);
     }
     if ((m = /^\/v1\/partner\/orgs\/([^/]+)$/.exec(path)) && method === 'PUT') {
       if (!partner) return this.json(401, { error: { code: 'UNAUTHORIZED', message: 'Unknown partner key' } });

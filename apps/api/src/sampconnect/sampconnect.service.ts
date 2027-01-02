@@ -8,7 +8,7 @@
  *  - Launch: the eight checks of the spec, in order, then a one-use code from SampConnect.
  *  - Nothing here reads, stores or returns message content.
  */
-import { HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
+import { HttpException, HttpStatus, Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
 import { SampConnectState } from '@prisma/client';
 import { createHash } from 'node:crypto';
@@ -36,6 +36,8 @@ const EXTERNAL_ID = /^[A-Za-z0-9._:@-]{1,128}$/;
 const ORG_HASH_VERSION = 2;
 const FRAME_CACHE_MS = 5 * 60_000;
 const LEGAL_CACHE_MS = 60_000;
+/** PUT /v1/partner/me/open is sent again this often after it failed (e.g. a SampConnect not updated yet). */
+const OPEN_RETRY_MS = 30 * 60_000;
 /** Not proved yet. On MongoDB a field older rows never had is "unset", not null. */
 const UNPROVED = { OR: [{ emailVerifiedAt: null }, { emailVerifiedAt: { isSet: false } }] };
 
@@ -58,8 +60,10 @@ export async function teamChatMoved(prisma: PrismaService, organizationId: strin
 }
 
 @Injectable()
-export class SampConnectService {
+export class SampConnectService implements OnApplicationBootstrap {
   private readonly log = new Logger(SampConnectService.name);
+  /** The last time SampConnect was told our one-click open address, and whether it took it. */
+  private openReported: { at: number; key: string; ok: boolean } | null = null;
   private running = false;
   private lastCleanup = 0;
   private provedBackfilled = false;
@@ -82,6 +86,51 @@ export class SampConnectService {
     const key = env.SAMPCONNECT_PARTNER_KEY?.trim();
     if (!url || !key || (env.SAMPCONNECT_ENABLED ?? 'on').trim() === 'off') return null;
     return { client: new SampConnectClient(url), key, url };
+  }
+
+  /** When the server starts: tell SampConnect where "My applications" opens SampTrek (docs/SAMPCONNECT_OPEN.md). */
+  onApplicationBootstrap() {
+    if (config.sampconnectSyncEnabled) void this.reportOpenUrl().catch(() => undefined);
+  }
+
+  /** This SampTrek's own one-click open address, from its public web address (WEB_ORIGIN). Nobody types it. */
+  openUrl(): string | null {
+    const w = ownOrigins(config.webOrigins)[0];
+    return w ? `${w}/sampconnect/open` : null;
+  }
+
+  /**
+   * PUT /v1/partner/me/open with our open address. A SampConnect that does not have the route yet (404) or cannot
+   * be reached is logged and asked again later by the minute job. Never throws and never touches the chat connection.
+   */
+  async reportOpenUrl(cfg?: Settings | null): Promise<{ ok: boolean; message: string }> {
+    const c = cfg === undefined ? await this.settings() : cfg;
+    const openUrl = this.openUrl();
+    if (!c) return { ok: false, message: 'not connected' };
+    if (!openUrl) return { ok: false, message: 'SampTrek has no web address set (WEB_ORIGIN), so one-click opening from SampConnect is off.' };
+    const key = `${c.url}|${c.key.slice(-6)}|${openUrl}`;
+    try {
+      await c.client.putOpen(c.key, openUrl);
+      this.openReported = { at: Date.now(), key, ok: true };
+      return { ok: true, message: 'One-click opening from SampConnect My applications is on.' };
+    } catch (e) {
+      const err = e as SampConnectError;
+      this.openReported = { at: Date.now(), key, ok: false };
+      const message = err.missingRoute || err.status === 404
+        ? 'This SampConnect does not have one-click opening yet; SampTrek will tell it again later.'
+        : `SampConnect did not take the one-click open address yet (${err.message.slice(0, 160)}); SampTrek will try again later.`;
+      this.log.warn(`SampConnect open address: ${message}`);
+      return { ok: false, message };
+    }
+  }
+
+  /** Minute job: send the open address when it was never sent, failed 30 minutes ago, or changed. */
+  private async reportOpenUrlIfDue(cfg: Settings) {
+    const openUrl = this.openUrl();
+    const key = `${cfg.url}|${cfg.key.slice(-6)}|${openUrl}`;
+    const r = this.openReported;
+    if (r && r.key === key && (r.ok || Date.now() - r.at < OPEN_RETRY_MS)) return;
+    await this.reportOpenUrl(cfg);
   }
 
   private async state(organizationId: string): Promise<SampConnectState> {
@@ -361,6 +410,7 @@ export class SampConnectService {
     }
     const cfg = await this.settings();
     if (!cfg) return { provisioned: 0, peopleChecked: 0 };
+    await this.reportOpenUrlIfDue(cfg);
     if (!this.provedBackfilled) {
       await this.backfillProved();
       this.provedBackfilled = true;
@@ -597,6 +647,12 @@ export class SampConnectService {
   async testConnection(actor: AuthUser) {
     const env = (await this.integrations.resolve(null, 'sampconnect')).env;
     const r = await testConnection(env, config.webOrigins);
+    // One-click opening from "My applications" (docs/SAMPCONNECT_OPEN.md): a SampConnect without it still connects.
+    if (r.ok) {
+      const url = env.SAMPCONNECT_PARTNER_URL?.trim();
+      const key = env.SAMPCONNECT_PARTNER_KEY?.trim();
+      if (url && key) r.message = `${r.message} ${(await this.reportOpenUrl({ client: new SampConnectClient(url), key, url })).message}`;
+    }
     await this.integrations.recordPlatformTest('sampconnect', r.ok, r.message);
     await this.audit.record({ organizationId: actor.organizationId, actorId: actor.id, action: 'integration.tested', entityType: 'IntegrationSetting', entityId: 'sampconnect', detail: { kind: 'sampconnect', ok: r.ok } });
     this.frame = null;
@@ -616,11 +672,11 @@ export class SampConnectService {
    * SampConnect's web origin, for the web app's frame-src (GET /public/sampconnect-frame). From `webUrl` of
    * /v1/partner/me, kept 5 minutes. Fails closed: null when it is not set up or SampConnect cannot be asked.
    */
-  async frameOrigin(now = Date.now()): Promise<string | null> {
+  async frameOrigin(now = Date.now(), fresh = false): Promise<string | null> {
     const cfg = await this.settings();
     if (!cfg) return null;
     const cacheKey = `${cfg.url}|${cfg.key.slice(-6)}`;
-    if (this.frame && this.frame.key === cacheKey && now - this.frame.at < FRAME_CACHE_MS) return this.frame.origin;
+    if (!fresh && this.frame && this.frame.key === cacheKey && now - this.frame.at < FRAME_CACHE_MS) return this.frame.origin;
     let origin: string | null = null;
     try {
       const me = await cfg.client.me(cfg.key);
