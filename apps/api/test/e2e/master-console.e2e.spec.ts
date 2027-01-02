@@ -86,6 +86,8 @@ describe('Connection to the Master Samp Console (e2e)', () => {
     }
     expect(counts).toMatchObject({ organisations: 1, users: 3, registrations: 1, admins: 1, plans: 1, tickets: 0 });
     const org = (await get('organisations?q=m-ten').expect(200)).body.items[0];
+    // Typed text, never a pattern.
+    for (const q of ['(', '.*', '(a)*']) expect((await get(`organisations?q=${encodeURIComponent(q)}`).expect(200)).body.items).toEqual([]);
     expect(org.fields).toMatchObject({ name: 'm-tenant', plan: 'Gold', subscription: 'Trial', users: 3 });
     const p1 = (await get('users?limit=2').expect(200)).body;
     const p2 = (await get(`users?limit=2&after=${p1.next}`).expect(200)).body;

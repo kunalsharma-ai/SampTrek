@@ -180,7 +180,28 @@ function comparedFields(m: ModelInfo, w: unknown, out = new Set<string>()): Set<
   return out;
 }
 
-/** Rewrite a where so that null takes part in comparisons as it did in PostgreSQL. */
+const escapePattern = (s: string) => s.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
+
+/**
+ * Prisma gives a text search to MongoDB as a regular expression without escaping it: "(" was an error and ".*" found
+ * everything. That holds for contains, startsWith and endsWith, and for equal, not and in when case does not matter.
+ * Here the text is made to stand for itself, for every query, so nobody has to remember it.
+ */
+export function literalText(filter: unknown, insensitive = false): unknown {
+  if (!isPlain(filter)) return insensitive && typeof filter === 'string' ? escapePattern(filter) : filter;
+  const any = insensitive || filter.mode === 'insensitive';
+  const out: Data = {};
+  for (const [op, v] of Object.entries(filter)) {
+    if (op === 'contains' || op === 'startsWith' || op === 'endsWith') out[op] = typeof v === 'string' ? escapePattern(v) : v;
+    else if (op === 'not') out[op] = literalText(v, any);
+    else if (any && op === 'equals') out[op] = literalText(v, true);
+    else if (any && (op === 'in' || op === 'notIn')) out[op] = Array.isArray(v) ? v.map((x) => literalText(x, true)) : v;
+    else out[op] = v;
+  }
+  return out;
+}
+
+/** Rewrite a where so that null takes part in comparisons as it did in PostgreSQL, and searched text stands for itself. */
 export function fixWhere(model: string, where: unknown): unknown {
   const m = info(model);
   if (!m || !isPlain(where)) return where;
@@ -203,7 +224,7 @@ export function fixWhere(model: string, where: unknown): unknown {
         out[k] = Object.keys(v).some((op) => ['some', 'every', 'none', 'is', 'isNot'].includes(op)) ? r : fixWhere(rel.model, v);
       } else out[k] = v;
     } else {
-      out[k] = v;
+      out[k] = literalText(v);
       if (m.nullable.has(k) && needsGuard(v, false)) guards.push({ [k]: { not: null } });
     }
   }

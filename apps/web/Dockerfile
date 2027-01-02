@@ -8,7 +8,8 @@
 # build args (setting them only at run time has no effect on the browser code).
 # Targets: development (pnpm dev) and production (default, last stage, Next.js standalone server).
 
-ARG NODE_VERSION=26
+# 26.15.1 is the first Node 26 without the critical JSON.parse hole (CVE-2026-143945).
+ARG NODE_VERSION=26.15.1
 ARG PNPM_VERSION=10.28.0
 
 # ==========================================

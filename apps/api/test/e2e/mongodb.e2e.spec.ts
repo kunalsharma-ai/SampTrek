@@ -89,6 +89,33 @@ describe('MongoDB in place of PostgreSQL', () => {
     expect(d.cpi).toBe(-2.35);
   });
 
+  it('searches for the text that was typed, never for a pattern', async () => {
+    const names = ['A (B) Ltd', 'a+b@x.test', 'Plain', 'C:\\d', 'x.y', 'xzy', '100%_[a]^$|{1}?*'].map((n) => `${run} ${n}`);
+    const organizationId = `text-${run}`;
+    await prisma.organization.create({ data: { id: organizationId, name: organizationId, slug: organizationId } });
+    await prisma.client.createMany({ data: names.map((name, i) => ({ organizationId, name, code: `T${i}`, s2sSecret: `s${i}` })) });
+    const find = async (name: object, db: Pick<PrismaService, 'client'> = prisma) => (await db.client.findMany({ where: { organizationId, name }, orderBy: { code: 'asc' } })).map((c) => c.name.slice(run.length + 1));
+    const insensitive = { mode: 'insensitive' };
+    for (const mode of [{}, insensitive]) {
+      expect(await find({ contains: '(', ...mode })).toEqual(['A (B) Ltd']);
+      expect(await find({ contains: '.*', ...mode })).toEqual([]);
+      expect(await find({ contains: '(a)*', ...mode })).toEqual([]);
+      expect(await find({ contains: 'x.y', ...mode })).toEqual(['x.y']);
+      expect(await find({ contains: '\\d', ...mode })).toEqual(['C:\\d']);
+      expect(await find({ endsWith: '_[a]^$|{1}?*', ...mode })).toEqual(['100%_[a]^$|{1}?*']);
+      expect(await find({ startsWith: `${run} .`, ...mode })).toEqual([]);
+    }
+    expect(await find({ contains: 'PLAIN', ...insensitive })).toEqual(['Plain']);
+    expect(await find({ equals: `${run} A+B@X.test`, ...insensitive })).toEqual(['a+b@x.test']);
+    expect(await find({ equals: '.*', ...insensitive })).toEqual([]);
+    expect(await find({ in: ['.*', `${run} X.Y`], ...insensitive })).toEqual(['x.y']);
+    expect(await find({ not: { contains: '.*' } })).toHaveLength(names.length);
+    expect(await prisma.$transaction((tx) => find({ contains: '(', ...insensitive }, tx as unknown as PrismaService))).toEqual(['A (B) Ltd']);
+    // Through a relation, and when counting.
+    expect(await prisma.organization.count({ where: { id: organizationId, clients: { some: { name: { contains: '.*' } } } } })).toBe(0);
+    expect(await prisma.client.count({ where: { organizationId, OR: [{ name: { contains: '(' } }, { name: { contains: '+' } }] } })).toBe(2);
+  });
+
   it('leaves null out of comparisons and finds unset fields with null, as PostgreSQL did', async () => {
     const projectCountryId = `pc-${run}-null`;
     const base = { organizationId: `o-${run}`, projectId: `p-${run}`, projectCountryId };
