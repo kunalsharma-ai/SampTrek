@@ -3,6 +3,7 @@ import clsx from 'clsx';
 import { Activity, Bell, BookOpen, ChevronDown, Compass, FolderKanban, KeyRound, LifeBuoy, Mail, MessageSquareHeart, Palette, Radar, Rocket, Search, Send, User, Wrench, X } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
+import { ContactForm, SupportTickets } from '@/components/support-forms';
 import { FAQ_CATEGORIES, matchFaq, type FaqCategory } from '@/lib/faq';
 
 const ICONS: Record<FaqCategory['icon'], typeof Rocket> = { rocket: Rocket, compass: Compass, folder: FolderKanban, palette: Palette, user: User, key: KeyRound, bell: Bell, chart: Activity, wrench: Wrench, radar: Radar };
@@ -38,9 +39,10 @@ function Question({ q, a, steps, open, onToggle }: { q: string; a: string; steps
  * Help & Support centre (docs/EXPERIENCE_REDESIGN.md): searchable FAQ by category, getting started,
  * troubleshooting, contact support and feedback. Used on the public /support page and on Help in the app.
  * Contact and feedback go to the organisation's support email (Settings → Branding → Support email);
- * without one, people are told to ask their admin. No separate ticket system is created.
+ * without one, people are told to ask their admin. Once the Console Admin is set up, signed-in staff can also send the
+ * SampTrek team a ticket, and the public page has a Contact us form (docs/CONSOLE_ADMIN.md).
  */
-export function SupportCenter({ supportEmail, signedIn, appName = 'SampTrek', showTitle = true }: { supportEmail?: string | null; signedIn: boolean; appName?: string; showTitle?: boolean }) {
+export function SupportCenter({ supportEmail, signedIn, appName = 'SampTrek', showTitle = true, contactForm = false }: { supportEmail?: string | null; signedIn: boolean; contactForm?: boolean; appName?: string; showTitle?: boolean }) {
   const [q, setQ] = useState('');
   const [cat, setCat] = useState<string>('all');
   const [open, setOpen] = useState<string | null>(null);
@@ -104,6 +106,9 @@ export function SupportCenter({ supportEmail, signedIn, appName = 'SampTrek', sh
           })}
         </div>
       )}
+
+      {signedIn && <SupportTickets />}
+      {contactForm && <ContactForm />}
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div id="faq-list" className="min-w-0 scroll-mt-24 space-y-4">

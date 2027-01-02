@@ -1,0 +1,40 @@
+/* The Console Admin (docs/CONSOLE_ADMIN.md): its own look on SampTrek's theme tokens, so light, dark and every theme keep working. */
+.con-side {
+  color: #e9edff;
+  background:
+    radial-gradient(420px 300px at 0% 0%, rgb(45 212 191 / 0.28), transparent 65%),
+    radial-gradient(420px 380px at 110% 55%, rgb(139 92 246 / 0.38), transparent 65%),
+    linear-gradient(180deg, #0b1030, #10123d 55%, #0a0d27);
+}
+.con-group { color: rgb(190 198 240 / 0.78); }
+.con-link { position: relative; color: #d3d9fb; transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease); }
+.con-link:hover { background: rgb(255 255 255 / 0.08); color: #fff; }
+.con-link[aria-current='page'] { color: #fff; font-weight: 600; background: linear-gradient(90deg, rgb(45 212 191 / 0.3), rgb(139 92 246 / 0.3)); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12); }
+.con-link[aria-current='page']::before { content: ''; position: absolute; left: -12px; top: 8px; bottom: 8px; width: 4px; border-radius: 0 4px 4px 0; background: linear-gradient(#2dd4bf, #a78bfa); }
+.con-pill { background: linear-gradient(90deg, #2dd4bf, #a78bfa); color: #0b1030; }
+
+/* The page header of every screen in the console takes the console's own colours. */
+.con-main [data-section='admin'] { --sec-a: #0f766e; --sec-b: #5b21b6; }
+.con-hero {
+  color: #fff; position: relative; overflow: hidden; isolation: isolate; border-radius: calc(var(--radius) * 1.4);
+  background:
+    radial-gradient(620px 300px at 92% -10%, rgb(45 212 191 / 0.55), transparent 62%),
+    radial-gradient(560px 320px at 62% 130%, rgb(217 70 239 / 0.45), transparent 62%),
+    linear-gradient(115deg, #10123d, #3b1f94 62%, #4c1d95);
+}
+.con-hero::after {
+  content: ''; position: absolute; inset: 0; z-index: -1; opacity: 0.5;
+  background-image: linear-gradient(rgb(255 255 255 / 0.07) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / 0.07) 1px, transparent 1px);
+  background-size: 34px 34px; -webkit-mask-image: linear-gradient(100deg, transparent 30%, #000); mask-image: linear-gradient(100deg, transparent 30%, #000);
+}
+.con-kpi { transition: transform var(--dur-slow) var(--ease), box-shadow var(--dur-slow) var(--ease), border-color var(--dur) var(--ease); }
+a.con-kpi:hover { transform: translateY(-3px); border-color: rgb(var(--brand) / 0.5); box-shadow: 0 16px 34px -18px rgb(var(--brand) / 0.55); }
+.con-ic { display: grid; place-items: center; color: #fff; border-radius: 0.9rem; box-shadow: 0 8px 18px -8px rgb(15 23 42 / 0.55); }
+.con-teal { background: linear-gradient(135deg, #0d9488, #0369a1); }
+.con-violet { background: linear-gradient(135deg, #7c3aed, #4338ca); }
+.con-pink { background: linear-gradient(135deg, #db2777, #9333ea); }
+.con-amber { background: linear-gradient(135deg, #d97706, #be185d); }
+.con-blue { background: linear-gradient(135deg, #2563eb, #0e7490); }
+.con-green { background: linear-gradient(135deg, #059669, #0f766e); }
+.con-rise { animation: con-rise var(--dur-slow) var(--ease) both; }
+@keyframes con-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }

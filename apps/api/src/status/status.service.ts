@@ -40,7 +40,7 @@ const DAY = 86_400_000;
 const MIN = 60_000;
 /** A check stands for this many minutes; a database slower than SLOW_MS counts as degraded. */
 const SLOW_MS = 1500;
-const CALLBACK_BACKLOG = 50;
+export const CALLBACK_BACKLOG = 50;
 const DAYS = 90;
 
 export interface DayStat { date: string; uptime: number | null; minutes: number; downMinutes: number; degradedMinutes: number }

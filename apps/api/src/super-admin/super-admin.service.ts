@@ -11,9 +11,9 @@ import { AuditService } from '../audit/audit.service';
 import { AuthUser } from '../auth/auth.types';
 import { PasswordService } from '../auth/password.service';
 import { randomToken } from '../common/crypto';
+import { ClientInvitations } from './client-invitations';
 import { CATALOG, isExtraAiKind } from '../integrations/catalog';
 import { IntegrationsService } from '../integrations/integrations.service';
-import { MailService } from '../mail/mail.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { cleanLimitsJson, LIMITS } from './limits';
 import { EntitlementsService, ORG_FEATURES_INCLUDE, orgFeatures, readFeatureAccess, subscriptionLive, userFeatures } from './entitlements';
@@ -48,6 +48,13 @@ export interface SubscriptionInput {
   maxUsers?: number | null; maxProjects?: number | null; limits?: Record<string, unknown> | null; mobileEnabled?: boolean; notes?: string | null;
 }
 
+/** Changes made in the Master Samp Console, or in the Console Admin by someone without a SampTrek user carry their name (console/console-auth.ts). */
+const consoleActorName = (r: { actorId: string | null; detail: unknown }) => {
+  const d = (r.detail ?? {}) as { byConsole?: string; bySuperAdmin?: string };
+  if (r.actorId?.startsWith('master:')) return d.byConsole ?? 'Master Console';
+  return r.actorId?.startsWith('console:') ? `${d.byConsole ?? d.bySuperAdmin ?? 'Console admin'} (Console Admin)` : null;
+};
+
 export const slugify = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'org';
 
 /** Hooks the automation engine plugs into (set by AutomationService, so there is no import cycle). */
@@ -65,7 +72,7 @@ export class SuperAdminService {
     private readonly entitlements: EntitlementsService,
     private readonly integrations: IntegrationsService,
     private readonly passwords: PasswordService,
-    private readonly mail: MailService,
+    private readonly invitations: ClientInvitations,
   ) {}
 
   // ───────────── Platform settings ─────────────
@@ -150,7 +157,7 @@ export class SuperAdminService {
 
   // ───────────── Organisations ─────────────
 
-  private async summary(orgIds?: string[]) {
+  async summary(orgIds?: string[]) {
     const where = orgIds ? { id: { in: orgIds } } : {};
     const orgs = await this.prisma.organization.findMany({
       where, orderBy: { createdAt: 'desc' },
@@ -294,6 +301,7 @@ export class SuperAdminService {
     const trialDays = input.trialDays ?? 0;
     const status = input.status ?? 'ACTIVE';
     const slug = input.slug ?? (await this.uniqueSlug(input.name));
+    const invitation = status === 'ACTIVE' ? await this.invitations.plan() : null; // a registration gets its own on approval
     const { org, admin } = await this.prisma.$transaction(async (tx) => {
       const org = await tx.organization.create({ data: { name: input.name, slug, status, registration: (input.registration ?? undefined) as Prisma.InputJsonValue | undefined } });
       const admin = await tx.user.create({
@@ -305,34 +313,22 @@ export class SuperAdminService {
           data: { organizationId: org.id, planId: plan.id, status: trialDays > 0 ? 'TRIAL' : 'ACTIVE', trialEndsAt: trialDays > 0 ? new Date(Date.now() + trialDays * DAY) : null, updatedById: u?.id ?? null },
         });
       }
+      if (invitation) await tx.clientInvitation.create({ data: { id: org.id, userId: admin.id, to: admin.email, ...invitation } });
       return { org, admin };
     });
     await this.record(u, org.id, status === 'PENDING' ? 'org.registered' : 'superadmin.org_create', 'Organization', org.id, { name: org.name, plan: plan?.code ?? null, trialDays, adminEmail: input.adminEmail });
-    let invite: { emailed: boolean; inviteUrl: string } | null = null;
+    let invite: { emailed: boolean; problem: string | null; inviteUrl: string } | null = null;
     if (status === 'ACTIVE') invite = await this.inviteAdmin(admin.id, u);
     await this.onEvent(status === 'PENDING' ? 'org.registered' : 'org.created', org.id).catch((e) => this.log.error(`Automation failed: ${(e as Error).message}`));
     return { id: org.id, slug: org.slug, adminId: admin.id, invite };
   }
 
-  /** Invitation link for the first admin; sent with the server's email settings. */
+  /** Invitation link for the first admin, emailed once with the server's email settings. It also works when copied. */
   private async inviteAdmin(userId: string, u: AuthUser | null) {
     const admin = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, include: { organization: true } });
     const link = await this.passwords.issue(admin, 'invite', u?.id ?? null);
-    let emailed = false;
-    try {
-      const org = esc(admin.organization.name);
-      await this.mail.send({
-        organizationId: await this.ownerId(),
-        to: [admin.email],
-        subject: `Your SampTrek workspace for ${admin.organization.name} is ready`,
-        text: `Hello ${admin.name},\n\nYour SampTrek workspace for ${admin.organization.name} is ready. Choose a password to start (the link works for 72 hours):\n${link.url}\n`,
-        html: `<p>Hello ${esc(admin.name)},</p><p>Your SampTrek workspace for <b>${org}</b> is ready. Choose a password to start (the link works for 72 hours).</p><p><a href="${esc(link.url)}">Choose a password</a></p>`,
-      });
-      emailed = true;
-    } catch (e) {
-      this.log.warn(`Could not email the invitation to ${admin.email}: ${(e as Error).message}`);
-    }
-    return { emailed, inviteUrl: link.url };
+    const emailed = await this.invitations.sendNow(admin.organizationId, link.url);
+    return { emailed, problem: emailed ? null : await this.invitations.problem(admin.organizationId), inviteUrl: link.url };
   }
 
   async approve(u: AuthUser | null, id: string, body: { planCode?: string | null; trialDays?: number | null }) {
@@ -343,9 +339,11 @@ export class SuperAdminService {
     const planCode = body.planCode === undefined ? ((org.registration as { requestedPlan?: string } | null)?.requestedPlan ?? settings.defaultPlanCode) : body.planCode;
     const plan = planCode ? (await this.plans(), await this.plan(planCode)) : null;
     const trialDays = body.trialDays ?? settings.trialDays;
+    const invitation = await this.invitations.plan();
     await this.prisma.$transaction(async (tx) => {
       await tx.organization.update({ where: { id }, data: { status: 'ACTIVE' } });
       if (org.users[0]) await tx.user.update({ where: { id: org.users[0].id }, data: { active: true } });
+      if (org.users[0]) await tx.clientInvitation.create({ data: { id, userId: org.users[0].id, to: org.users[0].email, ...invitation } });
       if (plan) {
         const data = { planId: plan.id, status: trialDays > 0 ? 'TRIAL' as const : 'ACTIVE' as const, trialEndsAt: trialDays > 0 ? new Date(Date.now() + trialDays * DAY) : null, startsAt: new Date(), updatedById: u?.id ?? null };
         await tx.subscription.upsert({ where: { organizationId: id }, create: { organizationId: id, ...data }, update: data });
@@ -501,7 +499,7 @@ export class SuperAdminService {
       items: page.map((r) => ({
         id: r.id, at: r.createdAt, action: r.action, entityType: r.entityType, entityId: r.entityId, detail: r.detail,
         organization: r.organization,
-        actor: r.actorId ? byId.get(r.actorId) ?? { id: r.actorId, name: 'Removed user', email: null, role: null } : null,
+        actor: r.actorId ? byId.get(r.actorId) ?? { id: r.actorId, name: consoleActorName(r) ?? 'Removed user', email: null, role: null } : null,
       })),
       next: rows.length > limit ? page[page.length - 1].createdAt : null,
     };

@@ -1,0 +1,50 @@
+import { Body, Controller, Get, Header, HttpCode, NotFoundException, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { z } from 'zod';
+import { AuthUser } from '../auth/auth.types';
+import { Public } from '../auth/decorators';
+import { ZodPipe } from '../common/zod.pipe';
+import { ConsoleAuthService } from '../console/console-auth';
+import { EmailSetup } from '../console/email-setup';
+import { emailSaveSchema, emailTestSchema } from './email';
+import { LISTS, manifest } from './manifest';
+import { MasterGuard, MasterRequest } from './master.guard';
+import { MasterService } from './master.service';
+
+const listQuery = z.object({ q: z.string().trim().max(200).optional(), after: z.string().max(500).optional(), limit: z.coerce.number().int().min(1).max(100).default(25) });
+const launchBody = z.object({ admin: z.string().min(1).max(200) });
+
+/**
+ * The connection to the Master Samp Console (docs/MASTER_CONSOLE.md). Off unless MASTER_CONSOLE_KEYS is set. Only the
+ * email settings can be changed through it, and the Console Admin opened. Public only to the sign-in guard: MasterGuard checks every request.
+ */
+@Public()
+@UseGuards(MasterGuard)
+@Controller('master/v1')
+export class MasterController {
+  constructor(private readonly master: MasterService, private readonly email: EmailSetup, private readonly console: ConsoleAuthService) {}
+
+  private actor(req: MasterRequest): AuthUser {
+    const c = req.master!;
+    return { id: `master:${c.sub}`, name: `${c.name} (Master Console)`, email: '', role: 'ADMIN', organizationId: '', superAdmin: true };
+  }
+
+  @Get('manifest') manifest() { return manifest(); }
+  @Get('health') health() { return this.master.health(); }
+  @Get('stats') stats() { return this.master.stats(); }
+
+  @Get('email') @Header('Cache-Control', 'no-store') emailStatus() { return this.email.status(); }
+  @Post('email') @HttpCode(200)
+  saveEmail(@Req() req: MasterRequest, @Body(new ZodPipe(emailSaveSchema)) b: z.infer<typeof emailSaveSchema>) { return this.email.save(this.actor(req), b.baseVersion, b.settings); }
+  @Post('email/test') @HttpCode(200)
+  testEmail(@Req() req: MasterRequest, @Body(new ZodPipe(emailTestSchema)) b: z.infer<typeof emailTestSchema>) { return this.email.test(this.actor(req), b.to); }
+
+  @Post('launch') @HttpCode(200) @Header('Cache-Control', 'no-store')
+  launch(@Req() req: MasterRequest, @Body(new ZodPipe(launchBody)) b: z.infer<typeof launchBody>) { return this.console.launch(b.admin, { id: req.master!.sub, name: req.master!.name }); }
+
+  @Get(':list')
+  list(@Param('list') name: string, @Query(new ZodPipe(listQuery)) q: z.infer<typeof listQuery>) {
+    const list = LISTS.find((l) => l.resource === name);
+    if (!list) throw new NotFoundException();
+    return this.master.list(list.resource, q);
+  }
+}

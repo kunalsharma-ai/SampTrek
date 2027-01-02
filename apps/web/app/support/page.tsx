@@ -32,7 +32,7 @@ export default function SupportPage() {
         </div>
       </header>
       <main className="page-in mx-auto max-w-6xl px-4 py-8 sm:px-6">
-        <SupportCenter supportEmail={brand && 'supportEmail' in brand ? (brand as { supportEmail?: string | null }).supportEmail : null} signedIn={false} appName={name} />
+        <SupportCenter supportEmail={brand && 'supportEmail' in brand ? (brand as { supportEmail?: string | null }).supportEmail : null} signedIn={false} appName={name} contactForm={!!brand && !custom} />
       </main>
     </div>
   );

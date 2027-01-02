@@ -1,7 +1,7 @@
 'use client';
 import clsx from 'clsx';
 import { Ban, Check, Minus, X } from 'lucide-react';
-import Link from 'next/link';
+import { AdminLink as Link } from '@/components/super-admin/admin-link';
 import { useEffect, useState } from 'react';
 import { ErrorBox, Loading, PageHeader } from '@/components/ui';
 import { get } from '@/lib/api';

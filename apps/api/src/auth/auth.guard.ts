@@ -10,6 +10,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ALLOW_WITHOUT_MFA, IS_PUBLIC, ROLES, STAFF } from './decorators';
 import { AuthUser } from './auth.types';
 import { ObserveTokens } from '../super-admin/observe';
+import { ConsoleAuthService } from '../console/console-auth';
+import { viaConsole } from '../console/manage-path';
 import { LOGIN_AS_BLOCKED } from './login-as';
 
 const res0 = (ctx: ExecutionContext) => ctx.switchToHttp().getResponse<Response>();
@@ -21,6 +23,7 @@ export class AuthGuard implements CanActivate {
     private readonly jwt: JwtService,
     private readonly prisma: PrismaService,
     private readonly observe: ObserveTokens,
+    private readonly consoleAuth: ConsoleAuthService,
   ) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
@@ -28,6 +31,8 @@ export class AuthGuard implements CanActivate {
     if (this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, targets)) return true;
 
     const req = ctx.switchToHttp().getRequest<Request & { user?: AuthUser }>();
+    // Sent here by the Console Admin: its own session and permissions decide (docs/CONSOLE_ADMIN.md).
+    if (viaConsole(req)) return this.consoleAuth.allowManage(req, (req as Request & { route?: { path?: string } }).route?.path ?? req.path);
     const token = this.extractToken(req);
     if (!token) throw new UnauthorizedException('Not signed in');
 

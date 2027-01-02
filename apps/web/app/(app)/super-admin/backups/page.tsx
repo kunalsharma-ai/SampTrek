@@ -1,7 +1,7 @@
 'use client';
 import clsx from 'clsx';
 import { AlertTriangle, CalendarClock, Check, CheckCircle2, DatabaseBackup, Download, HardDrive, History, KeyRound, Loader2, Lock, RefreshCw, Save, SearchCheck, ShieldCheck, Trash2, Undo2, X } from 'lucide-react';
-import Link from 'next/link';
+import { AdminLink as Link } from '@/components/super-admin/admin-link';
 import { FormEvent, ReactNode, useCallback, useEffect, useState } from 'react';
 import { Label } from '@/components/help';
 import { ErrorBox, Field, Loading, PageHeader, Section, Toggle } from '@/components/ui';

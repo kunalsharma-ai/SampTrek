@@ -319,7 +319,7 @@ Applies the frontend design prompt (see `docs/FRONTEND_DESIGN_SYSTEM.md` for the
 - **Activity** of every admin and user in every organisation, including sign-ins; **Integrations** of every organisation: allow, block, see test results, remove settings.
 - **Automation**: plain When / Only if / Then rules (registrations, trials and renewals ending, subscriptions ended, inactive organisations, user limits, failing integrations → emails, tasks, approvals, plan and status changes, pause, feature switches) with ten one-click recipes.
 - Public registration page `/register` (opened by the Super Admin).
-- Details: `docs/SUPER_ADMIN.md`.
+- Details: `docs/SUPER_ADMIN.md`, `docs/CONSOLE_ADMIN.md`, `docs/MASTER_CONSOLE.md`.
 
 ## Backups, restore and status page
 

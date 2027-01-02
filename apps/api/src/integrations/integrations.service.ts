@@ -76,7 +76,7 @@ export class IntegrationsService implements OnApplicationBootstrap {
   lookup: (host: string) => Promise<string[]> = async (host) => (await dns.lookup(host, { all: true })).map((a) => a.address);
   /** Checks SMTP sign-in and sends the test email. Swappable in tests. */
   smtpCheck: (c: SmtpConfig, to: string, fromName: string) => Promise<void> = async (c, to, fromName) => {
-    const t = nodemailer.createTransport({ host: c.host, port: c.port, secure: c.secure, auth: { user: c.user, pass: c.pass }, connectionTimeout: 15_000, greetingTimeout: 15_000, socketTimeout: 20_000 });
+    const t = nodemailer.createTransport({ host: c.host, port: c.port, secure: c.secure, requireTLS: c.requireTls, auth: { user: c.user, pass: c.pass }, connectionTimeout: 15_000, greetingTimeout: 15_000, socketTimeout: 20_000 });
     try {
       await t.verify();
       const address = /<([^>]+)>/.exec(c.from)?.[1] ?? c.from;
@@ -222,7 +222,10 @@ export class IntegrationsService implements OnApplicationBootstrap {
   }
 
   async smtp(org: string): Promise<SmtpConfig | null> {
-    return smtpFrom((await this.resolve(org, 'smtp')).env);
+    const r = await this.resolve(org, 'smtp');
+    const c = smtpFrom(r.env);
+    // Answers to an organisation's own email never go to the organisation whose default it uses.
+    return c && r.source === 'shared' ? { ...c, replyTo: null } : c;
   }
   async sso(p: SsoProvider): Promise<ProviderSettings | null> {
     return providerSettings(p, (await this.resolve(null, SSO_KIND[p])).env);

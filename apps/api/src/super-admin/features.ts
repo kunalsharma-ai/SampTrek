@@ -113,6 +113,10 @@ const ROUTES: [RegExp, string | null, string?][] = [
   // Cinematic greetings (greetings/greetings.ts): every staff member is greeted; admin routes check the role.
   [/^greetings(\/|$)/, null],
   [/^super-admin(\/|$)/, 'super-admin'],
+  // The Console Admin and the Master Samp Console check their own sessions and signatures (console/, master/).
+  [/^(console|master)(\/|$)/, null],
+  // Writing to the SampTrek team is never tied to plan features.
+  [/^support(\/|$)/, null],
   // The organisation's own plan and payments: admins, also after the subscription ended (auth.guard.ts).
   [/^billing(\/|$)/, 'billing'],
   [/^users\/:id\/mfa\/reset$/, 'team'],

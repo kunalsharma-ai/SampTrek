@@ -60,9 +60,16 @@ export function endLoginAs() {
   // Tabs not opened by script cannot close themselves.
   setTimeout(() => window.location.replace('/'), 150);
 }
+/**
+ * The Console Admin (/console, docs/CONSOLE_ADMIN.md) shows the Super Admin pages with its own sign-in: there, their
+ * calls go to /console/manage, which the API answers from the same place. Opening the console itself is the exception.
+ */
+export const inConsole = () => typeof window !== 'undefined' && /^\/console(\/|$)/.test(window.location.pathname);
+export const apiPath = (path: string) => (inConsole() && path.startsWith('/super-admin/') && !path.startsWith('/super-admin/console/') ? path.replace('/super-admin/', '/console/manage/') : path);
+
 /** Headers and cookie mode for any call to the API from this tab. */
 export function authInit(): { credentials: RequestCredentials; headers: Record<string, string> } {
-  const t = loginAsToken();
+  const t = inConsole() ? null : loginAsToken();
   return t ? { credentials: 'omit', headers: { Authorization: `Bearer ${t}` } } : { credentials: 'include', headers: {} };
 }
 
@@ -77,7 +84,7 @@ const pendingGets = new Map<string, Promise<Raw>>();
 async function send(path: string, init: RequestInit & { json?: unknown }): Promise<Raw> {
   const { json, headers, ...rest } = init;
   const auth = authInit();
-  const res = await fetch(`${API_URL}/api/v1${path}`, {
+  const res = await fetch(`${API_URL}/api/v1${apiPath(path)}`, {
     credentials: auth.credentials,
     ...rest,
     headers: { ...auth.headers, ...(json !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers },
@@ -103,7 +110,9 @@ export async function api<T = unknown>(path: string, init: RequestInit & { json?
   const data = text ? JSON.parse(text) : null;
   if (!res.ok) {
     if (res.status === 401 && typeof window !== 'undefined' && !path.startsWith('/auth/')) {
-      if (loginAsToken()) {
+      if (inConsole()) {
+        if (!/^\/console\/(login|welcome|open)/.test(window.location.pathname)) window.location.href = '/console/login';
+      } else if (loginAsToken()) {
         // The "login as" session ended (2 hours, or the account changed): back to the admin's own app.
         try { sessionStorage.removeItem(LOGIN_AS_KEY); } catch {}
         window.location.href = '/';
@@ -113,6 +122,7 @@ export async function api<T = unknown>(path: string, init: RequestInit & { json?
     if (res.status === 403 && data?.code === 'MFA_SETUP_REQUIRED' && typeof window !== 'undefined' && window.location.pathname !== '/account/security') {
       window.location.href = '/account/security';
     }
+    if (res.status === 403 && data?.code === 'CONSOLE_TWO_STEP' && typeof window !== 'undefined' && window.location.pathname !== '/console/account') window.location.href = '/console/account';
     const msg = data?.message && typeof data.message === 'object' ? data.message.message : data?.message;
     const issues = (data?.issues ?? data?.message?.issues ?? []).map(issueText);
     // A feature was switched off, or the organisation was paused: refresh the menu.
