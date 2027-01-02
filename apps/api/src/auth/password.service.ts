@@ -75,7 +75,7 @@ ${emailHeader(brand)}
 <p style="font-size:13px;color:#475569">${valid} If the button does not work, paste this into your browser:<br><span style="word-break:break-all">${esc(link.url)}</span></p>${brand.supportEmail ? `<p style="font-size:13px;color:#475569">Questions? Write to ${esc(brand.supportEmail)}.</p>` : ''}</div>`;
     const text = `Hi ${user.name},\n\n${lead}\n\n${button}: ${link.url}\n\n${valid}\n`;
     try {
-      await this.mail.send({ organizationId: user.organizationId, to: [user.email], subject, html, text, fromName: brand.emailFromName, replyTo: brand.emailReplyTo ?? brand.supportEmail });
+      await this.mail.send({ account: true, organizationId: user.organizationId, to: [user.email], subject, html, text, fromName: brand.emailFromName, replyTo: brand.emailReplyTo ?? brand.supportEmail });
       return true;
     } catch (e) {
       if (!(e instanceof MailNotConfigured)) this.log.warn(`Could not send ${purpose} email: ${(e as Error).message}`);
@@ -172,7 +172,7 @@ export class PasswordController {
   @Roles('ADMIN', 'PROJECT_MANAGER', 'SALES', 'VIEWER', 'CLIENT_USER', 'VENDOR_USER')
   async change(@CurrentUser() u: AuthUser, @Body(new ZodPipe(changeSchema)) body: z.infer<typeof changeSchema>, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const user = await this.passwords.change(u, body.currentPassword, body.newPassword);
-    const { token } = await this.session.start(user, res, { sampledge: await this.session.sampledgeOf(req) });
+    const { token } = await this.session.start(user, res, { renew: true, sampledge: await this.session.sampledgeOf(req) });
     return { ok: true, token };
   }
 }

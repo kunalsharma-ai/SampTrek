@@ -6,6 +6,7 @@ import { AuthUser } from '../auth/auth.types';
 import { config } from '../common/config';
 import { hmacSha256 } from '../common/crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { switches } from '../switches/switches';
 
 export type Fetcher = (url: string, init: { method: string; headers: Record<string, string>; body?: string; signal: AbortSignal }) => Promise<{ status: number }>;
 
@@ -30,6 +31,7 @@ export class CallbacksService {
 
   @Interval(5000)
   async tick() {
+    if (switches.closed) return;
     if (!config.callbackWorkerEnabled || this.running) return;
     this.running = true;
     try {

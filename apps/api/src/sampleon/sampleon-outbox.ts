@@ -21,6 +21,7 @@ import { backoffMs, isPermanentFailure } from '../callbacks/callbacks.service';
 import { config } from '../common/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { sampledgeHeaders, sampleonConfig, type SampleonConfig } from './sampleon-config';
+import { switches } from '../switches/switches';
 
 export const SAMPLEON_EVENT_MAX_ATTEMPTS = 12;
 /** A row left in SENDING this long (its worker died) is sent again. */
@@ -77,6 +78,7 @@ export class SampleonOutbox {
 
   @Interval(5000)
   async tick() {
+    if (switches.closed) return;
     if (!config.callbackWorkerEnabled || this.running) return;
     this.running = true;
     try {

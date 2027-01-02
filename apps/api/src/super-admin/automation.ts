@@ -16,6 +16,7 @@ import { ORG_FEATURES_INCLUDE, orgFeatures } from './entitlements';
 import { featureDef } from './features';
 import { esc, OrgEvent, SuperAdminService } from './super-admin.service';
 import { webBaseOf } from '../branding/branding';
+import { switches } from '../switches/switches';
 
 const DAY = 86_400_000;
 const STATUSES = ['TRIAL', 'ACTIVE', 'PAST_DUE', 'EXPIRED', 'CANCELLED'] as const;
@@ -272,6 +273,7 @@ export class AutomationService implements OnModuleInit {
   /** Time rules: hourly (AUTOMATION_SCHEDULER_ENABLED=false turns it off). */
   @Interval(3_600_000)
   async tick() {
+    if (switches.closed) return;
     if (!config.automationSchedulerEnabled || this.running) return;
     this.running = true;
     try {

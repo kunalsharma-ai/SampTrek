@@ -2,6 +2,7 @@ import { Global, Injectable, Logger, Module } from '@nestjs/common';
 import * as nodemailer from 'nodemailer';
 import { SmtpConfig } from '../common/config';
 import { IntegrationsService } from '../integrations/integrations.service';
+import { switches } from '../switches/switches';
 
 export interface Mail {
   /** Whose email settings (Settings → Integrations) send it. */
@@ -10,6 +11,8 @@ export interface Mail {
   subject: string;
   html: string;
   text: string;
+  /** About signing in, an invitation, security or a test of the settings: it goes out also while notices are switched off. */
+  account?: boolean;
   attachments?: { filename: string; content: string | Buffer; contentType: string }[];
   /** White-label: sender display name (the address stays the server's MAIL_FROM) and reply-to. */
   fromName?: string | null;
@@ -18,8 +21,8 @@ export interface Mail {
 export type MailTransport = (from: string, mail: Mail) => Promise<{ messageId?: string }>;
 
 export class MailNotConfigured extends Error {
-  constructor() {
-    super('Email sending is not set up yet. An admin can add the Zoho Mail settings in Settings → Integrations.');
+  constructor(message = 'Email sending is not set up yet. An admin can add the Zoho Mail settings in Settings → Integrations.') {
+    super(message);
   }
 }
 
@@ -73,6 +76,7 @@ export class MailService {
   }
 
   async send(mail: Mail) {
+    if (!mail.account && !switches.notices) throw new MailNotConfigured('Notices are switched off for the whole of SampTrek.');
     const s = await this.integrations.smtp(mail.organizationId);
     if (this.transport) return this.transport(MailService.from(s?.from ?? 'reports@projexa.test', mail.fromName), mail);
     if (!s) throw new MailNotConfigured();

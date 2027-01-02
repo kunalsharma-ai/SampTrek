@@ -2,6 +2,7 @@
  * Signing in with a Sampledge account, through the company's own identity server (docs/COMPANY_SIGN_IN.md). A person is the
  * server's issuer and subject, never just an email. Nothing is created here: who has no SampTrek account is told so.
  */
+import { SwitchedOff } from '../switches/switches';
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Header, HttpCode, HttpException, HttpStatus, Injectable, Logger, Post, Query, Req, Res, UnauthorizedException } from '@nestjs/common';
 import { Prisma, User } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
@@ -140,7 +141,7 @@ export class CompanySignInService {
   }
 
   private async refused(e: unknown, who: Who | null) {
-    const known = e instanceof SignInRefused || e instanceof UnauthorizedException;
+    const known = e instanceof SignInRefused || e instanceof SwitchedOff || e instanceof UnauthorizedException;
     const message = known ? (e as Error).message : e instanceof OidcError ? 'The answer of the sign-in server is not valid. Try again.' : 'Sign-in failed. Try again, or use your email and password.';
     if (!known) this.log.warn(`Sampledge sign-in failed: ${(e as Error).message}`);
     if (who) await this.forget(who);
@@ -210,6 +211,7 @@ export class CompanySignInService {
     await this.audit.record({ organizationId: u.organizationId, actorId: u.id, action: 'sso.link', entityType: 'User', entityId: u.id, detail: { provider: 'sampledge', email: who.email } });
     if (tell) {
       void this.mail.send({
+        account: true,
         organizationId: u.organizationId, to: [u.email], subject: 'Your SampTrek account is connected to your Sampledge account',
         text: `Hello ${u.name},\n\nYou can now open SampTrek with your Sampledge account. Your SampTrek password keeps working too.\n\nWas this not you? Choose a new SampTrek password and disconnect the account under Account security: ${web()}/account/security\n`,
         html: `<p>Hello ${u.name.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)},</p><p>You can now open SampTrek with your Sampledge account. Your SampTrek password keeps working too.</p><p>Was this not you? Choose a new SampTrek password and disconnect the account under <a href="${web()}/account/security">Account security</a>.</p>`,
@@ -300,7 +302,7 @@ export class CompanySignInService {
 const chooseSchema = z.object({ account: z.string().min(1).max(100), password: z.string().max(200).optional() }).strict();
 const invitationSchema = z.object({ token: z.string().min(20).max(200) }).strict();
 const connectSchema = z.object({ password: z.string().max(200).optional() }).strict();
-const reason = (e: unknown) => (e instanceof SignInRefused ? e.message : 'Could not reach the sign-in server. Try again.');
+const reason = (e: unknown) => (e instanceof SignInRefused || e instanceof SwitchedOff ? e.message : 'Could not reach the sign-in server. Try again.');
 const limit = (req: Request) => { if (!companyLimiter.hit(req.ip ?? '?').ok) throw new HttpException('Too many tries from your network. Wait 15 minutes, then try again.', HttpStatus.TOO_MANY_REQUESTS); };
 
 @Controller('auth/company')

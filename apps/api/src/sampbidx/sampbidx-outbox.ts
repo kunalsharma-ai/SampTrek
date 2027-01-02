@@ -18,6 +18,7 @@ import { randomToken } from '../common/crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { signWebhook } from '../webhooks/webhooks.service';
 import { completionPercent, projectView, VIEW_SELECT, ViewProject } from './mapping';
+import { switches } from '../switches/switches';
 
 export const sampbidxSecretKey = () => `sampbidx:${config.integrationsEncryptionKey}`;
 /** Changes of one project within this time become one event. */
@@ -198,6 +199,7 @@ export class SampbidxOutbox {
 
   @Interval(10_000)
   async tick() {
+    if (switches.closed) return;
     if (!config.callbackWorkerEnabled || this.running) return;
     this.running = true;
     try {
@@ -212,6 +214,7 @@ export class SampbidxOutbox {
 
   @Interval(60_000)
   async progressTick() {
+    if (switches.closed) return;
     if (!config.callbackWorkerEnabled) return;
     try {
       await this.scanProgress();

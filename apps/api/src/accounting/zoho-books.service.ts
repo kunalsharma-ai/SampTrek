@@ -15,6 +15,7 @@ import { zonedTime } from '../schedules/schedule.rules';
 import { AccountingService } from './accounting.service';
 import { AccountingConfig, DocLine, fmtDate } from './formats';
 import { BudgetSpent, Http, ZohoBooksClient, ZohoBooksError } from './zoho-books.client';
+import { switches } from '../switches/switches';
 
 /**
  * Direct sync to Zoho Books (docs/ZOHO_BOOKS.md): sent and paid invoices, approved and paid vendor
@@ -185,6 +186,7 @@ export class ZohoBooksService {
 
   @Interval(5 * 60_000)
   async tick() {
+    if (switches.closed) return;
     if (!config.zohoBooksSchedulerEnabled) return;
     for (const id of await this.integrations.zohoBooksOrgs()) {
       if (!(await this.bound(id))) continue;

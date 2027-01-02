@@ -10,7 +10,7 @@ import { useRouter } from 'next/navigation';
 import { FormEvent, useEffect, useState } from 'react';
 import { LegalLoginNote, useSampConnectLegal } from '@/components/sampconnect-legal';
 import { ErrorBox } from '@/components/ui';
-import { API_URL, ApiError, get, post } from '@/lib/api';
+import { API_URL, ApiError, get, post, switchedOff } from '@/lib/api';
 
 interface Provider { id: string; label: string }
 
@@ -207,7 +207,7 @@ const REMEMBER_KEY = 'samptrek.remember.email';
 function friendly(err: unknown) {
   if (err instanceof ApiError) {
     if (err.status === 429) return new Error('Too many attempts. Wait a minute, then try again.');
-    if (err.status >= 500) return new Error('SampTrek is having trouble right now. Try again in a moment.');
+    if (err.status >= 500 && !switchedOff(err)) return new Error('SampTrek is having trouble right now. Try again in a moment.');
     return err;
   }
   if (err instanceof TypeError) return new Error('Can’t reach SampTrek. Check your internet connection and try again.');

@@ -14,11 +14,12 @@ const TRIAL = { readScope: 'trial.read', writeScope: 'trial.write', startScope: 
 const IDENTITY = { readScope: 'identity.read', writeScope: 'identity.write' };
 const OIDC = { readScope: 'oidc.read', writeScope: 'oidc.write' };
 const PLANS = { readScope: 'plans.read', writeScope: 'plans.write' };
+const CONTROLS = { readScope: 'controls.read', writeScope: 'controls.write' };
 const EMAIL = { readScope: 'email.read', writeScope: 'email.write' };
 
 const scope = (key: string, label: string, area: string, access: 'read' | 'write') => ({ key, label, area, access });
 const SCOPES = [
-  scope('clients.read', 'See client organisations and their use of SampTrek', 'clients', 'read'),
+  scope('clients.read', 'See client organisations, their contact email and their use of SampTrek', 'clients', 'read'),
   scope('registrations.read', 'See registrations waiting for approval, with contact details', 'clients', 'read'),
   scope('clients.write', 'Create, rename, pause and reactivate clients, and answer registrations', 'clients', 'write'),
   scope('subscriptions.write', 'Change the plan, trial, end date and limits of a client, and end a subscription', 'subscriptions', 'write'),
@@ -52,6 +53,8 @@ const SCOPES = [
   scope('website.write', 'Change website texts, redirects and the status page', 'settings', 'write'),
   scope('settings.read', 'See settings and backups', 'settings', 'read'),
   scope('settings.write', 'Change settings, start and check backups', 'settings', 'write'),
+  scope(CONTROLS.readScope, 'See the switches for the whole of SampTrek', 'settings', 'read'),
+  scope(CONTROLS.writeScope, 'Close SampTrek, start maintenance and switch sign-in, access and features for everybody', 'settings', 'write'),
   scope('audit.read', 'See what the SampTrek team changed', 'audit', 'read'),
   scope(STATS_SCOPE, 'See counts', 'stats', 'read'),
   scope(EMAIL.readScope, 'See email settings', 'settings', 'read'),
@@ -75,7 +78,7 @@ export const PAGES: Record<string, string> = {
 
 /** The sections of the Console Admin, under the same headings as its own menu. */
 export const LISTS = [
-  { resource: 'organisations', label: 'Clients', group: 'Clients', details: true, scope: 'clients.read', columns: cols({ name: ['Organisation'], plan: ['Plan'], status: ['Status', 'status'], subscription: ['Subscription', 'status'], endsAt: ['Trial or term ends', 'date'], users: ['Staff', 'number'], projects: ['Projects', 'number'], lastActiveAt: ['Last active', 'date'], createdAt: ['Created', 'date'] }) },
+  { resource: 'organisations', label: 'Clients', group: 'Clients', details: true, scope: 'clients.read', columns: cols({ name: ['Organisation'], email: ['Email'], plan: ['Plan'], status: ['Status', 'status'], subscription: ['Subscription', 'status'], endsAt: ['Trial or term ends', 'date'], users: ['Staff', 'number'], projects: ['Projects', 'number'], lastActiveAt: ['Last active', 'date'], createdAt: ['Created', 'date'] }) },
   { resource: 'client-features', label: 'Features of this client', parent: 'organisations', scope: 'clients.read', columns: cols({ name: ['Feature'], group: ['Group'], inPlan: ['In the plan', 'boolean'], web: ['Works on the web', 'boolean'], webRule: ['Web'], phone: ['Works in the phone app', 'boolean'], phoneRule: ['Phone app'] }) },
   { resource: 'registrations', label: 'Registrations', group: 'Clients', description: 'Companies that registered and wait for approval.', scope: 'registrations.read', columns: cols({ name: ['Organisation'], contact: ['Contact'], email: ['Email'], phone: ['Phone'], website: ['Website'], plan: ['Plan asked for'], message: ['Message'], createdAt: ['Registered', 'date'] }) },
   { resource: 'users', label: 'Users', group: 'Clients', scope: 'users.read', columns: cols({ name: ['Name'], email: ['Email'], organisation: ['Organisation'], role: ['Role'], status: ['Status', 'status'], twoStep: ['Two-step sign-in', 'boolean'], phoneApp: ['Phone app', 'boolean'], lastLoginAt: ['Last sign-in', 'date'], createdAt: ['Added', 'date'] }) },
@@ -107,6 +110,7 @@ export function scopeOf(method: string, route: string, body?: unknown): string |
   if (route === 'commands') return method === 'POST' ? COMMANDS.find((c) => c.type === (body as { type?: unknown } | undefined)?.type)?.scope ?? null : null;
   if (route === 'email') return method === 'GET' ? EMAIL.readScope : EMAIL.writeScope;
   if (route === 'email/test') return EMAIL.writeScope;
+  if (route === 'controls') return method === 'GET' ? CONTROLS.readScope : CONTROLS.writeScope;
   if (route === 'trial') return method === 'GET' ? TRIAL.readScope : TRIAL.writeScope;
   if (route === 'trial/start') return TRIAL.startScope;
   if (route === 'identity/find') return IDENTITY.readScope;
@@ -131,6 +135,7 @@ export const manifest = (environment = process.env.NODE_ENV) => ({
   resources: LISTS,
   commands: COMMANDS.map(({ type, label, description, scope: key, target, list, fields, sensitive }) => ({ type, label, description, scope: key, target, ...(list ? { list } : {}), fields, sensitive: !!sensitive })),
   email: EMAIL,
+  controls: CONTROLS,
   trial: TRIAL,
   plans: PLANS,
   oidc: OIDC,

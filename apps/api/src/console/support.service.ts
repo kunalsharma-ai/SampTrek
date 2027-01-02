@@ -30,9 +30,10 @@ export class SupportService {
   }
 
   /** Sends with the email settings of the organisation that runs the server. False when it could not be sent. */
-  private async send(to: string, subject: string, text: string, link?: { url: string; label: string }): Promise<boolean> {
+  private async send(to: string, subject: string, text: string, link?: { url: string; label: string }, account = false): Promise<boolean> {
     try {
       await this.mail.send({
+        account,
         organizationId: await this.auth.ownerOrg(), to: [to], subject: subject.replace(/[\r\n]+/g, ' ').slice(0, 200),
         text: `${text}${link ? `\n\n${link.label}: ${link.url}` : ''}\n`,
         html: `<p>${esc(text).replace(/\n/g, '<br>')}</p>${link ? `<p><a href="${esc(link.url)}">${esc(link.label)}</a></p>` : ''}`,
@@ -45,7 +46,7 @@ export class SupportService {
   }
   /** The one-time link of a console admin. It also works when copied. */
   sendAccessLink(to: { name: string; email: string }, url: string) {
-    return this.send(to.email, 'Your access to the SampTrek Console Admin', `Hello ${to.name},\n\nYou have access to the SampTrek Console Admin. Choose a password to start. The link works once, for 72 hours.`, { url, label: 'Choose a password' });
+    return this.send(to.email, 'Your access to the SampTrek Console Admin', `Hello ${to.name},\n\nYou have access to the SampTrek Console Admin. Choose a password to start. The link works once, for 72 hours.`, { url, label: 'Choose a password' }, true);
   }
 
   /** Tells the team. Never holds up the person who wrote. */

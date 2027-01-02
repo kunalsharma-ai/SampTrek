@@ -3422,6 +3422,16 @@ model MasterCommand {
   @@index([expiresAt])
 }
 
+/// Switches for the whole of SampTrek, set from the Master Samp Console (docs/MASTER_CONSOLE.md). One row; none means everything is as usual.
+model PlatformSwitches {
+  id        String   @id @map("_id")
+  /// Goes up with every change.
+  revision  Int      @default(0)
+  /// SwitchState in src/switches/switches.ts.
+  state     Json
+  updatedAt DateTime @updatedAt
+}
+
 /// One-time codes that open the Console Admin from the Master Samp Console (docs/MASTER_CONSOLE.md). Only the hash is kept.
 model ConsoleLaunch {
   id        String   @id @map("_id")

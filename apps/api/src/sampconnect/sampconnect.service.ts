@@ -22,6 +22,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { RateLimiter } from '../public-api/api-key.guard';
 import { decodeConnectionCode, INCOMPLETE_CODE, ownOrigins, PersonBody, PlanBody, SampConnectClient, SampConnectError, testConnection } from './client';
 import { legalView, SampConnectLegal } from './legal';
+import { switches } from '../switches/switches';
 
 const ROLE_LABEL: Record<string, string> = { ADMIN: 'Admin', PROJECT_MANAGER: 'Project manager', SALES: 'Sales', VIEWER: 'Viewer' };
 const ORGS_PER_TICK = 25;
@@ -391,6 +392,7 @@ export class SampConnectService implements OnApplicationBootstrap {
 
   @Interval(60_000)
   async tick() {
+    if (switches.closed) return;
     if (!config.sampconnectSyncEnabled || this.running) return;
     this.running = true;
     try {

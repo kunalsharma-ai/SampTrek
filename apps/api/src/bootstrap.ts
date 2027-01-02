@@ -3,6 +3,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
 import { config } from './common/config';
 import { consoleManagePath } from './console/manage-path';
+import { closedForNow } from './switches/switches';
 
 /** Shared app setup used by main.ts and the e2e tests. */
 export function configureApp(app: INestApplication) {
@@ -26,6 +27,8 @@ export function configureApp(app: INestApplication) {
     ],
   });
   app.enableCors({ origin: config.webOrigins, credentials: true, exposedHeaders: ['Content-Disposition', 'X-Features-Version'] });
+  // After CORS, so the web app can read the message.
+  app.use(closedForNow);
   const http = app.getHttpAdapter().getInstance();
   http.set('trust proxy', 1);
   http.disable('x-powered-by');

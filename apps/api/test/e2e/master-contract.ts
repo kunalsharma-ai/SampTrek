@@ -1,5 +1,6 @@
 // A copy of packages/contract/src/index.ts and launch.ts of the SampConsole repository, so a test can hold SampTrek's side against it.
 import { z } from 'zod';
+import { controlsOfferSchema } from '../../src/master/controls';
 import { emailOfferSchema } from '../../src/master/email';
 import { identityOfferSchema } from '../../src/master/identity';
 import { oidcOfferSchema } from '../../src/master/oidc';
@@ -19,7 +20,7 @@ export type Area = (typeof AREAS)[number];
 export const RESOURCES = ['organisations', 'users', 'admins', 'plans', 'features', 'tickets', 'enquiries', 'registrations', 'audit'] as const;
 export type Resource = string;
 /** Names under /master/v1 that are not lists. */
-const RESERVED = ['manifest', 'health', 'stats', 'commands', 'email', 'events', 'launch', 'oidc', 'plan-catalogue', 'trial'];
+const RESERVED = ['manifest', 'health', 'stats', 'commands', 'controls', 'email', 'events', 'launch', 'oidc', 'plan-catalogue', 'trial'];
 export const resourceKey = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/).refine((v) => !RESERVED.includes(v), 'This name is used by the contract itself');
 
 const key = z.string().regex(/^[a-z][a-z0-9_.:-]{0,63}$/);
@@ -92,6 +93,7 @@ export const manifestSchema = z
     resources: z.array(resourceSchema).max(80),
     commands: z.array(commandSchema).max(300),
     email: emailOfferSchema.optional(),
+    controls: controlsOfferSchema.optional(),
     launch: launchOfferSchema.optional(),
     trial: trialOfferSchema.optional(),
     plans: plansOfferSchema.optional(),
@@ -107,6 +109,10 @@ export const manifestSchema = z
     for (const [k, access] of [['readScope', 'read'], ['writeScope', 'write']] as const) {
       const s = m.email && scopes.get(m.email[k]);
       if (m.email && (s?.access !== access || s.area !== 'settings')) issue(`Email needs a ${access} scope of the area settings from the manifest`);
+    }
+    for (const [k, access] of [['readScope', 'read'], ['writeScope', 'write']] as const) {
+      const s = m.controls && scopes.get(m.controls[k]);
+      if (m.controls && (s?.access !== access || s.area !== 'settings')) issue(`Switches need a ${access} scope of the area settings from the manifest`);
     }
     for (const [k, access, area] of [['readScope', 'read', 'subscriptions'], ['writeScope', 'write', 'subscriptions'], ['startScope', 'write', 'clients']] as const) {
       const s = m.trial && scopes.get(m.trial[k]);

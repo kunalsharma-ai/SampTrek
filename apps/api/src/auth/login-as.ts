@@ -21,6 +21,7 @@ import { BLOCK_MESSAGE } from '../super-admin/entitlements';
 import { AuthUser } from './auth.types';
 import { AllowWithoutMfa, CurrentUser, Public, Roles } from './decorators';
 import { homeOf } from './session.service';
+import { switches } from '../switches/switches';
 
 const ticketSecret = () => `${config.jwtSecret}:login-as-ticket`;
 export const LOGIN_AS_HOURS = 2;
@@ -57,6 +58,7 @@ export class LoginAsController {
     ]);
     if (!admin || !user || user.superAdmin) throw new UnauthorizedException('This login is no longer possible.');
     if (!user.organization.platformOwner && user.organization.status !== 'ACTIVE') throw new UnauthorizedException(user.organization.status === 'PENDING' ? BLOCK_MESSAGE.ORG_PENDING : BLOCK_MESSAGE.ORG_SUSPENDED);
+    switches.refuseSignIn(user);
     const token = await this.jwt.signAsync({ sub: user.id, org: user.organizationId, at: Date.now(), as: admin.id }, { secret: config.jwtSecret, expiresIn: `${LOGIN_AS_HOURS}h` });
     await this.prisma.auditEvent.create({ data: { organizationId: user.organizationId, actorId: admin.id, action: 'auth.login_as', entityType: 'User', entityId: user.id, detail: { ticket: key, name: user.name, role: user.role } } });
     return { token, home: homeOf(user.role), user: { id: user.id, name: user.name, email: user.email, role: user.role }, by: { id: admin.id, name: admin.name }, expiresInHours: LOGIN_AS_HOURS };

@@ -1,6 +1,6 @@
 # Connection to the Master Samp Console
 
-Lets the Master Samp Console show and change what SampTrek's [Console Admin](CONSOLE_ADMIN.md) shows and changes, start free trials for visitors of a website, set up SampTrek's email, and open the Console Admin without a second sign-in. It follows `docs/integration-contract.md`, `docs/email-contract.md`, `docs/trial-contract.md`, `docs/identity-contract.md` and `docs/plans-contract.md` of the SampConsole repository. Code: `apps/api/src/master`.
+Lets the Master Samp Console show and change what SampTrek's [Console Admin](CONSOLE_ADMIN.md) shows and changes, start free trials for visitors of a website, set up SampTrek's email, and open the Console Admin without a second sign-in. It follows `docs/integration-contract.md`, `docs/email-contract.md`, `docs/trial-contract.md`, `docs/identity-contract.md`, `docs/plans-contract.md` and `docs/controls-contract.md` of the SampConsole repository. Code: `apps/api/src/master`.
 
 **It is off until you switch it on.** Until then every address of it answers 404.
 
@@ -38,6 +38,28 @@ Each change is an entry in `commands.ts`. It checks its input with the schema of
 - **The audit log** has every change with the name of the Master admin and "Made in: Master Console".
 
 Only in SampTrek itself: who is a Super Admin, integration keys, payment provider keys, sign-in security of the Console Admin, a look inside a client's workspace, uploading catalogues and rate cards, single prices and model numbers, the questions of a ready-made audience, rules with several actions, and downloading, deleting and restoring backups.
+
+## Switches for the whole application
+
+`GET` and `POST /master/v1/controls` show and change them (`controls.service.ts`; what they do is in `src/switches/switches.ts`). Everything starts as it is without them. They stand above plans and clients and never change those, so switching back brings everything back as it was.
+
+| Switch | What it does |
+| --- | --- |
+| Application, off | Everybody is signed out. Every page shows your message and the API answers 503, for API keys, survey links and portals too. Nothing is sent or fetched; waiting work goes on afterwards. Backups and the uptime check continue. |
+| Maintenance, on | Staff, portals and API keys see your message and cannot work. Website pages, survey links and the events of SampBidx and Sampleon continue, so no respondent is lost. Sessions go on afterwards. |
+| Login, off | No new sign-in of any kind. Open sessions go on. |
+| Sign-up, off | No company can register on SampTrek's website. This is the setting "Registration open". The vendors' own sign-up with a client company is not affected. |
+| Client access, off | Everybody in a client organisation is signed out and refused, and so are its API keys. |
+| Admin access, off | The same for the administrators of client organisations only. |
+| Notifications, off | No notices by email, push or alert webhook. Scheduled reports, limit alerts and task reminders wait. Emails about signing in, invitations and security still go out. |
+| A feature or integration, off | Closed for every client, on the web, in the phone app and through API keys. |
+| SampConnect, off | The same switch as in Super Admin. It is listed only when SampConnect is connected. |
+
+- Super Admins of the organisation that runs SampTrek are never locked out, or nobody could open the Console Admin. The Console Admin and `/master/v1` work in every state.
+- The state is one row in `PlatformSwitches`. Each server process reads it every 3 seconds; if the database does not answer, the last known state stays. The web server asks `GET /public/state` every 5 seconds.
+- Each change is in the audit log, with the name of the Master admin and the reason.
+- SampTrek has no super administrators inside client organisations, so it does not offer that switch.
+- To put everything back without the Master Console, delete the row in `PlatformSwitches`. Sign-up and SampConnect are in Super Admin.
 
 ## Free trials from a website
 
