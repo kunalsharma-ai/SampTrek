@@ -5,11 +5,12 @@ import { LimitAlertsService } from './limit-alerts';
 import { RegistrationController, SuperAdminController } from './super-admin.controller';
 import { SampConnectModule } from '../sampconnect/sampconnect.module';
 import { SuperAdminService } from './super-admin.service';
+import { WebsiteSeoAdminController, WebsiteSeoPublicController, WebsiteSeoService } from './website-seo';
 
 @Module({
   imports: [AuthModule, SampConnectModule],
-  controllers: [SuperAdminController, RegistrationController],
-  providers: [SuperAdminService, AutomationService, LimitAlertsService],
+  controllers: [SuperAdminController, RegistrationController, WebsiteSeoPublicController, WebsiteSeoAdminController],
+  providers: [SuperAdminService, WebsiteSeoService, AutomationService, LimitAlertsService],
   exports: [SuperAdminService, LimitAlertsService],
 })
 export class SuperAdminModule {}
