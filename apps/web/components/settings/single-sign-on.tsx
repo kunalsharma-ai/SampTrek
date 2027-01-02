@@ -102,7 +102,7 @@ export function SingleSignOn() {
                   {s.identities.map((i) => (
                     <tr key={i.id} className="border-t border-line">
                       <td className="td"><div className="font-medium">{i.user.name}</div><div className="text-xs text-muted">{i.user.email}</div></td>
-                      <td className="td capitalize">{i.provider}</td>
+                      <td className="td capitalize">{(i.provider as string) === 'oidc' ? 'SampTrek sign-in' : i.provider}</td>
                       <td className="td font-mono text-xs">{i.email ?? '—'}</td>
                       <td className="td whitespace-nowrap text-xs text-muted">{i.lastUsedAt ? new Date(i.lastUsedAt).toLocaleString() : 'First sign-in'}</td>
                       <td className="td text-right"><button className="btn-ghost px-2.5 py-1 text-xs" onClick={() => unlink(i)}><Unlink className="h-3.5 w-3.5" />Unlink</button></td>

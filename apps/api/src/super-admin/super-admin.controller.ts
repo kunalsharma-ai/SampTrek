@@ -5,13 +5,12 @@ import { z } from 'zod';
 import { AuthUser } from '../auth/auth.types';
 import { CurrentUser, Public, Roles } from '../auth/decorators';
 import { ZodPipe } from '../common/zod.pipe';
-import { PrismaService } from '../prisma/prisma.service';
 import { RateLimiter } from '../public-api/api-key.guard';
-import { SampConnectService } from '../sampconnect/sampconnect.service';
 import { checkChallenge, newChallenge } from '../vendor-signup/vendor-signup';
 import { AutomationService, ruleSchema } from './automation';
 import { FEATURE_KEYS } from './features';
 import { LIMIT_KEYS } from './limits';
+import { RegistrationService } from './registration';
 import { SuperAdminService } from './super-admin.service';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 
@@ -128,14 +127,13 @@ export const registerLimiter = new RateLimiter(5, 3_600_000);
 @Public()
 @Controller('public/register')
 export class RegistrationController {
-  constructor(private readonly svc: SuperAdminService, private readonly prisma: PrismaService, private readonly sampconnect: SampConnectService) {}
+  constructor(private readonly svc: SuperAdminService, private readonly registration: RegistrationService) {}
 
   @Get()
   async form() {
     const s = await this.svc.settings();
     if (!s.registrationOpen) return { open: false };
-    const plans = (await this.svc.plans()).filter((p) => p.active).map((p) => ({ code: p.code, name: p.name, description: p.description, priceLabel: p.priceLabel }));
-    return { open: true, trialDays: s.trialDays, plans, challenge: newChallenge('platform-register') };
+    return { open: true, trialDays: s.trialDays, plans: await this.registration.plans(), challenge: newChallenge('platform-register') };
   }
 
   @Post()
@@ -147,16 +145,8 @@ export class RegistrationController {
     if (b.homepage) return { ok: true };
     const problem = checkChallenge('platform-register', b.challenge, b.answer);
     if (problem) throw new BadRequestException(problem);
-    const terms = await this.sampconnect.legal();
-    if (terms && (!b.sampconnectTerms || b.sampconnectTerms > terms.version)) throw new BadRequestException('Read and accept the SampConnect terms to go on');
     // Same answer whether or not the email is known, so the form does not reveal who uses SampTrek.
-    const pending = await this.prisma.user.count({ where: { email: b.email, organization: { status: 'PENDING' } } });
-    if (pending) return { ok: true };
-    const plan = b.plan && (await this.prisma.plan.findFirst({ where: { code: b.plan, active: true } })) ? b.plan : null;
-    await this.svc.createOrganization(null, {
-      name: b.companyName, adminName: b.contactName, adminEmail: b.email, status: 'PENDING', planCode: null,
-      registration: { contactName: b.contactName, phone: b.phone ?? null, website: b.website ?? null, message: b.message ?? null, requestedPlan: plan, sampconnectTerms: terms ? b.sampconnectTerms : null, at: new Date().toISOString() },
-    });
+    await this.registration.submit(b);
     return { ok: true };
   }
 }

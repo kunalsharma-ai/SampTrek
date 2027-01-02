@@ -7,6 +7,7 @@ export const MASTER_APP_KEY = 'samptrek';
 export const CONNECTION_SCOPE = 'connection';
 export const STATS_SCOPE = 'stats.read';
 const LAUNCH_SCOPE = 'console.open';
+const OIDC = { readScope: 'oidc.read', writeScope: 'oidc.write' };
 const EMAIL = { readScope: 'email.read', writeScope: 'email.write' };
 
 const SCOPES = [
@@ -23,6 +24,8 @@ const SCOPES = [
   { key: STATS_SCOPE, label: 'See counts', area: 'stats', access: 'read' },
   { key: EMAIL.readScope, label: 'See email settings', area: 'settings', access: 'read' },
   { key: EMAIL.writeScope, label: 'Change email settings and send tests', area: 'settings', access: 'write' },
+  { key: OIDC.readScope, label: 'See OIDC sign-in settings and the newest sign-ins', area: 'settings', access: 'read' },
+  { key: OIDC.writeScope, label: 'Change OIDC sign-in settings and test them', area: 'settings', access: 'write' },
 ];
 
 /** Read when the server starts; the path is the same from src and from dist. */
@@ -49,6 +52,8 @@ export type ListKey = (typeof LISTS)[number]['resource'];
 export function scopeOf(method: string, route: string): string | null {
   if (route === 'email') return method === 'GET' ? EMAIL.readScope : EMAIL.writeScope;
   if (route === 'email/test') return EMAIL.writeScope;
+  if (route === 'oidc') return method === 'GET' ? OIDC.readScope : OIDC.writeScope;
+  if (route === 'oidc/test') return OIDC.writeScope;
   if (route === 'launch') return LAUNCH_SCOPE;
   if (route === 'manifest' || route === 'health') return CONNECTION_SCOPE;
   if (route === 'stats') return STATS_SCOPE;
@@ -63,5 +68,6 @@ export const manifest = (environment = process.env.NODE_ENV) => ({
   resources: LISTS,
   commands: [],
   email: EMAIL,
+  oidc: OIDC,
   launch: { scope: LAUNCH_SCOPE },
 });

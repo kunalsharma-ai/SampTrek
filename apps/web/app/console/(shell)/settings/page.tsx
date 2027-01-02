@@ -3,6 +3,7 @@ import clsx from 'clsx';
 import { CheckCircle2, Send, XCircle } from 'lucide-react';
 import Link from 'next/link';
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
+import { CompanySignIn } from '@/components/console/company-sign-in';
 import { useConsole } from '@/components/console/context';
 import { Select } from '@/components/form/select';
 import { ErrorBox, Field, Loading, PageHeader, Section, Toggle } from '@/components/ui';
@@ -31,10 +32,11 @@ export default function SettingsPage() {
   if (!s) return error ? <ErrorBox error={error} /> : <Loading />;
   return (
     <>
-      <PageHeader title="Settings" subtitle="Email, support and sign-in rules for SampTrek as a whole." />
+      <PageHeader title="Settings" subtitle="Email, client sign-in, support and sign-in rules for SampTrek as a whole." />
       <div className="mb-4 space-y-3"><ErrorBox error={error} />{note && <div className="rounded-lg bg-ok/10 p-3 text-sm text-ok" role="status">{note}</div>}</div>
       <div className="space-y-6">
         <EmailSettings />
+        <CompanySignIn />
         <div className="grid items-start gap-6 lg:grid-cols-2">
           <Section title="Support">
             <div className="space-y-5">

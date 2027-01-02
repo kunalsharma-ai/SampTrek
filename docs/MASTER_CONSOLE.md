@@ -1,6 +1,6 @@
 # Connection to the Master Samp Console
 
-Lets the Master Samp Console read SampTrek's clients, registrations, users, admins, plans, features, tickets, enquiries, audit log and counts, set up SampTrek's email, and open the [Console Admin](CONSOLE_ADMIN.md) without a second sign-in. It follows `docs/integration-contract.md` and `docs/email-contract.md` of the SampConsole repository. Code: `apps/api/src/master`.
+Lets the Master Samp Console read SampTrek's clients, registrations, users, admins, plans, features, tickets, enquiries, audit log and counts, set up SampTrek's email and its [company sign-in](COMPANY_SIGN_IN.md), and open the [Console Admin](CONSOLE_ADMIN.md) without a second sign-in. It follows `docs/integration-contract.md`, `docs/email-contract.md` and `docs/oidc-contract.md` of the SampConsole repository. Code: `apps/api/src/master`.
 
 **It is off until you switch it on.** Until then every address of it answers 404.
 
@@ -21,5 +21,5 @@ A deactivated account is refused. Both steps are in the audit log as "Master Con
 
 - Every request is signed for this application, address and minute, and works once (`MasterRequestId`).
 - The organisation that runs SampTrek is not a client and is left out of client lists and counts.
-- Passwords and keys are never sent. The mail password can be written, not read.
+- Passwords and keys are never sent. The mail password and the OIDC client secret can be written, not read.
 - Email settings can be changed only after a Super Admin has opened the Console Admin once.
