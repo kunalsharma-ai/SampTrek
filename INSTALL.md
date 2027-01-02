@@ -15,11 +15,11 @@ Background jobs (callbacks, webhooks, monitor, schedulers) run inside the API pr
 ## 1. Prerequisites
 
 - Linux server (Ubuntu 22.04/24.04 is fine), 2 vCPU, 4 GB RAM minimum.
-- Node.js 26 (26.13.0 or newer, the current LTS). With nvm: `nvm install 26 && nvm use 26`
-  (the repo's `.nvmrc` says 26). Older Node versions are no longer supported.
+- Node.js 26.15.1 or newer (the current LTS; earlier 26 versions have the critical hole CVE-2026-143945).
+  With nvm: `nvm install && nvm use` (reads the repo's `.nvmrc`). Restart pm2 after an update: `pm2 update`. Older Node versions are no longer supported.
 - pnpm 10: `npm install -g pnpm@10.28.0`. Node 26 no longer ships Corepack, so the old
   `corepack enable` step does not work any more.
-- MongoDB 8.0 or newer as a replica set (a single member is fine): a managed cluster such as
+- MongoDB 8.0 (8.0.40 or newer, for its security fixes) as a replica set (a single member is fine): a managed cluster such as
   MongoDB Atlas, or `docker compose up -d mongo`, which starts a one-member replica set `rs0`.
 - The MongoDB Database Tools, for backups (`mongodump`, `mongorestore`): install the
   `mongodb-database-tools` package from MongoDB's repository, or unpack the download and set
@@ -200,14 +200,14 @@ on the new database first.
 
 ```bash
 pm2 save                                   # run this first, still on Node 22
-nvm install 26 && nvm alias default 26     # or install Node 26 from nodesource / your OS
+nvm install 26.15.1 && nvm alias default 26.15.1   # or install Node 26 from nodesource / your OS
 npm install -g pnpm@10.28.0 pm2            # global tools are per Node version
 rm -rf node_modules apps/*/node_modules    # native packages (Prisma) are rebuilt for Node 26
 pnpm install --frozen-lockfile
 pnpm --filter @projexa/api prisma:generate
 pnpm --filter @projexa/api build && pnpm --filter @projexa/web build
 pm2 kill && pm2 resurrect                  # restart pm2 itself so it runs on Node 26
-node -v                                    # should print v26.x
+node -v                                    # should print v26.15.1 or newer
 ```
 
 ## 9. Backups and the status page

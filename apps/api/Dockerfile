@@ -4,7 +4,8 @@
 #   docker build -f apps/api/Dockerfile -t samptrek-api .
 # Targets: development (pnpm dev, hot reload) and production (default, last stage).
 
-ARG NODE_VERSION=26
+# 26.15.1 is the first Node 26 without the critical JSON.parse hole (CVE-2026-143945).
+ARG NODE_VERSION=26.15.1
 ARG PNPM_VERSION=10.28.0
 
 # ==========================================
