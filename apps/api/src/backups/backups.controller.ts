@@ -6,7 +6,7 @@ import { CurrentUser, Roles } from '../auth/decorators';
 import { ZodPipe } from '../common/zod.pipe';
 import { BackupsService } from './backups.service';
 
-const settingsSchema = z.object({
+export const settingsSchema = z.object({
   schedule: z.enum(['off', 'daily', 'weekly']).optional(),
   hour: z.number().int().min(0).max(23).optional(),
   weekday: z.number().int().min(0).max(6).optional(),

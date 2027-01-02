@@ -128,10 +128,11 @@ export class SupportService {
     if (id && !(await this.assignees(permission)).some((a) => a.id === id)) throw new BadRequestException('That person cannot be given this');
   }
 
-  async tickets(q: { q?: string; status?: SupportTicketStatus | 'open'; organizationId?: string; skip: number; take: number }) {
+  async tickets(q: { id?: string; q?: string; status?: SupportTicketStatus | 'open'; organizationId?: string; skip: number; take: number }) {
     const n = /^(?:st-)?(\d{1,9})$/i.exec(q.q ?? '')?.[1];
     const orgs = q.q ? await this.prisma.organization.findMany({ where: { name: contains(q.q) }, select: { id: true }, take: 500 }) : [];
     const where: Prisma.SupportTicketWhereInput = {
+      ...(q.id ? { id: q.id } : {}),
       ...(q.status === 'open' ? { status: { in: OPEN_TICKETS } } : q.status ? { status: q.status } : {}),
       ...(q.organizationId ? { organizationId: q.organizationId } : {}),
       ...(q.q ? { OR: [{ subject: contains(q.q) }, { createdByName: contains(q.q) }, { createdByEmail: contains(q.q) }, { organizationId: { in: orgs.map((o) => o.id) } }, ...(n ? [{ number: Number(n) }] : [])] } : {}),
@@ -184,8 +185,9 @@ export class SupportService {
     return { ok: true };
   }
 
-  async enquiries(q: { q?: string; status?: EnquiryStatus; skip: number; take: number }) {
+  async enquiries(q: { id?: string; q?: string; status?: EnquiryStatus; skip: number; take: number }) {
     const where: Prisma.WebsiteEnquiryWhereInput = {
+      ...(q.id ? { id: q.id } : {}),
       ...(q.status ? { status: q.status } : {}),
       ...(q.q ? { OR: [{ name: contains(q.q) }, { company: contains(q.q) }, { email: contains(q.q) }, { message: contains(q.q) }] } : {}),
     };

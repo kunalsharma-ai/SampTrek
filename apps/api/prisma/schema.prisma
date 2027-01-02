@@ -3403,6 +3403,18 @@ model MasterRequestId {
   @@index([expiresAt])
 }
 
+/// Changes sent by the Master Samp Console, each made once; asking again returns the saved answer (docs/MASTER_CONSOLE.md).
+model MasterCommand {
+  id        String    @id @map("_id")
+  type      String
+  /// Null while the change is being made.
+  result    Json?
+  createdAt DateTime  @default(now())
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
+
 /// One-time codes that open the Console Admin from the Master Samp Console (docs/MASTER_CONSOLE.md). Only the hash is kept.
 model ConsoleLaunch {
   id        String   @id @map("_id")

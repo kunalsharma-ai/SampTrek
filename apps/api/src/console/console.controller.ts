@@ -25,19 +25,19 @@ const loginCode = z.object({ token: z.string().max(2000), code: code.optional(),
 const accept = z.object({ token: z.string().min(20).max(100), password: passwordSchema }).strict();
 const open = z.object({ code: z.string().min(20).max(100) }).strict();
 const changePassword = z.object({ current: z.string().min(1).max(200), next: passwordSchema }).strict();
-const invite = z.object({ name, email, role, permissions: z.array(permission).optional() }).strict();
-const adminUpdate = z.object({ name, role, permissions: z.array(permission), active: z.boolean() }).partial().strict();
-const support = z.object({ ticketsOpen: z.boolean(), enquiriesOpen: z.boolean(), notifyEmail: email.nullable() }).partial().strict();
+export const invite = z.object({ name, email, role, permissions: z.array(permission).optional() }).strict();
+export const adminUpdate = z.object({ name, role, permissions: z.array(permission), active: z.boolean() }).partial().strict();
+export const support = z.object({ ticketsOpen: z.boolean(), enquiriesOpen: z.boolean(), notifyEmail: email.nullable() }).partial().strict();
 const security = z.object({ twoStepRequired: z.boolean(), sessionHours: z.number().int().min(1).max(24) }).partial().strict();
 const ticketStatus = z.enum(['NEW', 'OPEN', 'IN_PROGRESS', 'WAITING_FOR_CLIENT', 'ESCALATED', 'RESOLVED', 'CLOSED']);
 const enquiryStatus = z.enum(['NEW', 'CONTACTED', 'CONVERTED', 'CLOSED']);
 const page = { q: z.string().trim().max(200).optional(), skip: z.coerce.number().int().min(0).max(1_000_000).default(0), take: z.coerce.number().int().min(1).max(100).default(25) };
 const ticketQuery = z.object({ ...page, status: z.union([ticketStatus, z.literal('open')]).optional(), organizationId: z.string().max(40).optional() });
 const enquiryQuery = z.object({ ...page, status: enquiryStatus.optional() });
-const ticketUpdate = z.object({ status: ticketStatus, priority: z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT']), assigneeId: z.string().max(40).nullable() }).partial().strict();
+export const ticketUpdate = z.object({ status: ticketStatus, priority: z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT']), assigneeId: z.string().max(40).nullable() }).partial().strict();
 const body = z.string().trim().min(1, 'Write a message').max(10_000);
-const answer = z.object({ body, internal: z.boolean().default(false) }).strict();
-const enquiryUpdate = z.object({ status: enquiryStatus, assigneeId: z.string().max(40).nullable(), notes: z.string().trim().max(5000).nullable() }).partial().strict();
+export const answer = z.object({ body, internal: z.boolean().default(false) }).strict();
+export const enquiryUpdate = z.object({ status: enquiryStatus, assigneeId: z.string().max(40).nullable(), notes: z.string().trim().max(5000).nullable() }).partial().strict();
 
 /** A Super Admin opens the console from their SampTrek session (auth.guard.ts checks every super-admin/ route). */
 @Controller('super-admin/console')
@@ -123,10 +123,8 @@ export class ConsoleController {
     return { support: { ticketsOpen, enquiriesOpen, notifyEmail }, security: { twoStepRequired, sessionHours } };
   }
   @Put('settings/support') @ConsoleNeeds('settings.manage')
-  async saveSupport(@CurrentConsoleAdmin() u: ConsoleUser, @Body(new ZodPipe(support)) b: z.infer<typeof support>) {
-    await this.prisma.consoleSettings.update({ where: { id: SETTINGS_ID }, data: b });
-    await this.auth.record(u, 'support_settings', 'ConsoleSettings', SETTINGS_ID, b);
-    return { ok: true };
+  saveSupport(@CurrentConsoleAdmin() u: ConsoleUser, @Body(new ZodPipe(support)) b: z.infer<typeof support>) {
+    return this.auth.saveSupport(u, b);
   }
   @Put('settings/security') @ConsoleNeeds('owner')
   async saveSecurity(@CurrentConsoleAdmin() u: ConsoleUser, @Body(new ZodPipe(security)) b: z.infer<typeof security>) {

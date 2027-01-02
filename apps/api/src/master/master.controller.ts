@@ -6,22 +6,26 @@ import { ZodPipe } from '../common/zod.pipe';
 import { ConsoleAuthService } from '../console/console-auth';
 import { EmailSetup } from '../console/email-setup';
 import { emailSaveSchema, emailTestSchema } from './email';
-import { LISTS, manifest } from './manifest';
+import { commandBody, MasterCommands } from './commands.service';
+import { ListKey, LISTS, manifest } from './manifest';
 import { MasterGuard, MasterRequest } from './master.guard';
 import { MasterService } from './master.service';
+import { shown } from './rows';
+import { trialSaveSchema, trialStartSchema } from './trial';
+import { MasterTrials } from './trials.service';
 
-const listQuery = z.object({ q: z.string().trim().max(200).optional(), after: z.string().max(500).optional(), limit: z.coerce.number().int().min(1).max(100).default(25) });
+const listQuery = z.object({ parent: z.string().max(200).optional(), q: z.string().trim().max(200).optional(), after: z.string().max(500).optional(), limit: z.coerce.number().int().min(1).max(100).default(25) });
 const launchBody = z.object({ admin: z.string().min(1).max(200) });
 
 /**
- * The connection to the Master Samp Console (docs/MASTER_CONSOLE.md). Off unless MASTER_CONSOLE_KEYS is set. Only the
- * email settings can be changed through it, and the Console Admin opened. Public only to the sign-in guard: MasterGuard checks every request.
+ * The connection to the Master Samp Console (docs/MASTER_CONSOLE.md). Off unless MASTER_CONSOLE_KEYS is set. What it can
+ * change is listed in commands.ts. Public only to the sign-in guard: MasterGuard checks every request.
  */
 @Public()
 @UseGuards(MasterGuard)
 @Controller('master/v1')
 export class MasterController {
-  constructor(private readonly master: MasterService, private readonly email: EmailSetup, private readonly console: ConsoleAuthService) {}
+  constructor(private readonly master: MasterService, private readonly email: EmailSetup, private readonly console: ConsoleAuthService, private readonly commands: MasterCommands, private readonly trials: MasterTrials) {}
 
   private actor(req: MasterRequest): AuthUser {
     const c = req.master!;
@@ -41,10 +45,28 @@ export class MasterController {
   @Post('launch') @HttpCode(200) @Header('Cache-Control', 'no-store')
   launch(@Req() req: MasterRequest, @Body(new ZodPipe(launchBody)) b: z.infer<typeof launchBody>) { return this.console.launch(b.admin, { id: req.master!.sub, name: req.master!.name }); }
 
+  @Get('trial') @Header('Cache-Control', 'no-store') trial() { return this.trials.status(); }
+  @Post('trial') @HttpCode(200)
+  saveTrial(@Req() req: MasterRequest, @Body(new ZodPipe(trialSaveSchema)) b: z.infer<typeof trialSaveSchema>) { return this.trials.save(this.actor(req), b.baseVersion, b.settings); }
+  @Post('trial/start') @HttpCode(200)
+  startTrial(@Req() req: MasterRequest, @Body(new ZodPipe(trialStartSchema)) b: z.infer<typeof trialStartSchema>) { return this.trials.start(this.actor(req), b); }
+
+  @Post('commands') @HttpCode(200) @Header('Cache-Control', 'no-store')
+  command(@Req() req: MasterRequest, @Body(new ZodPipe(commandBody)) b: z.infer<typeof commandBody>) { return this.commands.run({ id: req.master!.sub, name: req.master!.name }, b); }
+
   @Get(':list')
-  list(@Param('list') name: string, @Query(new ZodPipe(listQuery)) q: z.infer<typeof listQuery>) {
+  async list(@Param('list') name: string, @Query(new ZodPipe(listQuery)) q: z.infer<typeof listQuery>) {
+    const page = await this.master.list(this.known(name), q);
+    return { ...page, items: page.items.map(shown) };
+  }
+  @Get(':list/:id')
+  async detail(@Param('list') name: string, @Param('id') id: string) {
+    const d = await this.master.detail(this.known(name), id);
+    return { ...d, row: shown(d.row) };
+  }
+  private known(name: string): ListKey {
     const list = LISTS.find((l) => l.resource === name);
     if (!list) throw new NotFoundException();
-    return this.master.list(list.resource, q);
+    return list.resource;
   }
 }

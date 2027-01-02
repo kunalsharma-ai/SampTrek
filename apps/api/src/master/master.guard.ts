@@ -48,7 +48,7 @@ export class MasterGuard implements CanActivate {
     const claims = await this.verify({ authorization: req.headers.authorization, method: req.method, path: req.originalUrl, body: req.rawBody ?? '' }).catch((e: unknown) => {
       throw e instanceof MasterAuthError ? new UnauthorizedException(e.message) : e;
     });
-    const needed = scopeOf(req.method, req.path.replace(/^.*\/master\/v1\//, ''));
+    const needed = scopeOf(req.method, req.path.replace(/^.*\/master\/v1\//, ''), req.body);
     if (!needed) throw new NotFoundException();
     if (claims.scope !== needed) throw new ForbiddenException('The request was signed for another scope');
     req.master = claims;

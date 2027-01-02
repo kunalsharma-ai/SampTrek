@@ -296,7 +296,7 @@ export class StatusService {
 }
 
 const componentList = z.array(z.string().refine((k) => KEYS.includes(k), 'Unknown component')).max(KEYS.length);
-const statusSettings = z.object({
+export const statusSettings = z.object({
   enabled: z.boolean().optional(),
   title: z.string().trim().min(1).max(80).optional(),
   intro: z.string().trim().max(400).optional(),

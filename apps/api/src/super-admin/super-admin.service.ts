@@ -42,7 +42,11 @@ export const STARTER_PLANS = [
     features: FEATURE_KEYS, mobileFeatures: MOBILE_FEATURE_KEYS },
 ];
 
-export interface OrgInput { name: string; slug?: string; adminName: string; adminEmail: string; planCode?: string | null; trialDays?: number | null; status?: 'ACTIVE' | 'PENDING'; registration?: Record<string, unknown> }
+export interface OrgInput { name: string; slug?: string; adminName: string; adminEmail: string; planCode?: string | null; trialDays?: number | null; status?: 'ACTIVE' | 'PENDING'; registration?: Record<string, unknown>;
+  /** What this client gets on top of the plan from the first moment (docs/MASTER_CONSOLE.md, free trials). */
+  extras?: { maxUsers: number | null; maxProjects: number | null; limits: Record<string, unknown>; features: { feature: string; channel: 'web' | 'mobile'; enabled: boolean }[]; source: string };
+  /** Runs inside the transaction that makes the client; throwing leaves nothing behind. */
+  together?: (tx: Prisma.TransactionClient, made: { id: string; name: string; adminId: string; trialEndsAt: Date | null }) => Promise<void> }
 export interface SubscriptionInput {
   planCode: string; status: SubscriptionStatus; startsAt?: Date | null; endsAt?: Date | null; trialEndsAt?: Date | null;
   maxUsers?: number | null; maxProjects?: number | null; limits?: Record<string, unknown> | null; mobileEnabled?: boolean; notes?: string | null;
@@ -98,8 +102,8 @@ export class SuperAdminService {
     return next;
   }
 
-  private record(u: AuthUser | null, organizationId: string, action: string, entityType: string, entityId: string, detail?: unknown) {
-    return this.audit.record({ organizationId, actorId: u?.id ?? null, action, entityType, entityId, detail: { ...(detail as object), bySuperAdmin: u ? u.name : 'automation' } });
+  private record(u: AuthUser | null, organizationId: string, action: string, entityType: string, entityId: string, detail?: unknown, tx?: Prisma.TransactionClient) {
+    return this.audit.record({ organizationId, actorId: u?.id ?? null, action, entityType, entityId, detail: { ...(detail as object), bySuperAdmin: u ? u.name : 'automation' } }, tx);
   }
 
   // ───────────── Plans ─────────────
@@ -299,6 +303,7 @@ export class SuperAdminService {
     const planCode = input.planCode === undefined ? settings.defaultPlanCode : input.planCode;
     const plan = planCode ? (await this.plans(), await this.plan(planCode)) : null;
     const trialDays = input.trialDays ?? 0;
+    const trialEndsAt = trialDays > 0 ? new Date(Date.now() + trialDays * DAY) : null;
     const status = input.status ?? 'ACTIVE';
     const slug = input.slug ?? (await this.uniqueSlug(input.name));
     const invitation = status === 'ACTIVE' ? await this.invitations.plan() : null; // a registration gets its own on approval
@@ -310,13 +315,18 @@ export class SuperAdminService {
       });
       if (plan) {
         await tx.subscription.create({
-          data: { organizationId: org.id, planId: plan.id, status: trialDays > 0 ? 'TRIAL' : 'ACTIVE', trialEndsAt: trialDays > 0 ? new Date(Date.now() + trialDays * DAY) : null, updatedById: u?.id ?? null },
+          data: {
+            organizationId: org.id, planId: plan.id, status: trialDays > 0 ? 'TRIAL' : 'ACTIVE', trialEndsAt, updatedById: u?.id ?? null,
+            ...(input.extras ? { maxUsers: input.extras.maxUsers, maxProjects: input.extras.maxProjects, limits: cleanLimitsJson(input.extras.limits, true) } : {}),
+          },
         });
       }
+      for (const f of input.extras?.features ?? []) await tx.featureOverride.create({ data: { ...f, organizationId: org.id, updatedById: u?.id ?? null } });
       if (invitation) await tx.clientInvitation.create({ data: { id: org.id, userId: admin.id, to: admin.email, ...invitation } });
+      await this.record(u, org.id, status === 'PENDING' ? 'org.registered' : 'superadmin.org_create', 'Organization', org.id, { name: org.name, plan: plan?.code ?? null, trialDays, adminEmail: input.adminEmail, ...(input.extras ? { source: input.extras.source } : {}) }, tx);
+      await input.together?.(tx, { id: org.id, name: org.name, adminId: admin.id, trialEndsAt });
       return { org, admin };
     });
-    await this.record(u, org.id, status === 'PENDING' ? 'org.registered' : 'superadmin.org_create', 'Organization', org.id, { name: org.name, plan: plan?.code ?? null, trialDays, adminEmail: input.adminEmail });
     let invite: { emailed: boolean; problem: string | null; inviteUrl: string } | null = null;
     if (status === 'ACTIVE') invite = await this.inviteAdmin(admin.id, u);
     await this.onEvent(status === 'PENDING' ? 'org.registered' : 'org.created', org.id).catch((e) => this.log.error(`Automation failed: ${(e as Error).message}`));

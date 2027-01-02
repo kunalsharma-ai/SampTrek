@@ -92,6 +92,8 @@ const ACTION_LABEL: Record<string, string> = {
   'console.password_changed': 'Changed the console password', 'console.password_chosen': 'Chose a console password', 'console.two_step_on': 'Turned two-step sign-in on', 'console.two_step_off': 'Turned two-step sign-in off',
   'console.admin_invite': 'Invited a console admin', 'console.admin_reset': 'Sent a console admin a new link', 'console.admin_update': 'Changed a console admin’s access',
   'console.ticket_update': 'Updated a ticket', 'console.ticket_answer': 'Answered a ticket', 'console.ticket_note': 'Wrote a note on a ticket', 'console.enquiry_update': 'Updated an enquiry',
+  'superadmin.website_trial': 'Changed the free trial of the website', 'superadmin.website_seo': 'Changed the website texts', 'console.automation_ready_made': 'Added a ready-made rule', 'console.automation_create': 'Added an automatic rule', 'console.automation_change': 'Changed an automatic rule',
+  'console.automation_on': 'Turned an automatic rule on', 'console.automation_off': 'Turned an automatic rule off', 'console.automation_run': 'Ran an automatic rule', 'console.automation_delete': 'Deleted an automatic rule', 'status.settings': 'Changed the status page',
   'console.email_settings': 'Changed the email settings', 'console.email_test': 'Sent a test email', 'console.support_settings': 'Changed the support settings', 'console.security_settings': 'Changed the sign-in rules',
 };
 export const actionLabel = (a: string) => ACTION_LABEL[a] ?? a.replace(/[._]/g, ' ').replace(/^\w/, (c) => c.toUpperCase());

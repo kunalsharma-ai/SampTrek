@@ -12,6 +12,6 @@ import { WebsiteSeoAdminController, WebsiteSeoPublicController, WebsiteSeoServic
   imports: [AuthModule, SampConnectModule],
   controllers: [SuperAdminController, RegistrationController, WebsiteSeoPublicController, WebsiteSeoAdminController],
   providers: [SuperAdminService, ClientInvitations, WebsiteSeoService, AutomationService, LimitAlertsService],
-  exports: [SuperAdminService, ClientInvitations, LimitAlertsService],
+  exports: [SuperAdminService, AutomationService, WebsiteSeoService, ClientInvitations, LimitAlertsService],
 })
 export class SuperAdminModule {}

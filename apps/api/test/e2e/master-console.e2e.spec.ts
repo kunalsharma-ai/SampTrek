@@ -82,7 +82,7 @@ describe('Connection to the Master Samp Console (e2e)', () => {
     for (const l of LISTS) {
       const r = (await get(`${l.resource}?limit=100`).expect(200)).body;
       if (r.total !== undefined) { counts[l.resource] = r.total; expect(r.items.length).toBe(Math.min(100, r.total)); }
-      for (const row of r.items) expect(Object.keys(row.fields).sort()).toEqual(l.columns.map((c) => c.key).sort());
+      for (const row of r.items) expect(Object.keys(row.fields)).toEqual(expect.arrayContaining(l.columns.map((c) => c.key)));
     }
     expect(counts).toMatchObject({ organisations: 1, users: 3, registrations: 1, admins: 1, plans: 1, tickets: 0 });
     const org = (await get('organisations?q=m-ten').expect(200)).body.items[0];

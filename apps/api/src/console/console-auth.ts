@@ -40,7 +40,7 @@ type Need = Permission | 'self' | 'any' | 'owner' | 'superAdmin';
 type ConsoleRequest = Request & { consoleAdmin?: ConsoleUser; cookies?: Record<string, string> };
 
 /** An entry in the audit log made from the console has this actor id. */
-export const consoleActorId = (id: string) => `console:${id}`;
+export const consoleActorId = (id: string) => (id.startsWith('master:') ? id : `console:${id}`);
 
 const NEEDS = 'consoleNeeds';
 /** The permission a console route needs; 'self' = any signed-in console admin, also before two-step setup; 'owner' = Owners only. */
@@ -58,6 +58,13 @@ export class ConsoleAuthService {
 
   settings(): Promise<ConsoleSettings | null> {
     return this.prisma.consoleSettings.findUnique({ where: { id: SETTINGS_ID } });
+  }
+
+  async saveSupport(by: { id: string; name: string }, b: { ticketsOpen?: boolean; enquiriesOpen?: boolean; notifyEmail?: string | null }) {
+    if (!(await this.settings())) throw new BadRequestException('A Super Admin has to open the Console Admin once first.');
+    await this.prisma.consoleSettings.update({ where: { id: SETTINGS_ID }, data: b });
+    await this.record(by, 'support_settings', 'ConsoleSettings', SETTINGS_ID, b);
+    return { ok: true };
   }
 
   async ownerOrg(): Promise<string> {

@@ -11,7 +11,7 @@ import { Permission } from './permissions';
 import { OPEN_TICKETS, SupportService } from './support.service';
 
 /** Changes made by the SampTrek team (Super Admin or Console Admin), and new registrations. */
-export const CONSOLE_AUDIT: Prisma.AuditEventWhereInput = { OR: [{ action: { startsWith: 'superadmin.' } }, { action: { startsWith: 'console.' } }, { action: 'org.registered' }] };
+export const CONSOLE_AUDIT: Prisma.AuditEventWhereInput = { OR: [{ action: { startsWith: 'superadmin.' } }, { action: { startsWith: 'console.' } }, { action: 'org.registered' }, { actorId: { startsWith: 'master:' } }, { actorId: { startsWith: 'console:' } }] };
 
 @Injectable()
 export class ConsoleService {

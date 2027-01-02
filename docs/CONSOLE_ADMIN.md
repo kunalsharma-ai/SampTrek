@@ -44,4 +44,4 @@ Owner (everything), Administrator, Support, Viewer. A role sets the starting per
 - Requests to `/api/v1/console/manage/*` go to the existing `/super-admin/*` routes, after the console session and the permission of that route are checked. **A new Super Admin route without an entry in `permissions.ts` is open to Owners only.**
 - `apps/web/app/console`: most pages only re-export the Super Admin page. Use `AdminLink` for links between them.
 - Everything is written to the audit log as `console.*`, with the person's name.
-- New collections only: `ConsoleAdmin`, `ConsoleSettings`, `SupportTicket`, `SupportMessage`, `WebsiteEnquiry`, `ClientInvitation`, `ConsoleLaunch`, `MasterRequestId`. Their indexes are made by the usual `prisma:deploy` step.
+- New collections only: `ConsoleAdmin`, `ConsoleSettings`, `SupportTicket`, `SupportMessage`, `WebsiteEnquiry`, `ClientInvitation`, `ConsoleLaunch`, `MasterRequestId`, `MasterCommand`. Their indexes are made by the usual `prisma:deploy` step.
