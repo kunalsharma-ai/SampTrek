@@ -17,6 +17,6 @@ import { SsoAdminController, SsoController, SsoService } from './sso.service';
   imports: [JwtModule.register({}), SampConnectModule],
   controllers: [AuthController, MfaController, MfaAdminController, SsoController, SsoAdminController, PasswordController, TeamController, LoginAsController, SampConnectOpenController],
   providers: [{ provide: APP_GUARD, useClass: AuthGuard }, MfaService, SessionService, SsoService, PasswordService, ObserveTokens, SampConnectOpenService, ConsoleAuthService],
-  exports: [SessionService, PasswordService, ObserveTokens, ConsoleAuthService],
+  exports: [PasswordService, ObserveTokens, ConsoleAuthService],
 })
 export class AuthModule {}

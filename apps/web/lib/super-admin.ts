@@ -92,7 +92,7 @@ const ACTION_LABEL: Record<string, string> = {
   'console.password_changed': 'Changed the console password', 'console.password_chosen': 'Chose a console password', 'console.two_step_on': 'Turned two-step sign-in on', 'console.two_step_off': 'Turned two-step sign-in off',
   'console.admin_invite': 'Invited a console admin', 'console.admin_reset': 'Sent a console admin a new link', 'console.admin_update': 'Changed a console admin’s access',
   'console.ticket_update': 'Updated a ticket', 'console.ticket_answer': 'Answered a ticket', 'console.ticket_note': 'Wrote a note on a ticket', 'console.enquiry_update': 'Updated an enquiry',
-  'console.email_settings': 'Changed the email settings', 'console.email_test': 'Sent a test email', 'console.oidc_settings': 'Changed the company sign-in', 'console.oidc_test': 'Tested the company sign-in', 'console.support_settings': 'Changed the support settings', 'console.security_settings': 'Changed the sign-in rules',
+  'console.email_settings': 'Changed the email settings', 'console.email_test': 'Sent a test email', 'console.support_settings': 'Changed the support settings', 'console.security_settings': 'Changed the sign-in rules',
 };
 export const actionLabel = (a: string) => ACTION_LABEL[a] ?? a.replace(/[._]/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
 

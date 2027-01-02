@@ -4,8 +4,6 @@
 
 Staff can sign in with their company Google, Microsoft or Zoho account instead of a SampTrek password. All three use OpenID Connect (authorization code flow with PKCE). Setting it up has two parts: register SampTrek once with each provider (server environment), then each organization turns on the providers it wants (Settings → Single sign-on).
 
-One sign-in server for all of SampTrek, set up by the team that runs it, is a separate thing: [COMPANY_SIGN_IN.md](COMPANY_SIGN_IN.md).
-
 ## How sign-in works
 
 1. The person clicks **Continue with Google / Microsoft / Zoho** on the sign-in page. If their email is in several SampTrek organizations, they first enter the organization under "Organization".

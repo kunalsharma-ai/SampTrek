@@ -4,7 +4,6 @@ import { AutomationService } from './automation';
 import { ClientInvitations } from './client-invitations';
 import { LimitAlertsService } from './limit-alerts';
 import { RegistrationController, SuperAdminController } from './super-admin.controller';
-import { RegistrationService } from './registration';
 import { SampConnectModule } from '../sampconnect/sampconnect.module';
 import { SuperAdminService } from './super-admin.service';
 import { WebsiteSeoAdminController, WebsiteSeoPublicController, WebsiteSeoService } from './website-seo';
@@ -12,7 +11,7 @@ import { WebsiteSeoAdminController, WebsiteSeoPublicController, WebsiteSeoServic
 @Module({
   imports: [AuthModule, SampConnectModule],
   controllers: [SuperAdminController, RegistrationController, WebsiteSeoPublicController, WebsiteSeoAdminController],
-  providers: [SuperAdminService, RegistrationService, ClientInvitations, WebsiteSeoService, AutomationService, LimitAlertsService],
-  exports: [SuperAdminService, RegistrationService, ClientInvitations, LimitAlertsService],
+  providers: [SuperAdminService, ClientInvitations, WebsiteSeoService, AutomationService, LimitAlertsService],
+  exports: [SuperAdminService, ClientInvitations, LimitAlertsService],
 })
 export class SuperAdminModule {}

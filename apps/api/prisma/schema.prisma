@@ -1722,9 +1722,9 @@ model SsoIdentity {
   id         String   @id @default(cuid()) @map("_id")
   userId     String
   user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  /// google | microsoft | zoho, or oidc for the company's own server
+  /// google | microsoft | zoho
   provider   String
-  /// The provider's stable user id (Microsoft: tenant id + object id; oidc: issuer + subject).
+  /// The provider's stable user id (Microsoft: tenant id + object id).
   subject    String
   email      String
   lastUsedAt DateTime @default(now())
@@ -3439,47 +3439,4 @@ model ClientInvitation {
 
   @@index([status, nextAttemptAt])
   @@index([createdAt])
-}
-
-/// The one OpenID Connect server of the company itself, for "Continue with ..." on the sign-in page (docs/COMPANY_SIGN_IN.md).
-/// One row, id "company". Each organisation's own Google, Microsoft or Zoho sign-in is Organization.ssoConfig.
-model CompanyOidc {
-  id              String    @id @map("_id")
-  enabled         Boolean   @default(false)
-  issuer          String
-  clientId        String
-  /// Encrypted (MFA_ENCRYPTION_KEY)
-  clientSecret    String
-  /// [{ id, name }]
-  buttons         Json
-  /// off | approval
-  newAccounts     String    @default("off")
-  rev             Int       @default(1)
-  lastTestAt      DateTime?
-  lastTestOk      Boolean?
-  lastTestMessage String?
-  updatedAt       DateTime  @updatedAt
-}
-
-/// A sign-in under way: the check values of one browser, then who came back. Used once; the id is the hash of a cookie.
-model CompanyOidcStep {
-  id        String   @id @map("_id")
-  data      Json
-  tries     Int      @default(0)
-  expiresAt DateTime
-
-  @@index([expiresAt])
-}
-
-/// The newest sign-ins through the company's server, for its settings page. Older ones are removed.
-model CompanyOidcEvent {
-  id     String   @id @default(cuid()) @map("_id")
-  at     DateTime @default(now())
-  email  String?
-  button String?
-  /// signed-in | account-created | approval-requested | refused
-  result String
-  detail String?
-
-  @@index([at])
 }

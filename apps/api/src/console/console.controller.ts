@@ -3,11 +3,9 @@ import { Request, Response } from 'express';
 import { z } from 'zod';
 import { AuthUser } from '../auth/auth.types';
 import { CurrentUser, Public, Roles } from '../auth/decorators';
-import { CompanyOidcService } from '../company-sign-in/company-oidc';
 import { passwordSchema } from '../auth/password.service';
 import { ZodPipe } from '../common/zod.pipe';
 import { emailSaveSchema, emailTestSchema } from '../master/email';
-import { oidcSaveSchema } from '../master/oidc';
 import { PrismaService } from '../prisma/prisma.service';
 import { RateLimiter } from '../public-api/api-key.guard';
 import { checkChallenge, newChallenge } from '../vendor-signup/vendor-signup';
@@ -88,7 +86,6 @@ export class ConsoleController {
     private readonly svc: ConsoleService,
     private readonly support: SupportService,
     private readonly emailSetup: EmailSetup,
-    private readonly oidc: CompanyOidcService,
     private readonly prisma: PrismaService,
   ) {}
 
@@ -143,10 +140,6 @@ export class ConsoleController {
   saveEmail(@CurrentConsoleAdmin() u: ConsoleUser, @Body(new ZodPipe(emailSaveSchema)) b: z.infer<typeof emailSaveSchema>) { return this.emailSetup.save(u.actor, b.baseVersion, b.settings); }
   @Post('settings/email/test') @HttpCode(200) @ConsoleNeeds('settings.manage')
   testEmail(@CurrentConsoleAdmin() u: ConsoleUser, @Body(new ZodPipe(emailTestSchema)) b: z.infer<typeof emailTestSchema>) { return this.emailSetup.test(u.actor, b.to); }
-  @Get('settings/oidc') @ConsoleNeeds('settings.manage') oidcStatus() { return this.oidc.status(); }
-  @Put('settings/oidc') @ConsoleNeeds('settings.manage')
-  saveOidc(@CurrentConsoleAdmin() u: ConsoleUser, @Body(new ZodPipe(oidcSaveSchema)) b: z.infer<typeof oidcSaveSchema>) { return this.oidc.save(u.actor, b.baseVersion, b.settings); }
-  @Post('settings/oidc/test') @HttpCode(200) @ConsoleNeeds('settings.manage') testOidc(@CurrentConsoleAdmin() u: ConsoleUser) { return this.oidc.test(u.actor); }
 }
 
 const ticketCreate = z.object({ category: z.enum(TICKET_CATEGORIES), subject: z.string().trim().min(3, 'Write a subject').max(200), message: body }).strict();
