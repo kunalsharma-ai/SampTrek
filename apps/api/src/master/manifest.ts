@@ -13,6 +13,7 @@ const LAUNCH_SCOPE = 'console.open';
 const TRIAL = { readScope: 'trial.read', writeScope: 'trial.write', startScope: 'trial.start' };
 const IDENTITY = { readScope: 'identity.read', writeScope: 'identity.write' };
 const OIDC = { readScope: 'oidc.read', writeScope: 'oidc.write' };
+const PLANS = { readScope: 'plans.read', writeScope: 'plans.write' };
 const EMAIL = { readScope: 'email.read', writeScope: 'email.write' };
 
 const scope = (key: string, label: string, area: string, access: 'read' | 'write') => ({ key, label, area, access });
@@ -66,7 +67,7 @@ const version = (() => {
 
 /** The pages of the public website (apps/web/lib/site-pages.ts and FEATURE_PAGES in site-content.ts). */
 export const PAGES: Record<string, string> = {
-  home: 'Home', platform: 'Platform', features: 'Features', 'how-it-works': 'How it works', security: 'Security', 'why-samptrek': 'Why SampTrek', about: 'About', login: 'Sign in', register: 'Register',
+  home: 'Home', platform: 'Platform', features: 'Features', pricing: 'Pricing', 'how-it-works': 'How it works', security: 'Security', 'why-samptrek': 'Why SampTrek', about: 'About', login: 'Sign in', register: 'Register',
   'features/research-project-management': 'Research project management', 'features/fieldwork-management': 'Fieldwork management', 'features/survey-fraud-detection': 'Survey fraud detection', 'features/survey-links-redirects': 'Survey links and redirects',
   'features/survey-quota-management': 'Quota management', 'features/sample-vendor-management': 'Sample vendor management', 'features/survey-reconciliation-invoicing': 'Reconciliation and invoicing', 'features/client-vendor-portals': 'Client and vendor portals',
   'features/reports-analytics': 'Reports and analytics', 'features/audience-marketplace': 'Audience marketplace', 'features/team-collaboration': 'Team collaboration', 'features/ai-copilot': 'AI copilot',
@@ -112,6 +113,7 @@ export function scopeOf(method: string, route: string, body?: unknown): string |
   if (route === 'identity/state') return IDENTITY.writeScope;
   if (route === 'oidc') return method === 'GET' ? OIDC.readScope : OIDC.writeScope;
   if (route === 'oidc/test') return OIDC.writeScope;
+  if (route === 'plan-catalogue') return method === 'GET' ? PLANS.readScope : PLANS.writeScope;
   if (route === 'launch') return LAUNCH_SCOPE;
   if (route === 'manifest' || route === 'health') return CONNECTION_SCOPE;
   if (route === 'stats') return STATS_SCOPE;
@@ -130,7 +132,8 @@ export const manifest = (environment = process.env.NODE_ENV) => ({
   commands: COMMANDS.map(({ type, label, description, scope: key, target, list, fields, sensitive }) => ({ type, label, description, scope: key, target, ...(list ? { list } : {}), fields, sensitive: !!sensitive })),
   email: EMAIL,
   trial: TRIAL,
+  plans: PLANS,
   oidc: OIDC,
-    identity: { ...IDENTITY, startUrl: companyStartUrl(), backchannelUrl: companyUrl('backchannel') },
+  identity: { ...IDENTITY, startUrl: companyStartUrl(), backchannelUrl: companyUrl('backchannel') },
   launch: { scope: LAUNCH_SCOPE },
 });

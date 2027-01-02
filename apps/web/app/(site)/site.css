@@ -537,3 +537,44 @@
 .st .usp:nth-child(6) { grid-column: 1 / -1; min-height: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); column-gap: 30px; align-items: center; padding-right: 110px; }
 .st .usp:nth-child(6) .proof { grid-column: 2 / -1; margin-top: 0; }
 @media (max-width: 1000px) { .st .usp:nth-child(6) { display: flex; padding-right: 28px; } }
+
+/* ─── Pricing: any number of plans, then the full comparison ─── */
+.st .plan-pick { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; margin-bottom: 40px; }
+.st .seg { display: inline-flex; padding: 5px; border-radius: 999px; background: var(--paper2); border: 1px solid var(--line); }
+.st .seg button { height: 44px; padding: 0 22px; border: 0; border-radius: 999px; background: none; color: var(--soft); font: 600 0.95rem var(--f-text); cursor: pointer; transition: background 0.25s, color 0.25s; }
+.st .seg button[aria-pressed='true'] { background: var(--ink); color: #fff; }
+.st .plans { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 20px; align-items: stretch; }
+.st .plans > li { position: relative; display: flex; flex-direction: column; gap: 16px; padding: 34px 28px 28px; border-radius: 28px; background: var(--card); border: 1px solid var(--line); min-width: 0; }
+.st .plans > li[data-best='true'] { background: var(--ink); color: #f4f1ff; border-color: var(--ink); --soft: #b9b3d6; --line: rgb(255 255 255 / 0.14); }
+.st .plans .best { position: absolute; top: -13px; left: 28px; padding: 4px 14px; border-radius: 999px; background: var(--sun); color: var(--ink); font-size: 0.82rem; font-weight: 700; }
+.st .plans h2 { font-size: 1.45rem; line-height: 1.2; overflow-wrap: anywhere; }
+.st .plans .about { color: var(--soft); font-size: 0.97rem; }
+@media (min-width: 621px) { .st .plans .about { min-height: 3.2em; } }
+.st .plans .price { display: grid; gap: 2px; padding-top: 6px; }
+.st .plans .price b { font-family: var(--f-display); font-size: clamp(1.6rem, 2.4vw, 2.1rem); line-height: 1.15; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.st .plans .price small { color: var(--soft); font-size: 0.9rem; }
+.st .plans .btn { width: 100%; white-space: normal; height: auto; min-height: 52px; text-align: center; }
+.st .plans .points { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 0.95rem; }
+.st .plans .points li { display: flex; gap: 10px; align-items: flex-start; }
+.st .plans .points svg { width: 18px; height: 18px; flex: none; margin-top: 4px; color: #00a78b; }
+.st .plans dl { margin: 0; display: grid; font-size: 0.93rem; }
+.st .plans dl div { display: flex; justify-content: space-between; gap: 14px; padding: 8px 0; border-top: 1px solid var(--line); }
+.st .plans dt { color: var(--soft); }
+.st .plans dd { margin: 0; font-weight: 600; text-align: right; }
+.st .plan-table { margin-top: clamp(60px, 8vw, 110px); }
+.st .plan-table h2 { margin-bottom: 28px; }
+.st .plan-table .scroll { overflow-x: auto; border-radius: 24px; background: var(--card); border: 1px solid var(--line); }
+.st .plan-table table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+.st .plan-table th, .st .plan-table td { padding: 12px 18px; border-top: 1px solid var(--line); text-align: center; }
+.st .plan-table tbody th { text-align: left; font-weight: 500; }
+.st .plan-table thead, .st .plan-table thead tr { background: none; }
+.st .plan-table thead th { background: var(--card); color: var(--text); border-top: 0; padding-block: 18px; font-family: var(--f-display); font-weight: 700; font-size: 0.95rem; }
+.st .plan-table th small { display: block; color: var(--soft); font-size: 0.84rem; font-weight: 400; line-height: 1.4; }
+.st .plan-table .g th { background: var(--paper2); font-weight: 700; }
+.st .plan-table svg { width: 20px; height: 20px; display: inline-block; vertical-align: middle; }
+.st .plan-table .yes { color: #00866f; }
+.st .plan-table .no { color: #b3a98f; }
+.st .plans-none { max-width: 640px; margin-inline: auto; display: grid; gap: 18px; justify-items: center; text-align: center; }
+.st .plans-none h2 { font-size: clamp(1.5rem, 3vw, 2.2rem); }
+.st .plans-none p { color: var(--soft); }
+@media (max-width: 620px) { .st .plan-table th, .st .plan-table td { padding: 10px 12px; } .st .plan-table tbody tr:not(.g) th { position: sticky; left: 0; background: var(--card); max-width: 150px; } .st .plan-table th small { display: none; } }

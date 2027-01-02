@@ -28,6 +28,7 @@ Without code changes: website address, GA4 id, Tag Manager id, Google and Bing v
 | /how-it-works | how to create a survey project | research project workflow, survey fieldwork process |
 | /security | survey data security | respondent fraud prevention, role based access control, survey bot protection |
 | /why-samptrek | why samptrek | alternative to spreadsheets for research projects |
+| /pricing | samptrek pricing | market research software pricing |
 | /about | about samptrek | market research software use cases, survey software for panel companies |
 | /features/research-project-management | market research project management software (feature intent) | multi-country survey projects, project management for research agencies |
 | /features/fieldwork-management | fieldwork management software | survey fieldwork monitoring, survey pace tracking |

@@ -37,6 +37,7 @@ services:
       MONITOR_ENABLED: ${MONITOR_ENABLED:-true}
       # Master Samp Console (docs/MASTER_CONSOLE.md). Empty = off.
       MASTER_CONSOLE_KEYS: ${MASTER_CONSOLE_KEYS:-}
+      SAMPLEDGE_WEBSITE_URL: ${SAMPLEDGE_WEBSITE_URL:-https://www.sampledge.com}
     volumes:
       # Local backups (Super Admin -> Backups, `pnpm backup`); mongodump/mongorestore are in the image.
       - backups:/app/apps/api/backups

@@ -132,14 +132,14 @@ export class SuperAdminService {
     };
   }
 
-  async createPlan(u: AuthUser, body: { code: string; name: string; description?: string | null; priceLabel?: string | null; features: string[]; mobileFeatures: string[]; mobileEnabled?: boolean; maxUsers?: number | null; maxProjects?: number | null; limits?: Record<string, unknown>; sortOrder?: number; priceMonthly?: number | null; priceYearly?: number | null; currency?: string }) {
+  async createPlan(u: AuthUser, body: { code: string; name: string; description?: string | null; priceLabel?: string | null; features: string[]; mobileFeatures: string[]; mobileEnabled?: boolean; maxUsers?: number | null; maxProjects?: number | null; limits?: Record<string, unknown>; sortOrder?: number; priceMonthly?: number | null; priceYearly?: number | null; currency?: string; public?: boolean; highlighted?: boolean; points?: string[] }) {
     if (await this.prisma.plan.findUnique({ where: { code: body.code } })) throw new BadRequestException('A plan with that code already exists');
     const p = await this.prisma.plan.create({ data: { ...body, limits: cleanLimitsJson(body.limits, false), ...this.cleanFeatures(body.features, body.mobileFeatures) } });
     await this.record(u, await this.ownerId(), 'superadmin.plan_create', 'Plan', p.id, { code: p.code });
     return p;
   }
 
-  async updatePlan(u: AuthUser, id: string, body: Partial<{ name: string; description: string | null; priceLabel: string | null; features: string[]; mobileFeatures: string[]; mobileEnabled: boolean; maxUsers: number | null; maxProjects: number | null; limits: Record<string, unknown>; active: boolean; sortOrder: number; priceMonthly: number | null; priceYearly: number | null; currency: string }>) {
+  async updatePlan(u: AuthUser, id: string, body: Partial<{ name: string; description: string | null; priceLabel: string | null; features: string[]; mobileFeatures: string[]; mobileEnabled: boolean; maxUsers: number | null; maxProjects: number | null; limits: Record<string, unknown>; active: boolean; sortOrder: number; priceMonthly: number | null; priceYearly: number | null; currency: string; public: boolean; highlighted: boolean; points: string[] }>) {
     const before = await this.prisma.plan.findUnique({ where: { id } });
     if (!before) throw new NotFoundException('Plan not found');
     const { limits, ...rest } = body;
@@ -147,8 +147,16 @@ export class SuperAdminService {
     this.entitlements.resetTraffic();
     const added = (p.features ?? []).filter((k) => !before.features.includes(k));
     const removed = before.features.filter((k) => !p.features.includes(k));
-    await this.record(u, await this.ownerId(), 'superadmin.plan_update', 'Plan', p.id, { code: p.code, added, removed });
+    // What the plan said before, so the audit log answers "who changed the price, and from what".
+    const changed = Object.fromEntries((['name', 'priceMonthly', 'priceYearly', 'currency', 'priceLabel', 'public', 'active', 'maxUsers', 'maxProjects'] as const).filter((k) => before[k] !== p[k]).map((k) => [k, { from: before[k], to: p[k] }]));
+    await this.record(u, await this.ownerId(), 'superadmin.plan_update', 'Plan', p.id, { code: p.code, added, removed, ...(Object.keys(changed).length ? { changed } : {}) });
     return p;
+  }
+
+  /** Every plan, in the order to show them. */
+  async orderPlans(u: AuthUser, ids: string[]) {
+    for (const [i, id] of ids.entries()) await this.prisma.plan.update({ where: { id }, data: { sortOrder: i + 1 } });
+    await this.record(u, await this.ownerId(), 'superadmin.plan_order', 'Plan', 'order', { ids });
   }
 
   async deletePlan(u: AuthUser, id: string) {

@@ -20,6 +20,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...FEATURE_PAGES.map((f) => ({ key: `features/${f.slug}`, path: `/features/${f.slug}`, priority: 0.8, images: img(f.shot, ...(f.shot2 ? [f.shot2] : [])) })),
     { key: 'how-it-works', path: '/how-it-works', priority: 0.8, images: [...new Set(ADD_PROJECT.map((x) => `${base}${SHOT[x.shot].src}`))] },
     { key: 'security', path: '/security', priority: 0.8, images: img('security', 'privacy') },
+    { key: 'pricing', path: '/pricing', priority: 0.8, images: [] },
     { key: 'why-samptrek', path: '/why-samptrek', priority: 0.7, images: [] },
     { key: 'about', path: '/about', priority: 0.6, images: img('project', 'security', 'marketplace', 'invoices') },
     { key: 'support', path: '/support', priority: 0.6, images: [] },

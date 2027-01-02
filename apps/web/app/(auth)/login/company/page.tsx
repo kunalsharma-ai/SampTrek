@@ -52,7 +52,7 @@ export default function CompanyStep() {
   return (
     <AuthShell variant="login">
       <AuthCard as="form" onSubmit={(e: FormEvent) => { e.preventDefault(); void open(chosen, password); }} className="space-y-4">
-        <div><h1 className="text-2xl font-bold tracking-tight">Connect your account</h1><p className="mt-1 text-sm text-muted">There is a SampTrek account for <b translate="no">{step.email}</b> at {chosen.organization}. Enter its SampTrek password once. After that your Sampledge account is enough.</p></div>
+        <div><h1 className="text-2xl font-bold tracking-tight">Connect your account</h1><p className="mt-1 text-sm text-muted">At <span translate="no">{chosen.organization}</span> there is a SampTrek account for <b translate="no">{step.email}</b>. Enter its SampTrek password once. After that your Sampledge account is enough.</p></div>
         <ErrorBox error={error} />
         <AuthField label="SampTrek password" icon={LockKeyhole} type="password" autoComplete="current-password" autoFocus required value={password} onChange={(e) => setPassword(e.target.value)} extra={<Link href="/forgot-password" className="text-xs font-medium text-brand hover:underline">Forgot password?</Link>} />
         <button className="btn-primary h-11 w-full" disabled={busy}>{busy ? 'One moment…' : 'Connect and sign in'}<ArrowRight className="h-4 w-4" aria-hidden /></button>

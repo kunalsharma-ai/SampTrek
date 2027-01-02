@@ -1,26 +1,36 @@
-# Company sign-in (OIDC)
+# Signing in with a Sampledge account
 
-"Continue with …" buttons on SampTrek's sign-in page, through **one OpenID Connect server of your own** (for example Keycloak), for all of SampTrek. It is separate from each organisation's Google, Microsoft and Zoho sign-in ([SSO.md](SSO.md)), which stays as it is. Passwords keep working.
+One Sampledge account opens every Sampledge application. SampTrek takes part through the company's own identity server (OpenID Connect, for example Keycloak), as `docs/identity-contract.md` of the SampConsole repository describes. It works from SampTrek's own sign-in page and from the Sampledge website.
 
-It is off until you set it up in **Console Admin → Settings → Sign-in for clients (OIDC)**, or in the Master Samp Console. Both change the same record.
+Nothing is taken away: accounts, SampTrek passwords, two-step sign-in and each organisation's Google, Microsoft and Zoho sign-in ([SSO.md](SSO.md)) work as before. **Super Admins and Console admins never sign in this way.** Passwords are typed only on the identity server or, for a SampTrek password, in SampTrek. They are never passed on.
+
+It is off until it is set up in the Master Samp Console or in **Console Admin → Settings → Sampledge account sign-in**. Both change the same settings.
 
 ## Setting it up
 
-1. Make a confidential client on your server with the standard flow, PKCE (S256) and RS256, and the redirect address shown in Settings: `${PUBLIC_BASE_URL}/api/v1/auth/company/callback`.
-2. Enter the server address (issuer), client ID and client secret. The issuer has to be exactly what the server calls itself.
-3. Add a button for each provider on your server. Its short name is sent as `kc_idp_hint`, so Keycloak opens that provider directly. Without buttons there is one general button.
-4. Press **Test the connection**, then switch on **Show the buttons**.
+1. On the identity server make a confidential client for SampTrek with the standard flow, PKCE (S256) and RS256. The Master Console's **Connect** does this.
+2. The redirect address is `${PUBLIC_BASE_URL}/api/v1/auth/company/callback`, and the logout address for the server is `${PUBLIC_BASE_URL}/api/v1/auth/company/backchannel`. After signing out, people return to `/login` of SampTrek.
+3. Enter the issuer, client ID and client secret, press **Test the connection**, then switch it on.
+4. Set `SAMPLEDGE_WEBSITE_URL` for the API if the Sampledge website is not at `https://www.sampledge.com`. The link to the common registration form uses it.
 
 ## Who gets in
 
-- **Someone who signed in this way before:** by issuer and subject, whatever their email is now.
-- **An existing account, the first time:** linked at once when the server says the email is verified *and* SampTrek had confirmed the account's own email earlier. Otherwise the person enters the account's password once.
-- **No account:** refused, or, with **Register a new company**, a short form that makes a normal registration. It waits under **Registrations**, or Automation approves it. This choice exists only while registration is open. After approval the same button signs in.
+- **Connected before:** by the identity server's own number for the person, whatever their email is now.
+- **An existing SampTrek account with the same, confirmed email:** connected at once if SampTrek had confirmed that email itself. Otherwise the person enters the SampTrek password once.
+- **Accounts in several companies:** the person chooses one.
+- **No account:** the page says so and links to the common registration form. SampTrek creates nothing by itself.
+- **An invitation:** can be accepted with a Sampledge account of the same email instead of choosing a password.
+- **Another email:** connect it under Account → Security, after the SampTrek password. It can be disconnected there, too.
 
-Two-step sign-in, paused organisations, deactivated people and organisations with "Single sign-on only" are handled as with a password. **Super Admins and console admins can never sign in this way.** The phone app does not show these buttons yet, and neither does a client's own branded address.
+Paused companies, deactivated people and "Single sign-on only" are handled as with a password. The phone app and a client's own branded address do not show the button yet.
+
+## Signing out and suspending
+
+Signing out of SampTrek also signs out at the identity server, and a sign-out there ends the SampTrek sessions that began with it. Sessions that began with a SampTrek password stay. The Master Console can suspend a person everywhere: open sessions of connected accounts end, and neither the Sampledge account nor the SampTrek password opens SampTrek until the suspension is lifted. Whoever SampTrek itself deactivated stays so.
 
 ## How it is built
 
-- `apps/api/src/company-sign-in`: settings and test (`company-oidc.ts`), sign-in (`company-sign-in.ts`). The public form and this one share `super-admin/registration.ts`.
-- `CompanyOidc` holds the settings, with the secret encrypted; it is never sent back. Changing the issuer or client ID needs the secret again. `CompanyOidcStep` holds one sign-in under way, usable once, for 10 minutes. `CompanyOidcEvent` holds the newest 20 sign-ins. Links are `SsoIdentity` rows with the provider `oidc`.
+- `apps/api/src/company-sign-in`: settings and test (`company-oidc.ts`), sign-in, invitation and connecting (`company-sign-in.ts`), what the Master Console asks and tells (`identity.ts`). Shared with the normal sign-in: `src/auth/sampledge.ts`. Tests: `test/e2e/company-sign-in.e2e.spec.ts`.
+- `CompanyOidc` holds the settings, with the secret encrypted and never sent back. Changing the issuer or client ID needs the secret again. `CompanyOidcStep` is one sign-in under way, usable once, for 10 minutes. `SampledgeLink` connects a user to a person, `SampledgePerson` holds a suspension and `SampledgeSession` the sessions that began this way.
+- The Sampledge website links to `/api/v1/auth/company/start`, with `return` (a page of SampTrek only) and `login_hint`.
 - In production only `https://` and public addresses are used, and redirects are not followed.

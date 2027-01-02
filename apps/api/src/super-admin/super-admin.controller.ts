@@ -39,6 +39,7 @@ const planBase = {
   maxUsers: limit, maxProjects: limit, limits: limitsJson.optional(), sortOrder: z.number().int().min(0).max(1000).optional(),
   priceMonthly: z.number().min(0).max(100_000_000).nullable().optional(), priceYearly: z.number().min(0).max(100_000_000).nullable().optional(),
   currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, 'Use a 3-letter currency code').optional(),
+  public: z.boolean().optional(), highlighted: z.boolean().optional(), points: z.array(z.string().trim().min(1).max(160)).max(30).optional(),
 };
 export const planCreate = z.object({ code: z.string().trim().toLowerCase().regex(/^[a-z0-9_-]{2,40}$/, 'Use 2–40 lowercase letters, digits, - or _'), ...planBase }).strict();
 export const planUpdate = z.object({ ...planBase, active: z.boolean() }).partial().strict();
@@ -134,7 +135,7 @@ export class RegistrationController {
   async form() {
     const s = await this.svc.settings();
     if (!s.registrationOpen) return { open: false };
-    const plans = (await this.svc.plans()).filter((p) => p.active).map((p) => ({ code: p.code, name: p.name, description: p.description, priceLabel: p.priceLabel }));
+    const plans = (await this.svc.plans()).filter((p) => p.active && p.public).map((p) => ({ id: p.id, code: p.code, name: p.name, description: p.description, priceLabel: p.priceLabel, currency: p.currency, priceMonthly: p.priceMonthly, priceYearly: p.priceYearly, highlighted: p.highlighted }));
     return { open: true, trialDays: s.trialDays, plans, challenge: newChallenge('platform-register') };
   }
 
@@ -152,7 +153,7 @@ export class RegistrationController {
     // Same answer whether or not the email is known, so the form does not reveal who uses SampTrek.
     const pending = await this.prisma.user.count({ where: { email: b.email, organization: { status: 'PENDING' } } });
     if (pending) return { ok: true };
-    const plan = b.plan && (await this.prisma.plan.findFirst({ where: { code: b.plan, active: true } })) ? b.plan : null;
+    const plan = b.plan && (await this.svc.plans()).some((p) => p.code === b.plan && p.active && p.public) ? b.plan : null;
     await this.svc.createOrganization(null, {
       name: b.companyName, adminName: b.contactName, adminEmail: b.email, status: 'PENDING', planCode: null,
       registration: { contactName: b.contactName, phone: b.phone ?? null, website: b.website ?? null, message: b.message ?? null, requestedPlan: plan, sampconnectTerms: terms ? b.sampconnectTerms : null, at: new Date().toISOString() },

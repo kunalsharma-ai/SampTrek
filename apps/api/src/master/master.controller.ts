@@ -15,6 +15,8 @@ import { ListKey, LISTS, manifest } from './manifest';
 import { MasterGuard, MasterRequest } from './master.guard';
 import { MasterService } from './master.service';
 import { shown } from './rows';
+import { PlanCatalogue } from '../super-admin/plan-catalogue';
+import { plansSaveSchema } from './plans';
 import { trialSaveSchema, trialStartSchema } from './trial';
 import { MasterTrials } from './trials.service';
 
@@ -29,7 +31,7 @@ const launchBody = z.object({ admin: z.string().min(1).max(200) });
 @UseGuards(MasterGuard)
 @Controller('master/v1')
 export class MasterController {
-  constructor(private readonly master: MasterService, private readonly email: EmailSetup, private readonly oidc: CompanyOidcService, private readonly console: ConsoleAuthService, private readonly commands: MasterCommands, private readonly trials: MasterTrials, private readonly identity: IdentityService) {}
+  constructor(private readonly master: MasterService, private readonly email: EmailSetup, private readonly oidc: CompanyOidcService, private readonly console: ConsoleAuthService, private readonly commands: MasterCommands, private readonly trials: MasterTrials, private readonly identity: IdentityService, private readonly plans: PlanCatalogue) {}
 
   private actor(req: MasterRequest): AuthUser {
     const c = req.master!;
@@ -65,6 +67,10 @@ export class MasterController {
   saveTrial(@Req() req: MasterRequest, @Body(new ZodPipe(trialSaveSchema)) b: z.infer<typeof trialSaveSchema>) { return this.trials.save(this.actor(req), b.baseVersion, b.settings); }
   @Post('trial/start') @HttpCode(200)
   startTrial(@Req() req: MasterRequest, @Body(new ZodPipe(trialStartSchema)) b: z.infer<typeof trialStartSchema>) { return this.trials.start(this.actor(req), b); }
+
+  @Get('plan-catalogue') @Header('Cache-Control', 'no-store') planCatalogue() { return this.plans.status(); }
+  @Post('plan-catalogue') @HttpCode(200)
+  savePlans(@Req() req: MasterRequest, @Body(new ZodPipe(plansSaveSchema)) b: z.infer<typeof plansSaveSchema>) { return this.plans.save(this.actor(req), req.master!.name, b.baseVersion, b.change); }
 
   @Post('commands') @HttpCode(200) @Header('Cache-Control', 'no-store')
   command(@Req() req: MasterRequest, @Body(new ZodPipe(commandBody)) b: z.infer<typeof commandBody>) { return this.commands.run({ id: req.master!.sub, name: req.master!.name }, b); }

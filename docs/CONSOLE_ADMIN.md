@@ -38,7 +38,7 @@ Owner (everything), Administrator, Support, Viewer. A role sets the starting per
 
 **Invitation to a new client** sends the first admin of each new organisation a link to choose a password, once. Registrations get it when they are approved. Organisations that existed before are never written to. A failed email is tried again after 2 minutes, 10 minutes, 1, 4 and 12 hours (`ClientInvitation`); the link can also be copied from the page that created the organisation.
 
-**Settings → Sign-in for clients (OIDC)** is described in [COMPANY_SIGN_IN.md](COMPANY_SIGN_IN.md).
+**Settings → Sampledge account sign-in** is described in [COMPANY_SIGN_IN.md](COMPANY_SIGN_IN.md).
 
 ## How it is built
 

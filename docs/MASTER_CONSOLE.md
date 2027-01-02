@@ -1,6 +1,6 @@
 # Connection to the Master Samp Console
 
-Lets the Master Samp Console show and change what SampTrek's [Console Admin](CONSOLE_ADMIN.md) shows and changes, start free trials for visitors of a website, set up SampTrek's email, and open the Console Admin without a second sign-in. It follows `docs/integration-contract.md`, `docs/email-contract.md` and `docs/trial-contract.md` of the SampConsole repository. Code: `apps/api/src/master`.
+Lets the Master Samp Console show and change what SampTrek's [Console Admin](CONSOLE_ADMIN.md) shows and changes, start free trials for visitors of a website, set up SampTrek's email, and open the Console Admin without a second sign-in. It follows `docs/integration-contract.md`, `docs/email-contract.md`, `docs/trial-contract.md`, `docs/identity-contract.md` and `docs/plans-contract.md` of the SampConsole repository. Code: `apps/api/src/master`.
 
 **It is off until you switch it on.** Until then every address of it answers 404.
 
@@ -44,6 +44,14 @@ Only in SampTrek itself: who is a Super Admin, integration keys, payment provide
 What such a trial includes (days, plan, features, limits) is set in the Master Console and stored apart from SampTrek's own registration form, which stays as it is. A change counts for later trials. A running trial is changed on that client's page.
 
 Starting one uses `SuperAdminService.createOrganization`. The client, its first administrator without a password, the subscription, features, limits, audit entry, queued invitation and the answer are saved in one transaction. The same id gives the same answer, and an email that already has any SampTrek account starts nothing. No trial starts while email or the automatic invitation is off, because nobody could choose a password.
+
+## Plans and prices
+
+The Master Console manages every plan, feature, limit and price, and SampTrek's own website shows them: [PLANS_AND_PRICES.md](PLANS_AND_PRICES.md).
+
+## One Sampledge account
+
+The Master Console sets up the sign-in, finds a person's SampTrek accounts and suspends a person everywhere (`identity/find`, `identity/state`): [COMPANY_SIGN_IN.md](COMPANY_SIGN_IN.md).
 
 ## Rules
 

@@ -10,7 +10,7 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
   const s = await websiteSeo();
   const base = siteUrl(s);
   return {
-    rules: [{ userAgent: '*', allow: ['/home', '/platform', '/features', '/how-it-works', '/security', '/why-samptrek', '/about', '/support', '/login', '/register', '/site/', '/brand/', '/fonts/'], disallow: [...APP_PATHS, ...(s.disallow ?? [])] }],
+    rules: [{ userAgent: '*', allow: ['/home', '/platform', '/features', '/how-it-works', '/security', '/pricing', '/why-samptrek', '/about', '/support', '/login', '/register', '/site/', '/brand/', '/fonts/'], disallow: [...APP_PATHS, ...(s.disallow ?? [])] }],
     sitemap: `${base}/sitemap.xml`,
     host: base,
   };

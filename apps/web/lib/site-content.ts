@@ -47,6 +47,7 @@ export const SITE_NAV = [
   { href: '/features', label: 'Features' },
   { href: '/how-it-works', label: 'How it works' },
   { href: '/security', label: 'Security' },
+  { href: '/pricing', label: 'Pricing' },
   { href: '/why-samptrek', label: 'Why SampTrek' },
   { href: '/about', label: 'About' },
 ];

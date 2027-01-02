@@ -167,7 +167,7 @@ model Plan {
   code           String           @unique
   name           String
   description    String?
-  /// Shown to people, e.g. "INR 4,999 a month". Used when no price is set below.
+  /// Shown on the websites instead of the prices below, e.g. "On request".
   priceLabel     String?
   /// What organisations pay for the plan (docs/SUBSCRIPTION_PAYMENTS.md); null = cannot be bought for that period.
   priceMonthly   Float?
@@ -185,6 +185,12 @@ model Plan {
   /// Other usage limits (src/super-admin/limits.ts, docs/PLAN_LIMITS.md): { clients, vendors, clicksPerMonth, …, trafficAction }. Missing = no limit.
   limits         Json?
   active         Boolean          @default(true)
+  /// Shown on the websites, at sign-up and among the plans a client can move to (docs/PLANS_AND_PRICES.md).
+  public         Boolean          @default(true)
+  /// Marked as the recommended plan on the websites.
+  highlighted    Boolean          @default(false)
+  /// Selling points in plain words for the websites; they switch nothing on or off.
+  points         String[]         @default([])
   sortOrder      Int              @default(0)
   subscriptions  Subscription[]
   invoices       BillingInvoice[]

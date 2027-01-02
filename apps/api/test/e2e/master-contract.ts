@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { emailOfferSchema } from '../../src/master/email';
 import { identityOfferSchema } from '../../src/master/identity';
 import { oidcOfferSchema } from '../../src/master/oidc';
+import { plansOfferSchema } from '../../src/master/plans';
 import { trialOfferSchema } from '../../src/master/trial';
 
 const launchOfferSchema = z.object({ scope: z.string().max(64) });
@@ -18,7 +19,7 @@ export type Area = (typeof AREAS)[number];
 export const RESOURCES = ['organisations', 'users', 'admins', 'plans', 'features', 'tickets', 'enquiries', 'registrations', 'audit'] as const;
 export type Resource = string;
 /** Names under /master/v1 that are not lists. */
-const RESERVED = ['manifest', 'health', 'stats', 'commands', 'email', 'events', 'launch', 'oidc', 'trial'];
+const RESERVED = ['manifest', 'health', 'stats', 'commands', 'email', 'events', 'launch', 'oidc', 'plan-catalogue', 'trial'];
 export const resourceKey = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/).refine((v) => !RESERVED.includes(v), 'This name is used by the contract itself');
 
 const key = z.string().regex(/^[a-z][a-z0-9_.:-]{0,63}$/);
@@ -93,6 +94,7 @@ export const manifestSchema = z
     email: emailOfferSchema.optional(),
     launch: launchOfferSchema.optional(),
     trial: trialOfferSchema.optional(),
+    plans: plansOfferSchema.optional(),
     oidc: oidcOfferSchema.optional(),
     identity: identityOfferSchema.optional(),
   })
@@ -111,6 +113,7 @@ export const manifestSchema = z
       if (m.trial && (s?.access !== access || s.area !== area)) issue(`Trials need a ${access} scope of the area ${area} from the manifest`);
     }
     for (const [k, access] of [['readScope', 'read'], ['writeScope', 'write']] as const) {
+      if (m.plans && (scopes.get(m.plans[k])?.access !== access || scopes.get(m.plans[k])?.area !== 'plans')) issue(`Plans need a ${access} scope of the area plans`);
       if (m.oidc && (scopes.get(m.oidc[k])?.access !== access || scopes.get(m.oidc[k])?.area !== 'settings')) issue(`OIDC needs a ${access} scope of the area settings`);
       if (m.identity && (scopes.get(m.identity[k])?.access !== access || scopes.get(m.identity[k])?.area !== 'users')) issue(`Identity needs a ${access} scope of the area users`);
     }

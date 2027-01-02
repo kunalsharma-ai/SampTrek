@@ -197,7 +197,7 @@ const planFields = (from: boolean) => {
   const now = (key: string): More => (from ? { from: key } : {});
   return [
     text('name', 'Plan', { ...must, ...now('name') }), area('description', 'Description', now('description')), number('priceMonthly', 'Price a month', { min: 0, help: 'Empty: cannot be bought by the month.', ...now('priceMonthly') }), number('priceYearly', 'Price a year', { min: 0, help: 'Empty: cannot be bought by the year.', ...now('priceYearly') }),
-    text('currency', 'Currency', { help: 'Three letters, such as INR.', ...now('currency') }), text('priceLabel', 'Price in words', { help: 'Shown when no price is set.', ...now('priceLabel') }), number('sortOrder', 'Place in the list', { min: 0, max: 1000, ...now('sortOrder') }),
+    text('currency', 'Currency', { help: 'Three letters, such as INR.', ...now('currency') }), text('priceLabel', 'Price in words', { help: 'Shown on the websites instead of the prices, such as: On request.', ...now('priceLabel') }), number('sortOrder', 'Place in the list', { min: 0, max: 1000, ...now('sortOrder') }),
   ];
 };
 const planBody = (p: Context['p']) => ({ name: p.name, description: orNull(p.description), priceMonthly: orNull(p.priceMonthly), priceYearly: orNull(p.priceYearly), priceLabel: orNull(p.priceLabel), currency: p.currency, sortOrder: p.sortOrder });

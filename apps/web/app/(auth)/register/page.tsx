@@ -9,8 +9,12 @@ import { LogoLoader } from '@/components/logo-loader';
 import { LegalConsent, useSampConnectLegal } from '@/components/sampconnect-legal';
 import { ErrorBox } from '@/components/ui';
 import { ApiError, get, post } from '@/lib/api';
+import { money } from '@/lib/plans';
 
-interface Info { open: boolean; trialDays?: number; plans?: { code: string; name: string; description: string | null; priceLabel: string | null }[]; challenge?: { token: string; question: string } }
+interface PlanChoice { id: string; code: string; name: string; description: string | null; priceLabel: string | null; currency: string; priceMonthly: number | null; priceYearly: number | null; highlighted: boolean }
+/** The same words as on the pricing page, from the same plan. */
+const priceOf = (p: PlanChoice) => p.priceLabel || [p.priceMonthly !== null && (p.priceMonthly ? `${money(p.priceMonthly, p.currency)} a month` : 'Free'), p.priceYearly !== null && (p.priceYearly ? `${money(p.priceYearly, p.currency)} a year` : p.priceMonthly !== 0 && 'Free')].filter(Boolean).join(' or ') || 'Contact us for a price';
+interface Info { open: boolean; trialDays?: number; plans?: PlanChoice[]; challenge?: { token: string; question: string } }
 
 const STEPS = [
   { id: 'company', label: 'Company', icon: Building2 },
@@ -41,9 +45,10 @@ export default function RegisterPage() {
   const [accepted, setAccepted] = useState<number | null>(null);
   const load = () => get<Info>('/public/register').then((i) => {
     setInfo(i);
-    // A plan chosen on the website (/register?plan=code) starts selected, if it is still offered.
-    const wanted = new URLSearchParams(window.location.search).get('plan');
-    if (wanted && i.plans?.some((p) => p.code === wanted)) setF((x) => ({ ...x, plan: wanted }));
+    // A plan chosen on the website (/register?plan=…) starts selected, if it is still offered.
+    const asked = new URLSearchParams(window.location.search).get('plan');
+    const wanted = asked && i.plans?.find((p) => p.code === asked || p.id === asked);
+    if (wanted) setF((x) => ({ ...x, plan: wanted.code }));
   }).catch(setError);
   useEffect(() => { load(); }, []);
 
@@ -180,7 +185,7 @@ export default function RegisterPage() {
                       <button type="button" key={p.code} aria-pressed={f.plan === p.code} onClick={() => setF({ ...f, plan: f.plan === p.code ? '' : p.code })}
                         className={clsx('lift relative rounded-xl border p-3 text-left text-sm', f.plan === p.code ? 'border-brand bg-brand/5 ring-2 ring-brand/30' : 'border-line hover:bg-sunken')}>
                         {f.plan === p.code && <Check className="pop-in absolute right-2 top-2 h-4 w-4 text-brand" aria-hidden />}
-                        <div className="pr-5 font-semibold">{p.name}</div>{p.priceLabel && <div className="text-xs">{p.priceLabel}</div>}{p.description && <div className="mt-1 text-xs text-muted">{p.description}</div>}
+                        <div className="pr-5 font-semibold">{p.name}</div><div className="text-xs">{priceOf(p)}</div>{p.description && <div className="mt-1 text-xs text-muted">{p.description}</div>}
                       </button>
                     ))}
                   </div>

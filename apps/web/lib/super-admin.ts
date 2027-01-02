@@ -8,6 +8,8 @@ export interface Plan {
   /** Other usage limits (docs/PLAN_LIMITS.md). */
   limits: LimitsJson | null;
   active: boolean; sortOrder: number; organizations: number;
+  /** Shown on the websites and at sign-up, marked there as recommended, and its selling points (docs/PLANS_AND_PRICES.md). */
+  public: boolean; highlighted: boolean; points: string[];
   priceMonthly: number | string | null; priceYearly: number | string | null; currency: string;
 }
 export interface OrgSummary {
