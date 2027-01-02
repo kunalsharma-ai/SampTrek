@@ -4,6 +4,7 @@
  * and BIGINT as text, BYTEA as Buffer, timestamps as Date). The documents are then read back with the
  * app's own Prisma client. Uses its own *_test database and drops it after.
  */
+import * as os from 'node:os';
 import { Prisma } from '@prisma/client';
 import { MongoClient, type Db } from 'mongodb';
 import { PrismaClient } from '../../src/prisma/client';
@@ -115,7 +116,8 @@ describe('PostgreSQL → MongoDB import', () => {
   let prisma: PrismaClient;
 
   beforeAll(async () => {
-    mongo = await MongoClient.connect(URL_);
+    // The driver loads `os` with import(), which Jest's sandbox refuses; hand it over instead.
+    mongo = await MongoClient.connect(URL_, { runtimeAdapters: { os } });
     db = mongo.db();
     await db.dropDatabase();
     prisma = new PrismaClient({ datasources: { db: { url: URL_ } } });
