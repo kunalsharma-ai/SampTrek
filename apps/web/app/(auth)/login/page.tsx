@@ -14,6 +14,9 @@ import { API_URL, ApiError, get, post } from '@/lib/api';
 
 interface Provider { id: string; label: string }
 
+interface SampledgeOptions { buttons: { id: string; name: string }[]; registerUrl: string | null }
+const NO_SAMPLEDGE: SampledgeOptions = { buttons: [], registerUrl: null };
+
 interface LoginResult { home?: string; mfaRequired?: boolean; mfaToken?: string; recoveryCodesLeft?: number }
 
 export default function LoginPage() {
@@ -31,6 +34,8 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [providers, setProviders] = useState<Provider[]>([]);
+  // Sampledge accounts (docs/COMPANY_SIGN_IN.md): only on SampTrek's own address.
+  const [company, setCompany] = useState<SampledgeOptions>(NO_SAMPLEDGE);
   const [registerOpen, setRegisterOpen] = useState(false);
   // Back from Google, Microsoft or Zoho, and the person also uses an authenticator app: the in-between token is in a cookie.
   const [ssoStep, setSsoStep] = useState(false);
@@ -60,11 +65,15 @@ export default function LoginPage() {
     // "Remember my email": only the address is kept in this browser, never the password.
     try { const saved = localStorage.getItem(REMEMBER_KEY); if (saved && !q.get('email')) { setEmail(saved); setRemember(true); } } catch { /* storage blocked */ }
     get<Provider[]>('/auth/sso/providers').then(setProviders).catch(() => setProviders([]));
+    get<SampledgeOptions>('/auth/company/options').then(setCompany).catch(() => setCompany(NO_SAMPLEDGE));
     get<{ open: boolean }>('/public/register').then((r) => setRegisterOpen(r.open)).catch(() => undefined);
   }, []);
 
   const back = () => { setMfaToken(null); setSsoStep(false); setPassword(''); setCode(''); setError(null); };
   const ssoHref = (id: string) => `${API_URL}/api/v1/auth/sso/${id}/start${organization.trim() ? `?org=${encodeURIComponent(organization.trim())}` : ''}`;
+
+  const ownCompany = brand && !brand.default ? NO_SAMPLEDGE : company;
+  const companyHref = (id: string) => `${API_URL}/api/v1/auth/company/start?${new URLSearchParams(id ? { button: id } : {})}`;
 
   const done = (r: LoginResult) => {
     try { if (remember && email) localStorage.setItem(REMEMBER_KEY, email.trim()); else localStorage.removeItem(REMEMBER_KEY); } catch { /* ignore */ }
@@ -157,12 +166,18 @@ export default function LoginPage() {
             <button className={clsx('btn-primary shine-btn h-11 w-full text-[15px]', success && '!bg-ok !bg-none')} disabled={busy || success}>
               {success ? 'Welcome back' : busy ? 'Signing in…' : <>Sign in <ArrowRight className="h-4 w-4" aria-hidden /></>}
             </button>
-            {providers.length > 0 && (
+            {providers.length + ownCompany.buttons.length > 0 && (
               <>
                 <div className="flex items-center gap-3 text-xs uppercase tracking-wider text-muted">
                   <span className="h-px flex-1 bg-line" />or<span className="h-px flex-1 bg-line" />
                 </div>
                 <div className="grid gap-2">
+                  {ownCompany.buttons.map((p) => (
+                    <a key={`company-${p.id}`} href={companyHref(p.id)} className="btn-ghost lift flex h-10 w-full items-center justify-center gap-2" data-provider={`company-${p.id}`}>
+                      <ProviderMark id={p.name} />
+                      Continue with {p.name}
+                    </a>
+                  ))}
                   {providers.map((p) => (
                     <a key={p.id} href={ssoHref(p.id)} className="btn-ghost lift flex h-10 w-full items-center justify-center gap-2" data-provider={p.id}>
                       <ProviderMark id={p.id} />
@@ -177,7 +192,7 @@ export default function LoginPage() {
       </AuthCard>
       {!codeStep && (
         <div className="mt-5 grid w-full gap-2 text-center text-sm text-muted">
-          {registerOpen && <p>New to {appName}? <Link href="/register" className="font-semibold text-brand hover:underline">Create your company account</Link></p>}
+          {ownCompany.registerUrl ? <p>New to {appName}? <a href={ownCompany.registerUrl} className="font-semibold text-brand hover:underline">Create an account</a></p> : registerOpen && <p>New to {appName}? <Link href="/register" className="font-semibold text-brand hover:underline">Create your company account</Link></p>}
           <p>Trouble signing in? <Link href="/support#login" className="font-medium text-brand hover:underline">See sign-in help</Link></p>
           {legal && <LegalLoginNote legal={legal} appName={appName} />}
         </div>
@@ -203,7 +218,7 @@ function friendly(err: unknown) {
 function ProviderMark({ id }: { id: string }) {
   const colour: Record<string, string> = { google: '#4285F4', microsoft: '#737373', zoho: '#E42527' };
   return (
-    <span aria-hidden className="grid h-5 w-5 place-items-center rounded text-[11px] font-bold text-white" style={{ background: colour[id] ?? '#64748b' }}>
+    <span aria-hidden className="grid h-5 w-5 place-items-center rounded text-[11px] font-bold text-white" style={{ background: colour[id.toLowerCase()] ?? '#64748b' }}>
       {id[0].toUpperCase()}
     </span>
   );

@@ -99,7 +99,7 @@ export type EnvMap = Record<string, string | undefined>;
 /** Defaults for the Zoho Mail SMTP transport when the admin leaves a field empty. */
 export const SMTP_DEFAULTS = { host: 'smtppro.zoho.in', port: 465 } as const;
 
-export function smtpFrom(env: EnvMap): { host: string; port: number; secure: boolean; user: string; pass: string; from: string } | null {
+export function smtpFrom(env: EnvMap): { host: string; port: number; secure: boolean; user: string; pass: string; from: string; requireTls: boolean; replyTo: string | null } | null {
   const user = env.SMTP_USER?.trim();
   const pass = env.SMTP_PASS;
   if (!user || !pass) return null;
@@ -111,6 +111,8 @@ export function smtpFrom(env: EnvMap): { host: string; port: number; secure: boo
     user,
     pass,
     from: env.MAIL_FROM?.trim() || user,
+    requireTls: env.SMTP_SECURE === 'starttls',
+    replyTo: env.MAIL_REPLY_TO?.trim() || null,
   };
 }
 

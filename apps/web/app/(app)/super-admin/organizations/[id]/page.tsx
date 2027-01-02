@@ -1,7 +1,7 @@
 'use client';
 import clsx from 'clsx';
 import { ArrowLeft, Check, Eye, Globe, LogOut, Minus, PauseCircle, PlayCircle, Smartphone, X } from 'lucide-react';
-import Link from 'next/link';
+import { AdminLink as Link } from '@/components/super-admin/admin-link';
 import { useParams } from 'next/navigation';
 import { FormEvent, Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityList } from '@/components/super-admin/activity-list';
@@ -9,6 +9,7 @@ import { ErrorBox, Loading, PageHeader, Section, Toggle } from '@/components/ui'
 import { api, get, post } from '@/lib/api';
 import { LimitFields, limitBody, limitForm, UsageBars } from '@/components/super-admin/limits';
 import { ACCESS_LABEL, ago, day, ORG_STATUS, ROLE_LABEL, SUB_STATUS, type ActivityItem, type Catalog, type FeatureRow, type LimitDef, type OrgDetail, type OrgUser, type Plan, type SubStatus } from '@/lib/super-admin';
+import { useConsole } from '@/components/console/context';
 import { Label } from '@/components/help';
 import { Select } from '@/components/form/select';
 
@@ -19,6 +20,8 @@ const fromInput = (s: string) => (s ? new Date(`${s}T23:59:59Z`).toISOString() :
 
 export default function OrganizationPage() {
   const { id } = useParams<{ id: string }>();
+  // In the Console Admin only a Super Admin can observe; here everyone is one.
+  const superAdmin = useConsole()?.me.superAdmin ?? true;
   const [org, setOrg] = useState<OrgDetail | null>(null);
   const [tab, setTab] = useState<Tab>('subscription');
   const [error, setError] = useState<unknown>(null);
@@ -49,7 +52,7 @@ export default function OrganizationPage() {
         subtitle={<span className="flex flex-wrap items-center gap-2">{org.slug}<span className={clsx('chip', ORG_STATUS[org.status][1])}>{ORG_STATUS[org.status][0]}</span>{org.platformOwner && <span className="chip bg-brand/10 text-brand">Runs this server: always every feature</span>}{org.block && org.status === 'ACTIVE' && <span className="chip bg-bad/15 text-bad">Subscription ended: no access</span>}</span>}
         actions={!org.platformOwner && org.status !== 'PENDING' && (
           <div className="flex flex-wrap gap-2">
-            <button className="btn-ghost" title="See everything in this organisation as its admin sees it, without changing anything" onClick={observe}><Eye className="h-4 w-4" />Observe (read-only)</button>
+            {superAdmin && <button className="btn-ghost" title="See everything in this organisation as its admin sees it, without changing anything" onClick={observe}><Eye className="h-4 w-4" />Observe (read-only)</button>}
             {org.status === 'ACTIVE'
               ? <button className="btn-danger" onClick={() => setStatus('SUSPENDED')}><PauseCircle className="h-4 w-4" />Pause access</button>
               : <button className="btn-primary" onClick={() => setStatus('ACTIVE')}><PlayCircle className="h-4 w-4" />Reactivate</button>}
@@ -222,6 +225,7 @@ function FeaturesTab({ org, run }: { org: OrgDetail; run: Run }) {
 }
 
 function PeopleTab({ org, setError, setNote }: { org: OrgDetail; setError: (e: unknown) => void; setNote: (s: string | null) => void }) {
+  const superAdmin = useConsole()?.me.superAdmin ?? true;
   const [users, setUsers] = useState<OrgUser[] | null>(null);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
@@ -252,7 +256,7 @@ function PeopleTab({ org, setError, setNote }: { org: OrgDetail; setError: (e: u
                   <td className="td"><div className="flex items-center gap-2"><Toggle checked={u.mobileAccess} onChange={(v) => patch(u, { mobileAccess: v }, `${u.name}: mobile app ${v ? 'on' : 'off'}.`)} label={`Mobile app for ${u.name}`} /><span className="text-xs text-muted">{u.mobileEnabled ? `${u.mobileFeatures} features` : u.mobileAccess ? 'Off for the organisation' : 'Off'}</span></div></td>
                   <td className="td">
                     <div className="flex justify-end gap-1.5">
-                      {org.platformOwner && u.role === 'ADMIN' && u.active && <button className="btn-ghost px-2 py-1 text-xs" onClick={() => confirm(u.superAdmin ? `Remove Super Admin from ${u.name}?` : `Make ${u.name} a Super Admin? They can then control every organisation.`) && patch(u, { superAdmin: !u.superAdmin }, 'Saved.')}>{u.superAdmin ? 'Remove Super Admin' : 'Make Super Admin'}</button>}
+                      {superAdmin && org.platformOwner && u.role === 'ADMIN' && u.active && <button className="btn-ghost px-2 py-1 text-xs" onClick={() => confirm(u.superAdmin ? `Remove Super Admin from ${u.name}?` : `Make ${u.name} a Super Admin? They can then control every organisation.`) && patch(u, { superAdmin: !u.superAdmin }, 'Saved.')}>{u.superAdmin ? 'Remove Super Admin' : 'Make Super Admin'}</button>}
                       {u.active && <button className="btn-ghost px-2 py-1 text-xs" aria-label={`Sign ${u.name} out everywhere`} title="Sign out everywhere" onClick={async () => { if (!confirm(`Sign ${u.name} out of every browser and phone?`)) return; try { await post(`/super-admin/users/${u.id}/sign-out`); setNote(`${u.name} was signed out everywhere.`); } catch (e) { setError(e); } }}><LogOut className="h-3.5 w-3.5" /></button>}
                       {u.active ? <button className="btn-danger px-2 py-1 text-xs" onClick={() => confirm(`Deactivate ${u.name}? They are signed out at once.`) && patch(u, { active: false }, `${u.name} was deactivated.`)}>Deactivate</button>
                         : !u.invited && <button className="btn-ghost px-2 py-1 text-xs" onClick={() => patch(u, { active: true }, `${u.name} was reactivated.`)}>Reactivate</button>}

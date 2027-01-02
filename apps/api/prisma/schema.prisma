@@ -167,7 +167,7 @@ model Plan {
   code           String           @unique
   name           String
   description    String?
-  /// Shown to people, e.g. "INR 4,999 a month". Used when no price is set below.
+  /// Shown on the websites instead of the prices below, e.g. "On request".
   priceLabel     String?
   /// What organisations pay for the plan (docs/SUBSCRIPTION_PAYMENTS.md); null = cannot be bought for that period.
   priceMonthly   Float?
@@ -185,6 +185,12 @@ model Plan {
   /// Other usage limits (src/super-admin/limits.ts, docs/PLAN_LIMITS.md): { clients, vendors, clicksPerMonth, …, trafficAction }. Missing = no limit.
   limits         Json?
   active         Boolean          @default(true)
+  /// Shown on the websites, at sign-up and among the plans a client can move to (docs/PLANS_AND_PRICES.md).
+  public         Boolean          @default(true)
+  /// Marked as the recommended plan on the websites.
+  highlighted    Boolean          @default(false)
+  /// Selling points in plain words for the websites; they switch nothing on or off.
+  points         String[]         @default([])
   sortOrder      Int              @default(0)
   subscriptions  Subscription[]
   invoices       BillingInvoice[]
@@ -442,6 +448,7 @@ model User {
   tourOutcome        String?
   tourAt             DateTime?
   ssoIdentities      SsoIdentity[]
+  sampledge          SampledgeLink?
   /// When the person last chose a password. Null for someone invited who has not set one yet.
   passwordSetAt      DateTime?
   lastLoginAt        DateTime?
@@ -3250,4 +3257,289 @@ model Greeting {
   updatedAt      DateTime @updatedAt
 
   @@index([organizationId, active])
+}
+
+/// Console Admin (docs/CONSOLE_ADMIN.md): accounts of their own, apart from every workspace's users.
+enum ConsoleRole {
+  OWNER
+  ADMIN
+  SUPPORT
+  VIEWER
+}
+
+model ConsoleAdmin {
+  id                 String      @id @default(cuid()) @map("_id")
+  email              String      @unique
+  name               String
+  /// The Super Admin (User) this account belongs to. They sign in with their SampTrek session and lose the console with that role.
+  userId             String?     @unique
+  role               ConsoleRole @default(VIEWER)
+  /// What the person may do (src/console/permissions.ts). Owners may do everything, whatever is listed here.
+  permissions        String[]    @default([])
+  active             Boolean     @default(true)
+  /// Null for a Super Admin's account, and until an invited person has chosen a password with their one-time link.
+  passwordHash       String?
+  /// SHA-256 of the one-time link for choosing a password.
+  inviteHash         String?
+  inviteExpiresAt    DateTime?
+  /// Two-step sign-in, as for workspace users (docs/MFA.md): secrets encrypted, recovery codes hashed.
+  mfaSecret          String?
+  mfaPendingSecret   String?
+  mfaEnabledAt       DateTime?
+  mfaLastStep        Int?
+  mfaRecoveryCodes   String[]    @default([])
+  /// Wrong passwords or codes in a row; 10 lock the account for 15 minutes.
+  failures           Int         @default(0)
+  lockedUntil        DateTime?
+  lastLoginAt        DateTime?
+  sessionsValidAfter DateTime?
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+}
+
+/// One row, id "console", made when a Super Admin first opens the Console Admin.
+model ConsoleSettings {
+  id              String   @id @map("_id")
+  /// Clients can send support tickets from Help & Support.
+  ticketsOpen     Boolean  @default(true)
+  /// The public Contact us form on Help & Support is shown and stored.
+  enquiriesOpen   Boolean  @default(true)
+  /// Gets an email for each new ticket and enquiry; null = no email.
+  notifyEmail     String?
+  twoStepRequired Boolean  @default(false)
+  sessionHours    Int      @default(12)
+  /// Email each new client organisation's first admin their sign-in link (docs/CONSOLE_ADMIN.md).
+  clientInvitation Boolean @default(true)
+  ticketSeq       Int      @default(1000)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+enum SupportTicketStatus {
+  NEW
+  OPEN
+  IN_PROGRESS
+  WAITING_FOR_CLIENT
+  ESCALATED
+  RESOLVED
+  CLOSED
+}
+
+enum SupportTicketPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+/// A client organisation asking the SampTrek team for help. (Ticket, above, is between an organisation and its own clients and vendors.)
+model SupportTicket {
+  id             String                @id @default(cuid()) @map("_id")
+  /// Shown as ST-<number>.
+  number         Int                   @unique
+  organizationId String
+  createdById    String
+  createdByName  String
+  createdByEmail String
+  category       String
+  subject        String
+  status         SupportTicketStatus   @default(NEW)
+  priority       SupportTicketPriority @default(NORMAL)
+  /// ConsoleAdmin id.
+  assigneeId     String?
+  messages       SupportMessage[]
+  lastMessageAt  DateTime              @default(now())
+  resolvedAt     DateTime?
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+
+  @@index([status, lastMessageAt])
+  @@index([organizationId, lastMessageAt])
+}
+
+model SupportMessage {
+  id         String        @id @default(cuid()) @map("_id")
+  ticketId   String
+  ticket     SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  /// Written by the SampTrek team (true) or by the client (false).
+  fromTeam   Boolean
+  authorName String
+  body       String
+  /// A note between console admins: never shown or emailed to the client.
+  internal   Boolean       @default(false)
+  createdAt  DateTime      @default(now())
+
+  @@index([ticketId, createdAt])
+}
+
+enum EnquiryStatus {
+  NEW
+  CONTACTED
+  CONVERTED
+  CLOSED
+}
+
+/// Contact us on the SampTrek website.
+model WebsiteEnquiry {
+  id         String        @id @default(cuid()) @map("_id")
+  name       String
+  company    String
+  email      String
+  phone      String?
+  country    String?
+  topic      String
+  message    String
+  /// The page the visitor came to SampTrek from, when the browser says so.
+  referrer   String?
+  status     EnquiryStatus @default(NEW)
+  /// ConsoleAdmin id.
+  assigneeId String?
+  notes      String?
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+
+  @@index([status, createdAt])
+  @@index([createdAt])
+}
+
+/// Requests of the Master Samp Console that were already answered (docs/MASTER_CONSOLE.md), so none works twice.
+model MasterRequestId {
+  id        String   @id @map("_id")
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
+
+/// Changes sent by the Master Samp Console, each made once; asking again returns the saved answer (docs/MASTER_CONSOLE.md).
+model MasterCommand {
+  id        String    @id @map("_id")
+  type      String
+  /// Null while the change is being made.
+  result    Json?
+  createdAt DateTime  @default(now())
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
+
+/// One-time codes that open the Console Admin from the Master Samp Console (docs/MASTER_CONSOLE.md). Only the hash is kept.
+model ConsoleLaunch {
+  id        String   @id @map("_id")
+  /// A Super Admin's user id or a console admin's id, as in the Master Console's list of administrators
+  account   String
+  openedBy  String
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
+
+enum ClientInvitationStatus {
+  QUEUED
+  SENT
+  FAILED
+  SKIPPED
+}
+
+/// The one invitation email of each new client organisation (super-admin/client-invitations.ts). Organisations from before it have none.
+model ClientInvitation {
+  /// The organisation's id, so there can only be one.
+  id            String                 @id @map("_id")
+  userId        String
+  to            String
+  status        ClientInvitationStatus
+  /// Why it was skipped, or what went wrong, in SampTrek's own words.
+  detail        String?
+  attempts      Int                    @default(0)
+  nextAttemptAt DateTime?
+  /// The sign-in link, encrypted, so a second try sends the same one. Removed once the email is sent or given up.
+  link          String?
+  createdAt     DateTime               @default(now())
+  updatedAt     DateTime               @updatedAt
+
+  @@index([status, nextAttemptAt])
+  @@index([createdAt])
+}
+
+/// The one OpenID Connect server of the company itself, for "Continue with ..." on the sign-in page (docs/COMPANY_SIGN_IN.md).
+/// One row, id "company". Each organisation's own Google, Microsoft or Zoho sign-in is Organization.ssoConfig.
+model CompanyOidc {
+  id              String    @id @map("_id")
+  enabled         Boolean   @default(false)
+  issuer          String
+  clientId        String
+  /// Encrypted (MFA_ENCRYPTION_KEY)
+  clientSecret    String
+  /// [{ id, name }]
+  buttons         Json
+  rev             Int       @default(1)
+  lastTestAt      DateTime?
+  lastTestOk      Boolean?
+  lastTestMessage String?
+  updatedAt       DateTime  @updatedAt
+}
+
+/// A sign-in under way: the check values of one browser, then who came back. Used once; the id is the hash of a cookie.
+model CompanyOidcStep {
+  id        String   @id @map("_id")
+  data      Json
+  tries     Int      @default(0)
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
+
+/// The newest sign-ins through the company's server, for its settings page. Older ones are removed.
+model CompanyOidcEvent {
+  id     String   @id @default(cuid()) @map("_id")
+  at     DateTime @default(now())
+  email  String?
+  button String?
+  /// signed-in | refused
+  result String
+  detail String?
+
+  @@index([at])
+}
+
+/// Which Sampledge account opens this user (docs/COMPANY_SIGN_IN.md). One per user; one person may have a user in several organisations.
+model SampledgeLink {
+  userId     String   @id @map("_id")
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Hash of issuer and subject (SampledgePerson.id)
+  person     String
+  issuer     String
+  subject    String
+  /// As it was at the last sign-in. Only shown, never used to find anyone.
+  email      String?
+  lastUsedAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+
+  @@index([person])
+}
+
+/// Someone suspended, or active again, in all applications at once. Kept also when nobody here is linked yet.
+model SampledgePerson {
+  id      String   @id @map("_id")
+  blocked Boolean
+  /// Time of the newest message; older ones are ignored.
+  at      DateTime
+}
+
+/// A sign-in that came from a Sampledge account. Deleting the row ends it.
+model SampledgeSession {
+  id        String   @id @default(cuid()) @map("_id")
+  person    String
+  /// The session on the identity server
+  sid       String?
+  /// Encrypted (MFA_ENCRYPTION_KEY); only for signing out there
+  idToken   String
+  logoutUrl String?
+  returnTo  String?
+  userId    String?
+  expiresAt DateTime
+
+  @@index([person])
+  @@index([sid])
+  @@index([userId])
+  @@index([expiresAt])
 }

@@ -9,7 +9,7 @@ import { Label } from '@/components/help';
 import { LimitFields, limitBody, limitForm, fmtNum, type LimitForm } from '@/components/super-admin/limits';
 
 type Draft = Omit<Plan, 'id' | 'organizations'> & { id?: string };
-const blank = (): Draft => ({ code: '', name: '', description: '', priceLabel: '', features: [], mobileFeatures: [], mobileEnabled: true, maxUsers: null, maxProjects: null, limits: {}, active: true, sortOrder: 10, currency: 'INR', priceMonthly: null, priceYearly: null });
+const blank = (): Draft => ({ code: '', name: '', description: '', priceLabel: '', features: [], mobileFeatures: [], mobileEnabled: true, maxUsers: null, maxProjects: null, limits: {}, active: true, public: true, highlighted: false, points: [], sortOrder: 10, currency: 'INR', priceMonthly: null, priceYearly: null });
 
 export default function PlansPage() {
   const [plans, setPlans] = useState<Plan[] | null>(null);
@@ -35,9 +35,9 @@ export default function PlansPage() {
     e.preventDefault();
     if (!draft) return;
     setError(null); setNote(null);
-    const { id, code, ...rest } = draft;
+    const { id, code, name, features, mobileFeatures, mobileEnabled, active, sortOrder, highlighted, currency } = draft;
     const price = (v: number | string | null) => (v === '' || v == null ? null : Number(v));
-    const body = { ...rest, ...limitBody(lim), description: rest.description || null, priceLabel: rest.priceLabel || null, priceMonthly: price(rest.priceMonthly), priceYearly: price(rest.priceYearly) };
+    const body = { name, features, mobileFeatures, mobileEnabled, active, sortOrder, highlighted, currency, public: draft.public, points: draft.points.map((x) => x.trim()).filter(Boolean), ...limitBody(lim), description: draft.description || null, priceLabel: draft.priceLabel || null, priceMonthly: price(draft.priceMonthly), priceYearly: price(draft.priceYearly) };
     try {
       if (id) await api(`/super-admin/plans/${id}`, { method: 'PATCH', json: body });
       else await post('/super-admin/plans', { code, ...body, active: undefined });
@@ -62,7 +62,7 @@ export default function PlansPage() {
           {plans.map((p) => (
             <div key={p.id} className={clsx('card flex flex-col p-5', !p.active && 'opacity-60')}>
               <div className="flex items-start justify-between gap-2">
-                <div><div className="text-lg font-semibold">{p.name}</div><div className="text-xs text-muted">{p.code}{!p.active && ' · turned off'}</div></div>
+                <div><div className="text-lg font-semibold">{p.name}</div><div className="text-xs text-muted">{p.code}{!p.active ? ' · turned off' : !p.public ? ' · hidden on the website' : p.highlighted ? ' · recommended' : ''}</div></div>
                 {(p.priceMonthly != null || p.priceYearly != null) ? (
                   <div className="text-right text-sm font-medium tabular-nums">
                     {p.priceMonthly != null && <div>{fmtMoney(p.currency, p.priceMonthly)}<span className="text-xs font-normal text-muted"> /month</span></div>}
@@ -90,12 +90,15 @@ export default function PlansPage() {
             <div className="grid gap-4 md:grid-cols-3">
               <label className="block"><Label>Name</Label><input className="input" required value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
               <label className="block"><Label>Code</Label><input className="input" required disabled={!!draft.id} pattern="[a-z0-9_-]{2,40}" value={draft.code} onChange={(e) => setDraft({ ...draft, code: e.target.value.toLowerCase() })} placeholder="e.g. growth" /></label>
-              <label className="block"><Label>Price label (optional)</Label><input className="input" value={draft.priceLabel ?? ''} onChange={(e) => setDraft({ ...draft, priceLabel: e.target.value })} placeholder="e.g. Talk to us" /></label>
+              <label className="block"><Label>Text instead of a price (optional)</Label><input className="input" value={draft.priceLabel ?? ''} onChange={(e) => setDraft({ ...draft, priceLabel: e.target.value })} placeholder="e.g. On request" /></label>
               <label className="block"><Label>Currency</Label><input className="input uppercase" required maxLength={3} pattern="[A-Za-z]{3}" value={draft.currency} onChange={(e) => setDraft({ ...draft, currency: e.target.value.toUpperCase() })} placeholder="INR" /></label>
               <label className="block"><Label>Monthly price (empty = not monthly)</Label><input className="input" type="number" min={0} step="0.01" value={draft.priceMonthly ?? ''} onChange={(e) => setDraft({ ...draft, priceMonthly: e.target.value })} placeholder="e.g. 4999" /></label>
               <label className="block"><Label>Yearly price (empty = not yearly)</Label><input className="input" type="number" min={0} step="0.01" value={draft.priceYearly ?? ''} onChange={(e) => setDraft({ ...draft, priceYearly: e.target.value })} placeholder="e.g. 49990" /></label>
               <label className="block md:col-span-3"><Label>Description</Label><input className="input" value={draft.description ?? ''} onChange={(e) => setDraft({ ...draft, description: e.target.value })} /></label>
+              <label className="block md:col-span-3"><Label>Selling points for the website, one on each line</Label><textarea className="input min-h-[90px]" value={draft.points.join('\n')} onChange={(e) => setDraft({ ...draft, points: e.target.value.split('\n').slice(0, 30) })} /></label>
               <div className="flex flex-col justify-end gap-2">
+                <label className="flex items-center gap-2 text-sm"><Toggle checked={draft.public} onChange={(v) => setDraft({ ...draft, public: v })} label="On the website" />Shown on the website and at sign-up</label>
+                <label className="flex items-center gap-2 text-sm"><Toggle checked={draft.highlighted} onChange={(v) => setDraft({ ...draft, highlighted: v })} label="Recommended" />Marked as recommended</label>
                 <label className="flex items-center gap-2 text-sm"><Toggle checked={draft.mobileEnabled} onChange={(v) => setDraft({ ...draft, mobileEnabled: v })} label="Mobile app" />Android and iOS app included</label>
                 {draft.id && <label className="flex items-center gap-2 text-sm"><Toggle checked={draft.active} onChange={(v) => setDraft({ ...draft, active: v })} label="Offered" />Offered for new organisations</label>}
               </div>

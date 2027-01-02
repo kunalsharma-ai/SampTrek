@@ -40,7 +40,7 @@ const DAY = 86_400_000;
 const MIN = 60_000;
 /** A check stands for this many minutes; a database slower than SLOW_MS counts as degraded. */
 const SLOW_MS = 1500;
-const CALLBACK_BACKLOG = 50;
+export const CALLBACK_BACKLOG = 50;
 const DAYS = 90;
 
 export interface DayStat { date: string; uptime: number | null; minutes: number; downMinutes: number; degradedMinutes: number }
@@ -296,7 +296,7 @@ export class StatusService {
 }
 
 const componentList = z.array(z.string().refine((k) => KEYS.includes(k), 'Unknown component')).max(KEYS.length);
-const statusSettings = z.object({
+export const statusSettings = z.object({
   enabled: z.boolean().optional(),
   title: z.string().trim().min(1).max(80).optional(),
   intro: z.string().trim().max(400).optional(),

@@ -42,7 +42,7 @@ const settingsQuery = z.object({
   panel: z.enum(PANELS).optional(), state: z.enum(['on', 'off', 'restricted', 'blocked']).optional(),
   q: z.string().trim().max(100).optional(), ...page,
 });
-const settingPatch = z.object({ marketplaceEnabled: z.boolean().optional(), displayName: z.string().trim().max(80).nullable().optional() }).strict()
+export const settingPatch = z.object({ marketplaceEnabled: z.boolean().optional(), displayName: z.string().trim().max(80).nullable().optional() }).strict()
   .refine((b) => b.marketplaceEnabled !== undefined || b.displayName !== undefined, 'Nothing to change.');
 
 const pct = z.number().min(0).max(100);
@@ -75,7 +75,7 @@ const settingsPatch = z.object({
     }).partial().strict().optional(),
   }).strict()).max(200),
 }).partial().strict();
-const rateCardPatch = z.object({
+export const rateCardPatch = z.object({
   label: z.string().trim().max(80).nullable().optional(),
   settings: settingsPatch.optional(),
   markets: z.array(z.tuple([z.string().min(1).max(80), z.string().max(80), z.number().min(0).max(50), z.number().min(0).max(50), z.number().min(0).max(50)])).max(500).optional(),
@@ -241,7 +241,7 @@ const draftBody = z.object({
 const noteBody = z.object({ note: z.string().trim().max(500).optional() }).strict();
 const launchBody = z.object({ type: z.enum(['full', 'soft', 'batch']), softPct: z.number().int().min(1).max(100).optional(), batches: z.number().int().min(2).max(100).optional(), plan: z.array(z.record(z.string(), z.number().int().min(0).max(1_000_000))).min(2).max(100).optional(), autoRelease: z.object({ mode: z.enum(['manual', 'interval', 'percent']), minutes: z.number().int().min(5).max(43_200).optional(), pct: z.number().int().min(1).max(100).optional() }).strict().optional() }).strict();
 
-const templateBody = z.object({
+export const templateBody = z.object({
   name: z.string().trim().min(2).max(80), blurb: z.string().trim().max(160).optional(), group: z.enum(TEMPLATE_GROUPS), audience: audienceEnum,
   selections: z.array(z.object({
     panel: z.enum(PANELS), key: z.string().trim().min(1).max(120), chosen: z.array(z.string().max(200)).min(1).max(500),
@@ -313,6 +313,6 @@ export class MarketplaceQuotesController {
   imports: [AiModule],
   controllers: [CatalogueController, RateCardController, AudienceModelController, TemplatesAdminController, MarketplaceController, ProjectMarketplaceController, MarketplaceQuotesController],
   providers: [CatalogueService, RateCardService, AudienceModelService, MarketplaceService, MarketplaceQuotesService, MarketplaceTemplatesService, StarterPackService],
-  exports: [CatalogueService, RateCardService, AudienceModelService, MarketplaceService, MarketplaceQuotesService],
+  exports: [CatalogueService, RateCardService, AudienceModelService, MarketplaceService, MarketplaceQuotesService, MarketplaceTemplatesService],
 })
 export class MarketplaceModule {}

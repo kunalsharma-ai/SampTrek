@@ -17,6 +17,7 @@ import { CookieOptions, Request, Response } from 'express';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { AuditService } from '../audit/audit.service';
 import { Public, STAFF } from '../auth/decorators';
+import { sampledgeEnded } from '../auth/sampledge';
 import { homeOf, SessionService } from '../auth/session.service';
 import { config } from '../common/config';
 import { PrismaService } from '../prisma/prisma.service';
@@ -230,12 +231,13 @@ export class SampConnectOpenService {
   private async signedIn(req: Request): Promise<Account | null> {
     const token = (req as Request & { cookies?: Record<string, string> }).cookies?.[config.cookieName];
     if (!token) return null;
-    const p = await this.jwt.verifyAsync<{ sub: string; purpose?: string; as?: string; at?: number; iat?: number }>(token, { secret: config.jwtSecret }).catch(() => null);
+    const p = await this.jwt.verifyAsync<{ sub: string; purpose?: string; as?: string; at?: number; iat?: number; sl?: string }>(token, { secret: config.jwtSecret }).catch(() => null);
     if (!p?.sub || p.purpose || p.as) return null;
     const u = await this.prisma.user.findUnique({ where: { id: p.sub }, include: { organization: true } });
     if (!u || !u.active) return null;
     const issuedAt = typeof p.at === 'number' ? p.at : (p.iat ?? 0) * 1000;
     if (u.sessionsValidAfter && issuedAt <= u.sessionsValidAfter.getTime()) return null;
+    if (await sampledgeEnded(this.prisma, p)) return null;
     return u;
   }
 

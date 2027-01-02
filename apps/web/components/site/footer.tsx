@@ -15,7 +15,7 @@ export function SiteFooter({ orgName }: { orgName: string }) {
           </div>
           <nav aria-label="Features"><h2>Features</h2>{FEATURE_PAGES.slice(0, half).map((f) => <Link key={f.slug} href={`/features/${f.slug}`}>{f.name}</Link>)}</nav>
           <nav aria-label="More features"><h2>More</h2>{FEATURE_PAGES.slice(half).map((f) => <Link key={f.slug} href={`/features/${f.slug}`}>{f.name}</Link>)}<Link href="/features">All features</Link></nav>
-          <nav aria-label="Company and help"><h2>SampTrek</h2><Link href="/home">Home</Link><Link href="/security">Security</Link><Link href="/support">Help &amp; Support</Link><Link href="/support#contact">Contact us</Link><Link href="/status">System status</Link><Link href="/login">Sign in</Link><Link href="/register">Create account</Link></nav>
+          <nav aria-label="Company and help"><h2>SampTrek</h2><Link href="/home">Home</Link><Link href="/pricing">Pricing</Link><Link href="/security">Security</Link><Link href="/support">Help &amp; Support</Link><Link href="/support#contact">Contact us</Link><Link href="/status">System status</Link><Link href="/login">Sign in</Link><Link href="/register">Create account</Link></nav>
         </div>
         <div className="big" aria-hidden>SampTrek</div>
         <div className="low">

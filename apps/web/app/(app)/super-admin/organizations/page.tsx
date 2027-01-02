@@ -1,7 +1,7 @@
 'use client';
 import clsx from 'clsx';
 import { Copy, Plus, Search, Smartphone } from 'lucide-react';
-import Link from 'next/link';
+import { AdminLink as Link } from '@/components/super-admin/admin-link';
 import { useSearchParams } from 'next/navigation';
 import { FormEvent, Suspense, useCallback, useEffect, useState } from 'react';
 import { ErrorBox, Loading, PageHeader, Section } from '@/components/ui';
@@ -19,7 +19,7 @@ function Organizations() {
   const [error, setError] = useState<unknown>(null);
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState({ name: '', adminName: '', adminEmail: '', planCode: 'starter', trialDays: 14 });
-  const [made, setMade] = useState<{ name: string; emailed: boolean; url: string } | null>(null);
+  const [made, setMade] = useState<{ name: string; emailed: boolean; problem: string | null; url: string } | null>(null);
 
   const load = useCallback(() => {
     const qs = new URLSearchParams({ ...(q ? { q } : {}), ...(status ? { status } : {}) }).toString();
@@ -32,8 +32,8 @@ function Organizations() {
     e.preventDefault();
     setError(null);
     try {
-      const r = await post<{ id: string; invite: { emailed: boolean; inviteUrl: string } }>('/super-admin/organizations', { ...form, planCode: form.planCode || null, trialDays: form.trialDays || null });
-      setMade({ name: form.name, emailed: r.invite.emailed, url: r.invite.inviteUrl });
+      const r = await post<{ id: string; invite: { emailed: boolean; problem: string | null; inviteUrl: string } }>('/super-admin/organizations', { ...form, planCode: form.planCode || null, trialDays: form.trialDays || null });
+      setMade({ name: form.name, emailed: r.invite.emailed, problem: r.invite.problem, url: r.invite.inviteUrl });
       setForm({ ...form, name: '', adminName: '', adminEmail: '' });
       setAdding(false);
       load();
@@ -47,7 +47,7 @@ function Organizations() {
       <ErrorBox error={error} />
       {made && (
         <div className="mb-4 rounded-lg bg-ok/10 p-3 text-sm text-ok" role="status">
-          {made.name} is ready. {made.emailed ? 'Its admin got an email to choose a password.' : 'Email is not set up on your organisation (Settings → Integrations), so send this link to its admin yourself. It works for 72 hours.'}
+          {made.name} is ready. {made.emailed ? 'Its admin got an email to choose a password.' : `The invitation email has not gone out. ${made.problem ?? ''} You can send this link to its admin yourself; it works for 72 hours.`}
           {!made.emailed && <button type="button" className="mt-2 flex w-full items-center gap-2 rounded border border-line bg-panel px-2 py-1.5 text-left font-mono text-xs text-ink" onClick={() => navigator.clipboard?.writeText(made.url)}><span className="min-w-0 flex-1 truncate">{made.url}</span><Copy className="h-3.5 w-3.5 shrink-0 text-muted" /></button>}
         </div>
       )}

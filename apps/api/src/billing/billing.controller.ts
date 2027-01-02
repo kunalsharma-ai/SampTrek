@@ -17,18 +17,18 @@ const offline = z.object({
   planCode, interval, method: z.enum(OFFLINE_METHODS), reference: text(120).min(2, 'Enter the transaction or cheque reference'),
   paidOn: z.coerce.date(), note: text(1000).optional().nullable(),
 });
-const settings = z.object({
+export const settings = z.object({
   onlineEnabled: z.boolean(), offlineEnabled: z.boolean(), offlineMethods: z.array(z.enum(OFFLINE_METHODS)).max(5),
   bankDetails: text(2000).nullable(), upiId: text(100).nullable(), offlineInstructions: text(2000).nullable(),
   taxName: text(40).nullable(), taxPercent: z.number().min(0).max(100),
   sellerName: text(160).nullable(), sellerAddress: text(1000).nullable(), sellerTaxId: text(60).nullable(), sellerEmail: text(200).nullable(), invoiceFooter: text(1000).nullable(),
 }).partial().strict();
-const record = z.object({
+export const record = z.object({
   organizationId: z.string().max(40), planCode, interval, amount: z.number().min(0).max(100_000_000).nullable().optional(),
   method: z.enum([...OFFLINE_METHODS, 'razorpay', 'stripe']), reference: text(120).nullable().optional(), paidOn: z.coerce.date().nullable().optional(), note: text(1000).nullable().optional(),
 }).strict();
-const review = z.object({ note: text(1000).nullable().optional() }).strict();
-const rejectBody = z.object({ note: text(1000).min(2, 'Say why, so they can fix it') }).strict();
+export const review = z.object({ note: text(1000).nullable().optional() }).strict();
+export const rejectBody = z.object({ note: text(1000).min(2, 'Say why, so they can fix it') }).strict();
 const STATUSES = ['OPEN', 'PENDING_REVIEW', 'PAID', 'REJECTED', 'CANCELLED'] as const;
 
 function send(res: Response, f: { name: string; type: string; data: Buffer }, inline = false) {

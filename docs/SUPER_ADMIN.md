@@ -13,7 +13,7 @@ The **Super Admin** runs the whole SampTrek server. Above every organisation's o
 
 Organisations pay for their plan online (Razorpay or Stripe) or offline (bank transfer, UPI, cheque, cash), and a payment renews the subscription by itself: see [SUBSCRIPTION_PAYMENTS.md](SUBSCRIPTION_PAYMENTS.md). Renewals can also be set on the subscription by hand or by automation.
 
-Open it from **Super Admin** in the menu (only Super Admins see it).
+Open it from **Super Admin** in the menu (only Super Admins see it). **Open Console Admin** there opens the separate [Console Admin](CONSOLE_ADMIN.md), which has the same pages plus support tickets, website enquiries and a team with limited permissions.
 
 ## Who is the Super Admin
 

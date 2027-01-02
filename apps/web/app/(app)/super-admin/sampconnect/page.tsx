@@ -1,7 +1,7 @@
 'use client';
 import clsx from 'clsx';
 import { ChevronDown, ExternalLink, KeyRound, Loader2, MessagesSquare, PlugZap, RefreshCw } from 'lucide-react';
-import Link from 'next/link';
+import { AdminLink as Link } from '@/components/super-admin/admin-link';
 import { useCallback, useEffect, useState } from 'react';
 import { ErrorBox, Loading, PageHeader, Section, Toggle } from '@/components/ui';
 import { api, get, post } from '@/lib/api';

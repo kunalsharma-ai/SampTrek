@@ -24,25 +24,26 @@ const email = z.string().trim().email().max(200).transform((s) => s.toLowerCase(
 const slug = z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/, 'Use 3–40 lowercase letters, digits or -');
 const feature = z.string().refine((k) => FEATURE_KEYS.includes(k), 'Unknown feature');
 
-const orgCreate = z.object({ name: z.string().trim().min(2).max(160), slug: slug.optional(), adminName: z.string().trim().min(1).max(120), adminEmail: email, planCode: z.string().max(40).nullable().optional(), trialDays: z.number().int().min(0).max(365).nullable().optional() }).strict();
-const orgUpdate = z.object({ name: z.string().trim().min(2).max(160).optional(), status: z.enum(['ACTIVE', 'SUSPENDED']).optional() }).strict();
-const approve = z.object({ planCode: z.string().max(40).nullable().optional(), trialDays: z.number().int().min(0).max(365).nullable().optional() }).strict();
-const subscription = z.object({
+export const orgCreate = z.object({ name: z.string().trim().min(2).max(160), slug: slug.optional(), adminName: z.string().trim().min(1).max(120), adminEmail: email, planCode: z.string().max(40).nullable().optional(), trialDays: z.number().int().min(0).max(365).nullable().optional() }).strict();
+export const orgUpdate = z.object({ name: z.string().trim().min(2).max(160).optional(), status: z.enum(['ACTIVE', 'SUSPENDED']).optional() }).strict();
+export const approve = z.object({ planCode: z.string().max(40).nullable().optional(), trialDays: z.number().int().min(0).max(365).nullable().optional() }).strict();
+export const subscription = z.object({
   planCode: z.string().min(1).max(40), status: z.enum(SUB_STATUSES), startsAt: date, endsAt: date, trialEndsAt: date,
   maxUsers: limit, maxProjects: limit, limits: limitsJson.nullable().optional(), mobileEnabled: z.boolean().optional(), notes: z.string().max(2000).nullable().optional(),
 }).strict();
-const features = z.object({ changes: z.array(z.object({ feature, channel: z.enum(['web', 'mobile']), state: z.enum(['plan', 'on', 'off']) }).strict()).min(1).max(200) }).strict();
-const userUpdate = z.object({ active: z.boolean().optional(), mobileAccess: z.boolean().optional(), featuresOff: z.array(feature).max(100).optional(), mobileFeaturesOff: z.array(feature).max(100).optional(), superAdmin: z.boolean().optional() }).strict();
+export const features = z.object({ changes: z.array(z.object({ feature, channel: z.enum(['web', 'mobile']), state: z.enum(['plan', 'on', 'off']) }).strict()).min(1).max(200) }).strict();
+export const userUpdate = z.object({ active: z.boolean().optional(), mobileAccess: z.boolean().optional(), featuresOff: z.array(feature).max(100).optional(), mobileFeaturesOff: z.array(feature).max(100).optional(), superAdmin: z.boolean().optional() }).strict();
 const planBase = {
   name: z.string().trim().min(1).max(80), description: z.string().max(500).nullable().optional(), priceLabel: z.string().max(80).nullable().optional(),
   features: z.array(feature).max(200), mobileFeatures: z.array(feature).max(200), mobileEnabled: z.boolean().optional(),
   maxUsers: limit, maxProjects: limit, limits: limitsJson.optional(), sortOrder: z.number().int().min(0).max(1000).optional(),
   priceMonthly: z.number().min(0).max(100_000_000).nullable().optional(), priceYearly: z.number().min(0).max(100_000_000).nullable().optional(),
   currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, 'Use a 3-letter currency code').optional(),
+  public: z.boolean().optional(), highlighted: z.boolean().optional(), points: z.array(z.string().trim().min(1).max(160)).max(30).optional(),
 };
-const planCreate = z.object({ code: z.string().trim().toLowerCase().regex(/^[a-z0-9_-]{2,40}$/, 'Use 2–40 lowercase letters, digits, - or _'), ...planBase }).strict();
-const planUpdate = z.object({ ...planBase, active: z.boolean() }).partial().strict();
-const settings = z.object({ registrationOpen: z.boolean().optional(), defaultPlanCode: z.string().max(40).nullable().optional(), trialDays: z.number().int().min(0).max(365).optional() }).strict();
+export const planCreate = z.object({ code: z.string().trim().toLowerCase().regex(/^[a-z0-9_-]{2,40}$/, 'Use 2–40 lowercase letters, digits, - or _'), ...planBase }).strict();
+export const planUpdate = z.object({ ...planBase, active: z.boolean() }).partial().strict();
+export const settings = z.object({ registrationOpen: z.boolean().optional(), defaultPlanCode: z.string().max(40).nullable().optional(), trialDays: z.number().int().min(0).max(365).optional() }).strict();
 const activityQuery = z.object({ organizationId: z.string().max(40).optional(), userId: z.string().max(40).optional(), action: z.string().max(80).optional(), before: z.coerce.date().optional(), limit: z.coerce.number().int().min(1).max(200).optional() });
 
 /** Everything here needs the Super Admin (checked in auth.guard.ts for every super-admin/ route). */
@@ -134,7 +135,7 @@ export class RegistrationController {
   async form() {
     const s = await this.svc.settings();
     if (!s.registrationOpen) return { open: false };
-    const plans = (await this.svc.plans()).filter((p) => p.active).map((p) => ({ code: p.code, name: p.name, description: p.description, priceLabel: p.priceLabel }));
+    const plans = (await this.svc.plans()).filter((p) => p.active && p.public).map((p) => ({ id: p.id, code: p.code, name: p.name, description: p.description, priceLabel: p.priceLabel, currency: p.currency, priceMonthly: p.priceMonthly, priceYearly: p.priceYearly, highlighted: p.highlighted }));
     return { open: true, trialDays: s.trialDays, plans, challenge: newChallenge('platform-register') };
   }
 
@@ -152,7 +153,7 @@ export class RegistrationController {
     // Same answer whether or not the email is known, so the form does not reveal who uses SampTrek.
     const pending = await this.prisma.user.count({ where: { email: b.email, organization: { status: 'PENDING' } } });
     if (pending) return { ok: true };
-    const plan = b.plan && (await this.prisma.plan.findFirst({ where: { code: b.plan, active: true } })) ? b.plan : null;
+    const plan = b.plan && (await this.svc.plans()).some((p) => p.code === b.plan && p.active && p.public) ? b.plan : null;
     await this.svc.createOrganization(null, {
       name: b.companyName, adminName: b.contactName, adminEmail: b.email, status: 'PENDING', planCode: null,
       registration: { contactName: b.contactName, phone: b.phone ?? null, website: b.website ?? null, message: b.message ?? null, requestedPlan: plan, sampconnectTerms: terms ? b.sampconnectTerms : null, at: new Date().toISOString() },

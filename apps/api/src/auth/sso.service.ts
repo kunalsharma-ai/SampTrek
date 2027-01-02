@@ -14,6 +14,7 @@ import { AllowWithoutMfa, CurrentUser, Public, Roles } from './decorators';
 import { IntegrationsService } from '../integrations/integrations.service';
 import { Discovery, Http, identityOf, OidcError, pkce, PROVIDER_LABEL, SSO_PROVIDERS, SsoProvider, verifyIdToken, ZOHO_ACCOUNTS_HOSTS } from './oidc';
 import { SessionService } from './session.service';
+import { unlinkSampledge } from './sampledge';
 
 export interface SsoConfig { providers: Record<SsoProvider, boolean>; domains: string[]; microsoftTenantId: string | null; ssoOnly: boolean }
 export const ssoConfigOf = (v: unknown): SsoConfig => {
@@ -320,10 +321,14 @@ export class SsoAdminController {
   async get(@CurrentUser() u: AuthUser) {
     const org = await this.prisma.organization.findUniqueOrThrow({ where: { id: u.organizationId }, select: { ssoConfig: true } });
     const ids = await this.prisma.ssoIdentity.findMany({ where: { user: { organizationId: u.organizationId } }, include: { user: { select: { id: true, name: true, email: true } } }, orderBy: { lastUsedAt: 'desc' } });
+    const own = await this.prisma.sampledgeLink.findMany({ where: { user: { organizationId: u.organizationId } }, include: { user: { select: { id: true, name: true, email: true } } }, orderBy: { lastUsedAt: 'desc' } });
     return {
       settings: ssoConfigOf(org.ssoConfig),
       available: await Promise.all(SSO_PROVIDERS.map(async (id) => ({ id, label: PROVIDER_LABEL[id], configured: !!(await this.sso.settings(id)), redirectUri: redirectUri(id) }))),
-      identities: ids.map((i) => ({ id: i.id, provider: i.provider, email: i.email, lastUsedAt: i.lastUsedAt, user: i.user })),
+      identities: [
+        ...own.map((i) => ({ id: `sampledge-${i.userId}`, provider: 'sampledge', email: i.email, lastUsedAt: i.lastUsedAt, user: i.user })),
+        ...ids.map((i) => ({ id: i.id, provider: i.provider, email: i.email, lastUsedAt: i.lastUsedAt, user: i.user })),
+      ],
     };
   }
 
@@ -341,6 +346,10 @@ export class SsoAdminController {
   /** Unlink an account, e.g. someone left and their Google account was reassigned. */
   @Delete('sso-identities/:id')
   async unlink(@CurrentUser() u: AuthUser, @Param('id') id: string) {
+    if (id.startsWith('sampledge-')) {
+      await unlinkSampledge(this.prisma, this.audit, { userId: id.slice('sampledge-'.length), organizationId: u.organizationId, by: u.id });
+      return { ok: true };
+    }
     const i = await this.prisma.ssoIdentity.findFirst({ where: { id, user: { organizationId: u.organizationId } } });
     if (!i) throw new NotFoundException();
     await this.prisma.ssoIdentity.delete({ where: { id } });

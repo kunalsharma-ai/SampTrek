@@ -2,6 +2,7 @@
 import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { ChangePassword } from '@/components/account/change-password';
+import { SampledgeAccount } from '@/components/account/sampledge-account';
 import { MfaPanel } from '@/components/account/mfa-panel';
 import { useMe } from '@/components/me';
 import { PageHeader } from '@/components/ui';
@@ -16,6 +17,7 @@ export default function PortalAccountPage() {
       <PageHeader title="Account security" subtitle={`${me.user.name} · ${me.user.email}`} />
       <MfaPanel email={me.user.email} />
       <ChangePassword />
+      <SampledgeAccount />
     </div>
   );
 }

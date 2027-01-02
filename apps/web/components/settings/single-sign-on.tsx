@@ -9,7 +9,7 @@ import { Label } from '@/components/help';
 type P = 'google' | 'microsoft' | 'zoho';
 interface Settings { providers: Record<P, boolean>; domains: string[]; microsoftTenantId: string | null; ssoOnly: boolean }
 interface Available { id: P; label: string; configured: boolean; redirectUri: string }
-interface Identity { id: string; provider: P; email: string | null; lastUsedAt: string | null; user: { id: string; name: string; email: string } }
+interface Identity { id: string; provider: P | 'sampledge'; email: string | null; lastUsedAt: string | null; user: { id: string; name: string; email: string } }
 interface Sso { settings: Settings; available: Available[]; identities: Identity[] }
 
 const HELP: Record<P, string> = {

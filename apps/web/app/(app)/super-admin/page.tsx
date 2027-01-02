@@ -1,7 +1,7 @@
 'use client';
 import clsx from 'clsx';
 import { AlertTriangle, Bot, Building2, Clock, PauseCircle, Smartphone, UserPlus, Users } from 'lucide-react';
-import Link from 'next/link';
+import { AdminLink as Link } from '@/components/super-admin/admin-link';
 import { useEffect, useState } from 'react';
 import { ActivityList } from '@/components/super-admin/activity-list';
 import { ErrorBox, Loading, PageHeader, Section } from '@/components/ui';

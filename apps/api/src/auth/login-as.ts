@@ -24,8 +24,8 @@ import { homeOf } from './session.service';
 
 const ticketSecret = () => `${config.jwtSecret}:login-as-ticket`;
 export const LOGIN_AS_HOURS = 2;
-/** Routes a "login as" session may not use: the person's own password and two-step sign-in. */
-export const LOGIN_AS_BLOCKED = /\/auth\/(password\/change|mfa\/(setup|enable|disable|recovery-codes))$|\/auth\/login-as\//;
+/** Routes a "login as" session may not use: the person's own password, two-step sign-in and Sampledge account. */
+export const LOGIN_AS_BLOCKED = /\/auth\/(password\/change|mfa\/(setup|enable|disable|recovery-codes))$|\/auth\/login-as\/|\/auth\/company\/(connect|link)$/;
 
 @Controller('auth/login-as')
 export class LoginAsController {

@@ -13,6 +13,7 @@ import { AllowWithoutMfa, CurrentUser, Public, Roles } from './decorators';
 import { MfaService, secondFactorSchema } from './mfa.service';
 import { MFA_COOKIE, SessionService } from './session.service';
 import { AuthUser } from './auth.types';
+import { endSampledgeSession } from './sampledge';
 import { Preferences, preferencesSchema, readPreferences } from './preferences';
 import { TOUR_VERSION, TourUpdate, tourState, tourUpdateSchema } from './tour';
 
@@ -73,11 +74,11 @@ export class AuthController {
   @Post('login/mfa')
   @HttpCode(200)
   async loginMfa(@Body(new ZodPipe(mfaLoginSchema)) body: z.infer<typeof mfaLoginSchema>, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    const { sub, via } = await this.session.readMfaStep(body.mfaToken ?? (req as Request & { cookies?: Record<string, string> }).cookies?.[MFA_COOKIE]);
+    const { sub, via, sl } = await this.session.readMfaStep(body.mfaToken ?? (req as Request & { cookies?: Record<string, string> }).cookies?.[MFA_COOKIE]);
     const user = await this.prisma.user.findUnique({ where: { id: sub }, include: { organization: true } });
     if (!user || !user.active) throw new UnauthorizedException('Account is not active');
     const used = await this.mfa.verify(user, body);
-    const out = await this.session.start(user, res, via ? { method: via } : {});
+    const out = await this.session.start(user, res, { ...(via ? { method: via } : {}), ...(sl ? { sampledge: sl } : {}) });
     return used === 'recovery' ? { ...out, recoveryCodesLeft: (await this.mfa.status(user.id)).recoveryCodesLeft } : out;
   }
 
@@ -88,15 +89,18 @@ export class AuthController {
     // SampConnect (docs/SAMPCONNECT_CHAT.md): end the sessions SampTrek opened for this person. Not for "login as".
     const header = req.headers.authorization;
     const token = header?.startsWith('Bearer ') ? header.slice(7) : (req as Request & { cookies?: Record<string, string> }).cookies?.[config.cookieName];
+    let next: string | null = null;
     if (token) {
-      const p = await this.jwt.verifyAsync<{ sub: string; purpose?: string; as?: string }>(token, { secret: config.jwtSecret }).catch(() => null);
+      const p = await this.jwt.verifyAsync<{ sub: string; purpose?: string; as?: string; sl?: string }>(token, { secret: config.jwtSecret }).catch(() => null);
       if (p?.sub && !p.purpose && !p.as) {
         const u = await this.prisma.user.findUnique({ where: { id: p.sub }, select: { organizationId: true } });
         if (u) void this.sampconnect.signOut(p.sub, u.organizationId);
+        // Came with a Sampledge account: the browser goes on there, or the next click would sign straight in again.
+        if (p.sl) next = await endSampledgeSession(this.prisma, p.sl);
       }
     }
     res.clearCookie(config.cookieName, { path: '/' });
-    return { ok: true };
+    return { ok: true, ...(next ? { next } : {}) };
   }
 
   @Get('me')

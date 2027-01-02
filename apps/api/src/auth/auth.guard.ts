@@ -10,6 +10,9 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ALLOW_WITHOUT_MFA, IS_PUBLIC, ROLES, STAFF } from './decorators';
 import { AuthUser } from './auth.types';
 import { ObserveTokens } from '../super-admin/observe';
+import { ConsoleAuthService } from '../console/console-auth';
+import { viaConsole } from '../console/manage-path';
+import { sampledgeEnded } from './sampledge';
 import { LOGIN_AS_BLOCKED } from './login-as';
 
 const res0 = (ctx: ExecutionContext) => ctx.switchToHttp().getResponse<Response>();
@@ -21,6 +24,7 @@ export class AuthGuard implements CanActivate {
     private readonly jwt: JwtService,
     private readonly prisma: PrismaService,
     private readonly observe: ObserveTokens,
+    private readonly consoleAuth: ConsoleAuthService,
   ) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
@@ -28,10 +32,12 @@ export class AuthGuard implements CanActivate {
     if (this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, targets)) return true;
 
     const req = ctx.switchToHttp().getRequest<Request & { user?: AuthUser }>();
+    // Sent here by the Console Admin: its own session and permissions decide (docs/CONSOLE_ADMIN.md).
+    if (viaConsole(req)) return this.consoleAuth.allowManage(req, (req as Request & { route?: { path?: string } }).route?.path ?? req.path);
     const token = this.extractToken(req);
     if (!token) throw new UnauthorizedException('Not signed in');
 
-    let payload: { sub: string; purpose?: string; iat?: number; at?: number; as?: string };
+    let payload: { sub: string; purpose?: string; iat?: number; at?: number; as?: string; sl?: string };
     try {
       payload = await this.jwt.verifyAsync(token, { secret: config.jwtSecret });
     } catch {
@@ -46,6 +52,7 @@ export class AuthGuard implements CanActivate {
     // Compared in milliseconds (`at`); older tokens without it fall back to `iat` in seconds.
     const issuedAt = typeof payload.at === 'number' ? payload.at : (payload.iat ?? 0) * 1000;
     if (user.sessionsValidAfter && issuedAt <= user.sessionsValidAfter.getTime()) throw new UnauthorizedException('Session expired, sign in again');
+    if (await sampledgeEnded(this.prisma, payload)) throw new UnauthorizedException('Session expired, sign in again');
     const superAdmin = user.superAdmin && user.organization.platformOwner;
     req.user = { id: user.id, organizationId: user.organizationId, role: user.role, email: user.email, name: user.name, ...(superAdmin ? { superAdmin: true } : {}) };
     // "Login as" (src/auth/login-as.ts): never the Super Admin, never the person's own password or two-step sign-in.

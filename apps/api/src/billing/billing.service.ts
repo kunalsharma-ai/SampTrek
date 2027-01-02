@@ -149,7 +149,7 @@ export class BillingService {
     const s = await this.settings();
     const providers = s.onlineEnabled ? await this.providers() : [];
     const plans = (await this.prisma.plan.findMany({ where: { active: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] }))
-      .filter((p) => p.priceMonthly != null || p.priceYearly != null || p.id === o.subscription?.planId)
+      .filter((p) => (p.public && (p.priceMonthly != null || p.priceYearly != null)) || p.id === o.subscription?.planId)
       .map((p) => ({ id: p.id, code: p.code, name: p.name, description: p.description, priceLabel: p.priceLabel, currency: p.currency, priceMonthly: num(p.priceMonthly), priceYearly: num(p.priceYearly), maxUsers: p.maxUsers, maxProjects: p.maxProjects, mobileEnabled: p.mobileEnabled, features: p.features.length }));
     const invoices = await this.prisma.billingInvoice.findMany({ where: { organizationId: o.id }, orderBy: { createdAt: 'desc' }, take: 50, include: { plan: true } });
     const sub = o.subscription;
@@ -187,7 +187,7 @@ export class BillingService {
     const o = await this.org(orgId);
     if (o.platformOwner) throw new BadRequestException('The organisation that runs the server does not pay for a plan');
     const plan = await this.prisma.plan.findUnique({ where: { code: planCode } });
-    if (!plan || (!opts.anyPlan && !plan.active && plan.id !== o.subscription?.planId)) throw new BadRequestException('That plan is not offered');
+    if (!plan || (!opts.anyPlan && !(plan.active && plan.public) && plan.id !== o.subscription?.planId)) throw new BadRequestException('That plan is not offered');
     const price = opts.amount ?? this.priceOf(plan, interval);
     if (price == null) throw new BadRequestException(`The ${plan.name} plan has no ${interval === 'YEARLY' ? 'yearly' : 'monthly'} price`);
     const s = await this.settings();

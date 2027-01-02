@@ -1,6 +1,6 @@
 import { EntitlementsService } from '../super-admin/entitlements';
-import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Injectable, Logger, NotFoundException, Param, Patch, Post, Query, Res } from '@nestjs/common';
-import { Response } from 'express';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Injectable, Logger, NotFoundException, Param, Patch, Post, Query, Req, Res } from '@nestjs/common';
+import { Request, Response } from 'express';
 import { Organization, Prisma, Role, User } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { z } from 'zod';
@@ -170,9 +170,9 @@ export class PasswordController {
   @Post('change')
   @HttpCode(200)
   @Roles('ADMIN', 'PROJECT_MANAGER', 'SALES', 'VIEWER', 'CLIENT_USER', 'VENDOR_USER')
-  async change(@CurrentUser() u: AuthUser, @Body(new ZodPipe(changeSchema)) body: z.infer<typeof changeSchema>, @Res({ passthrough: true }) res: Response) {
+  async change(@CurrentUser() u: AuthUser, @Body(new ZodPipe(changeSchema)) body: z.infer<typeof changeSchema>, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const user = await this.passwords.change(u, body.currentPassword, body.newPassword);
-    const { token } = await this.session.start(user, res);
+    const { token } = await this.session.start(user, res, { sampledge: await this.session.sampledgeOf(req) });
     return { ok: true, token };
   }
 }
@@ -203,16 +203,16 @@ export class TeamController {
   async list(@CurrentUser() u: AuthUser) {
     const users = await this.prisma.user.findMany({
       where: { organizationId: u.organizationId, role: { in: STAFF } },
-      include: { ssoIdentities: { select: { provider: true } }, passwordTokens: { where: { purpose: 'invite', usedAt: null }, select: { expiresAt: true }, orderBy: { createdAt: 'desc' }, take: 1 } },
+      include: { ssoIdentities: { select: { provider: true } }, sampledge: { select: { userId: true } }, passwordTokens: { where: { purpose: 'invite', usedAt: null }, select: { expiresAt: true }, orderBy: { createdAt: 'desc' }, take: 1 } },
       orderBy: [{ active: 'desc' }, { name: 'asc' }],
     });
     return {
       emailConfigured: (await this.mail.status(u.organizationId)).configured,
       users: users.map((x) => ({
         id: x.id, name: x.name, email: x.email, role: x.role, department: x.department ?? null, designation: x.designation ?? null, active: x.active, canDeleteProjects: x.role === 'ADMIN' || x.canDeleteProjects,
-        status: !x.active ? 'deactivated' : x.passwordSetAt || x.ssoIdentities.length ? 'active' : 'invited',
+        status: !x.active ? 'deactivated' : x.passwordSetAt || x.ssoIdentities.length || x.sampledge ? 'active' : 'invited',
         inviteExpiresAt: x.passwordTokens[0]?.expiresAt ?? null,
-        lastLoginAt: x.lastLoginAt, mfaEnabled: !!x.mfaEnabledAt, sso: [...new Set(x.ssoIdentities.map((i) => i.provider))], createdAt: x.createdAt, isYou: x.id === u.id,
+        lastLoginAt: x.lastLoginAt, mfaEnabled: !!x.mfaEnabledAt, sso: [...new Set([...x.ssoIdentities.map((i) => i.provider), ...(x.sampledge ? ['sampledge'] : [])])], createdAt: x.createdAt, isYou: x.id === u.id,
       })),
     };
   }

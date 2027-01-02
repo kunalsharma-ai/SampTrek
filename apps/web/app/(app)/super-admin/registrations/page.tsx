@@ -27,8 +27,8 @@ export default function RegistrationsPage() {
   const approve = async (o: OrgSummary) => {
     setError(null); setNote(null);
     try {
-      const r = await post<{ invite: { emailed: boolean; inviteUrl: string } | null }>(`/super-admin/organizations/${o.id}/approve`, pick(o));
-      setNote(r.invite?.emailed ? { text: `${o.name} is approved. Its admin got an email to choose a password.` } : { text: `${o.name} is approved, but email is not set up on your organisation, so send this link to its admin yourself.`, url: r.invite?.inviteUrl });
+      const r = await post<{ invite: { emailed: boolean; problem: string | null; inviteUrl: string } | null }>(`/super-admin/organizations/${o.id}/approve`, pick(o));
+      setNote(r.invite?.emailed ? { text: `${o.name} is approved. Its admin got an email to choose a password.` } : { text: `${o.name} is approved, but the invitation email has not gone out. ${r.invite?.problem ?? ''} You can send this link to its admin yourself.`, url: r.invite?.inviteUrl });
       load();
     } catch (e) { setError(e); }
   };

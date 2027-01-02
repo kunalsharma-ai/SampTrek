@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { EntitlementsModule } from './super-admin/entitlements';
 import { SuperAdminModule } from './super-admin/super-admin.module';
+import { ConsoleModule } from './console/console.module';
+import { MasterModule } from './master/master.module';
 import { BillingModule } from './billing/billing.module';
 import { ScheduleModule } from '@nestjs/schedule';
 import { AuditModule } from './audit/audit.service';
@@ -66,6 +68,8 @@ import { MarketplaceModule } from './marketplace/catalogue.controller';
     EntitlementsModule,
     IntegrationsModule,
     SuperAdminModule,
+    ConsoleModule,
+    MasterModule,
     BillingModule,
     PushModule,
     AuthModule,

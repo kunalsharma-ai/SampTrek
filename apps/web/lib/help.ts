@@ -997,6 +997,8 @@ export const HELP: Record<string, HelpEntry> = {
 
 /** Turns /projects/abc123/x into the route key used above (/projects/[id]/x). */
 export function routeKey(path: string): string {
+  // The Console Admin shows the Super Admin pages under /console.
+  path = path.replace(/^\/console(?=\/|$)/, '/super-admin');
   const clean = path.split('?')[0].replace(/\/+$/, '') || '/';
   if (HELP[`page:${clean}`]) return clean;
   const parts = clean.split('/');

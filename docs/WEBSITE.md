@@ -12,6 +12,7 @@ The public website that explains SampTrek, rebuilt from scratch on 2027-01-02 (t
 | `/features`, `/features/<slug>` | Twelve feature pages, one per service, each with its own keyword cluster, sections, benefits, FAQ and related links |
 | `/security` | Respondent checks, role-based access demo, account and platform security, privacy, FAQ |
 | `/why-samptrek` | Conventional way vs SampTrek, ten reasons, what only SampTrek does |
+| `/pricing` | The plans and prices of the Master Console, with a comparison (PLANS_AND_PRICES.md) |
 | `/about` | About SampTrek, industry applications, four use cases, Samp family |
 | `/support` | Help & Support and contact (unchanged page) |
 | `/login`, `/register`, `/forgot-password`, `/set-password` | Sign-in pages in one shared frame (below) |

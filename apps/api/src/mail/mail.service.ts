@@ -41,7 +41,7 @@ export class MailService {
   }
 
   private transporter(s: SmtpConfig) {
-    const key = JSON.stringify([s.host, s.port, s.secure, s.user, s.pass]);
+    const key = JSON.stringify([s.host, s.port, s.secure, s.requireTls, s.user, s.pass]);
     let t = this.cached.get(key);
     if (!t) {
       if (this.cached.size > 50) this.cached.clear();
@@ -51,6 +51,7 @@ export class MailService {
         host: s.host,
         port: s.port,
         secure: s.secure, // SSL/TLS
+        requireTLS: s.requireTls,
         auth: {
           user: s.user, // the sending mailbox
           pass: s.pass,
@@ -75,10 +76,23 @@ export class MailService {
     const s = await this.integrations.smtp(mail.organizationId);
     if (this.transport) return this.transport(MailService.from(s?.from ?? 'reports@projexa.test', mail.fromName), mail);
     if (!s) throw new MailNotConfigured();
-    const r = await this.transporter(s).sendMail({ from: MailService.from(s.from, mail.fromName), replyTo: mail.replyTo ?? undefined, to: mail.to, subject: mail.subject, html: mail.html, text: mail.text, attachments: mail.attachments });
+    const r = await this.transporter(s).sendMail({ from: MailService.from(s.from, mail.fromName), replyTo: mail.replyTo ?? s.replyTo ?? undefined, to: mail.to, subject: mail.subject, html: mail.html, text: mail.text, attachments: mail.attachments });
     this.log.log(`Sent "${mail.subject}" to ${mail.to.length} recipient(s)`);
     return { messageId: r.messageId };
   }
+}
+
+/** What went wrong in our own words: mail servers sometimes repeat what they were sent. */
+export function mailProblem(e: unknown): string {
+  const { code, responseCode, message = '' } = (e ?? {}) as { code?: string; responseCode?: number; message?: string };
+  if (e instanceof MailNotConfigured) return 'Email sending is not set up.';
+  if (code === 'EAUTH') return 'The mail server did not accept the user name or password.';
+  if (code === 'ETLS' || /ssl|tls|wrong version number|certificate/i.test(message)) return 'An encrypted connection could not be made. Check the port and the encryption.';
+  if (code === 'EDNS' || /ENOTFOUND|EAI_AGAIN/.test(message)) return 'The mail server was not found. Check its name.';
+  if (code === 'ETIMEDOUT' || /timeout/i.test(message)) return 'The mail server did not answer in time.';
+  if (code === 'ESOCKET' || code === 'ECONNECTION' || code === 'ECONNREFUSED') return 'The mail server could not be reached.';
+  if (code === 'EENVELOPE') return 'The mail server refused the sender or the recipient.';
+  return responseCode ? `The mail server refused the email (code ${responseCode}).` : 'The email could not be sent.';
 }
 
 @Global()
