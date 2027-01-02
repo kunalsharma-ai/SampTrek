@@ -1,6 +1,6 @@
 'use client';
 import clsx from 'clsx';
-import { Activity, Bot, Building2, CreditCard, Crown, DatabaseBackup, Gauge, Layers, MessagesSquare, PlugZap, RadioTower, Store, UserPlus } from 'lucide-react';
+import { Globe2, Activity, Bot, Building2, CreditCard, Crown, DatabaseBackup, Gauge, Layers, MessagesSquare, PlugZap, RadioTower, Store, UserPlus } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useMe } from '@/components/me';
@@ -20,6 +20,7 @@ const TABS = [
   { href: '/super-admin/automation', label: 'Automation', icon: Bot },
   { href: '/super-admin/backups', label: 'Backups', icon: DatabaseBackup },
   { href: '/super-admin/status', label: 'Status page', icon: RadioTower },
+  { href: '/super-admin/website', label: 'Website & SEO', icon: Globe2 },
 ];
 
 /** Super Admin console (docs/SUPER_ADMIN.md): only the person who runs this server sees it. */

@@ -311,6 +311,12 @@ export const HELP: Record<string, HelpEntry> = {
     how: 'Choose the title and parts to show, post an incident when something is wrong and update it until it is resolved. Announce maintenance ahead of time.',
     where: 'Anyone can open /status without signing in. It never shows organisations, projects or people.',
   },
+  'page:/super-admin/website': {
+    title: 'Website & SEO',
+    what: 'How the public website (/home, /features, /security…) appears in Google, Bing and social apps: titles, descriptions, keywords, alt text, structured data, sitemap, robots.txt, redirects and analytics ids.',
+    how: 'Leave a field empty to keep the default shown in grey. Save; the website picks up changes within five minutes. Add Search Console and Bing codes, then submit /sitemap.xml there.',
+    where: 'Super Admin only. It changes only the public website, never the application.',
+  },
   'page:/status': {
     title: 'Status',
     what: 'Whether SampTrek is working right now, and its uptime over the last 90 days.',

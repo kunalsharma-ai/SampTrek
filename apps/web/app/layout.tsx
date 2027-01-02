@@ -9,11 +9,14 @@ import './motion-art.css';
 import './story.css';
 import './story-looks.css';
 import './fields.css';
+import './auth.css';
 
 export const metadata: Metadata = {
   title: 'SampTrek · Sampledge',
   description: 'SampTrek by Sampledge. Projects on track: research project management and fieldwork automation.',
   applicationName: 'SampTrek',
+  // The application itself stays out of search engines; website and sign-in pages opt in (lib/site-seo.ts).
+  robots: { index: false, follow: false },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

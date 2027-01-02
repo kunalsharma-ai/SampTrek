@@ -1,33 +1,58 @@
 # The SampTrek website
 
-The public page that explains SampTrek: `/home` (`app/home`). Signed-out visitors of the application's own address (`/`) are sent there; every other address still goes to sign in. A white-labelled address (Settings → Branding, custom domain) never shows it and goes to its own sign-in.
+The public website that explains SampTrek, rebuilt from scratch on 2027-01-02 (the earlier `/home` design was removed). Signed-out visitors of the application's own address (`/`) are sent to `/home`; every other application address still goes to sign in. A white-labelled address (Settings → Branding, custom domain) never shows the website and goes to its own sign-in.
 
-## Sections
+## Pages
 
-Header (Product, Features, How it works, Who it is for, Plans, Questions, Help; theme switch; Sign in; Create account while registration is open) → hero with a real dashboard screen and the moving live-fieldwork scene → the project's road (won bid to invoice) with four facts → real screens with tabs (moves on by itself until the visitor picks one) → problems it takes off your desk, each with an animated emblem → how it works in 10 steps → features (only live ones) → before and after → the Samp family (SampBidx, SampConnect, SampAudience, Supply360) → who it is for → plans → questions → closing call → footer.
+| Address | What it is for |
+|---|---|
+| `/home` | Hero "Turn every project into progress." with a real dashboard, capability ribbon, project-flow illustration (click a stage or a task), six USPs, before/after switch, the nine-step project journey with a screen that follows the scroll, capability explorer (what / how / problem / time saved / why better), security chapter with a who-sees-what demo, what's new, product tour, who it is for, Samp family, FAQ, closing call |
+| `/platform` | Platform overview: project road, capability explorer, all 13 capabilities in detail, "not in SampTrek yet", tour, Kanban board |
+| `/how-it-works` | The nine steps from sign-up to a closed project (HowTo structured data) |
+| `/features`, `/features/<slug>` | Twelve feature pages, one per service, each with its own keyword cluster, sections, benefits, FAQ and related links |
+| `/security` | Respondent checks, role-based access demo, account and platform security, privacy, FAQ |
+| `/why-samptrek` | Conventional way vs SampTrek, ten reasons, what only SampTrek does |
+| `/about` | About SampTrek, industry applications, four use cases, Samp family |
+| `/support` | Help & Support and contact (unchanged page) |
+| `/login`, `/register`, `/forgot-password`, `/set-password` | Sign-in pages in one shared frame (below) |
 
 ## Where things are
 
 | What | Where |
 |---|---|
-| All text | `lib/site-content.ts` (change the website here) |
-| Layout and behaviour | `components/site/site.tsx` |
-| Look | `app/home/site.css` (scoped to `.site`, dark and light follow the visitor's mode) |
-| Screens | `public/site/screens/*.webp`: real SampTrek pages at 1440×900, dark mode, captured from a local copy filled with an invented company. Retake after visible changes. |
-| Animation | `components/live-scene.tsx` (hero scene), `components/art.tsx` (emblems), `app/motion-art.css` |
-| Samp marks | `public/site/apps/*.svg` (from SampBidx), `public/brand/sampaudience/` |
+| All website text | `lib/site-content.ts` (features, USPs, steps, checks, capabilities, FAQ, feature pages) |
+| Page titles and descriptions | `lib/site-pages.ts` (site pages) and `FEATURE_PAGES` in `lib/site-content.ts`; Super Admin can override (docs/WEBSITE_SEO.md) |
+| Pages | `app/(site)/…` with the shared header, footer and motion in `app/(site)/layout.tsx` |
+| Look | `app/(site)/site.css`, scoped to `.st`, independent of the in-app themes |
+| Parts | `components/site/` (header, footer, parts, steps, tour, compare, flow demo, capability explorer, access demo, shield) |
+| Screens | `public/site/screens/*.webp`: real SampTrek pages (1920×1200, WebP q80), captured from a local copy filled with an invented company. Retake after visible changes. |
+| Social card | `public/site/og/samptrek-og.jpg` (1200×630) |
+| Fonts | `public/fonts/` with their OFL licences |
+
+## Design system
+
+- Colour chapters taken from the logo: night ink `#0c0a1d`, warm paper `#f7f2e8`, sun `#fee440`, candy `#f15bb5`, grape `#9b5de5`, sky `#0bc5ff`, mint `#00e0bd`. Each section has its own identity (bento USPs, switch rows, sticky scroll story, tab explorer, vault, sideways cards, numbered rows, editorial FAQ) so no card layout repeats everywhere.
+- Type: **Unbounded** (display and headings), **Schibsted Grotesk** (text, buttons), **Instrument Serif italic** (accent words), **Martian Mono** (labels, captions). None of the usual default fonts (Kunal, 2027-01-01).
+- Scale: hero `clamp(2.5rem, 6.4vw, 5.6rem)`, section `clamp(2rem, 4.4vw, 3.6rem)`, card titles 1.1–1.5rem, body 17px, captions 0.86rem, labels 0.7rem mono.
+- Screens always sit in a browser frame at their own 16:10 shape; nothing is drawn on top of them and no screen overlaps text.
+
+## Motion
+
+- Reveal on scroll (`data-rise`, IntersectionObserver), the hero word change, the hero screen flattening as it scrolls in (CSS scroll-driven, where supported), the scroll-following journey screen, tab cross-fades, the before/after flip, marquee ribbon, rotating shield, CTA colour wheel, hover lifts and arrow nudges.
+- Transform and opacity only; sections off screen pause their loops (`data-off`). Reduced motion turns it all off. Without JavaScript all content is visible.
+
+## Sign-in pages
+
+`app/(auth)/layout.tsx` wraps sign in, create account, forgot password and set password in `AuthFrame` (`components/auth-shell.tsx`): a dark showcase panel with a real screen and three true security points, and the form column on the visitor's theme. The panel stays mounted between these pages; its words cross-fade and the form slides out and in. All sign-in logic (SSO, two-step codes, registration steps, reset tokens) is unchanged. The SampConnect one-click pages still use `AuthShell`, which brings its own frame.
 
 ## Rules
 
-- Only features that are live in SampTrek; no customer names, no invented numbers. The small cards on pictures are examples and are hidden from screen readers.
-- Plans come from `GET /public/register` (the Super Admin's active plans and trial length). When registration is closed, the page offers Contact us (`/support#contact`) instead of Create account. A plan picked on the website starts selected on `/register?plan=<code>`.
-- Motion: one reveal per section, the hero headline, floating cards, the road light, the screen tabs. Transform and opacity only; reduced motion and Motion: Essential stop all of it.
+- Only features that are live in SampTrek; what was asked for but does not exist is listed under "Not in SampTrek yet" (subtasks, milestones as items, workload planning, budgets and expenses). No customer names, no invented numbers, no ratings or reviews, no certifications.
+- Security claims are checked against the code: bcrypt password hashes, http-only session cookies, two-step sign-in with lockout, SSO with PKCE, server-side role and plan checks, AES-256-GCM for integration keys and two-step secrets (backups when a passphrase is set), audit log, sign-out everywhere.
+- "Create account" shows while registration is open (`GET /public/register`), otherwise "Ask for access" (`/support#contact`).
 
 ## Keeping it light
 
-- No 3D library and no artwork images: the emblems and the hero scene are CSS and inline SVG.
-- `/home` first load is 137 kB of JavaScript (103 kB of it shared with every page). Only the hero screen loads at once; every other screen picture is lazy.
-- Sections that are off screen use `content-visibility: auto`, so the browser does not draw them until the visitor scrolls near.
-- Emblems, moving scenes and website sections pause every animation while they are off screen (an IntersectionObserver sets `data-on`), and the scene's SVG motion paths pause with them.
-- Animations move only `transform` and `opacity`. The page-stage glow inside the app runs three times and then rests; emblems use a handful of composited transforms. Auto-advancing tabs pause when the tab is hidden.
-- Appearance → Animation level → Essential, or the device's reduced-motion setting, stops all animation.
+- `/home` first load is 132 kB of JavaScript (104 kB shared with every page); pages are rendered on the server and refreshed every minute.
+- Only the first screen of a page loads at once; all other pictures are lazy, with width and height set so nothing shifts.
+- Three font files are preloaded; the rest load on use with `font-display: swap`.
