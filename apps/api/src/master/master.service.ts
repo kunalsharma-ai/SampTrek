@@ -17,6 +17,7 @@ import { SuperAdminService } from '../super-admin/super-admin.service';
 import type { ListKey } from './manifest';
 import { day, DAY, facts, has, offset, Page, paged, Query, Row, row, Section, table, whole, words } from './rows';
 import { MasterSections } from './sections';
+import { switches } from '../switches/switches';
 
 @Injectable()
 export class MasterService {
@@ -36,17 +37,20 @@ export class MasterService {
     try { await this.prisma.ping(); } catch { return { status: 'down', checks: [{ name: 'Database', ok: false, detail: 'No answer' }] }; }
     // The same limits as the public status page (status/status.service.ts).
     const late = await this.prisma.callbackDelivery.count({ where: { state: 'PENDING', nextAttemptAt: { lt: new Date(Date.now() - 15 * 60_000) } } });
-    const checks = [{ name: 'Database', ok: true }, { name: 'Callbacks to vendors', ok: late < CALLBACK_BACKLOG, detail: late ? `${late} waiting for more than 15 minutes` : undefined }];
+    // Closed on purpose: callbacks wait until it opens again, so nothing is wrong.
+    const waits = switches.closed;
+    const checks = [{ name: 'Database', ok: true }, { name: 'Callbacks to vendors', ok: waits || late < CALLBACK_BACKLOG, detail: late ? `${late} waiting for more than 15 minutes` : undefined }];
     return { status: checks.every((c) => c.ok) ? 'ok' : 'degraded', checks };
   }
 
   async stats() {
     const where = await this.clients();
     const soon = new Date(Date.now() + 14 * DAY);
-    const [orgs, pending, users, ticketsOpen, ticketsResolved, enquiriesNew] = await Promise.all([
+    const [orgs, pending, users, usersActive, ticketsOpen, ticketsResolved, enquiriesNew] = await Promise.all([
       this.prisma.organization.findMany({ where, select: { status: true, subscription: { select: { status: true, endsAt: true, trialEndsAt: true } } } }),
       this.prisma.organization.count({ where: { status: 'PENDING' } }),
       this.prisma.user.count({ where: { organization: where } }),
+      this.prisma.user.count({ where: { organization: where, active: true, lastSeenAt: { gte: new Date(Date.now() - 30 * DAY) } } }),
       this.prisma.supportTicket.count({ where: { status: { in: OPEN_TICKETS } } }),
       this.prisma.supportTicket.count({ where: { status: { notIn: OPEN_TICKETS } } }),
       this.prisma.websiteEnquiry.count({ where: { status: 'NEW' } }),
@@ -61,6 +65,7 @@ export class MasterService {
       clientsTotal: orgs.length, clientsActive: active, clientsSuspended: suspended, clientsInactive: orgs.length - active - suspended, clientsPendingApproval: pending,
       clientsTrial: live.filter((o) => o.status === 'ACTIVE' && o.subscription?.status === 'TRIAL').length,
       usersTotal: users,
+      usersActive,
       subscriptionsActive: subs.filter((s) => s.status !== 'TRIAL' && subscriptionLive(s)).length,
       subscriptionsExpiringSoon: subs.filter((s) => { const e = ends(s); return subscriptionLive(s) && !!e && e <= soon; }).length,
       subscriptionsExpired: subs.filter((s) => s.status !== 'CANCELLED' && !subscriptionLive(s)).length,
@@ -107,6 +112,8 @@ export class MasterService {
       this.prisma.organization.count({ where }),
       this.prisma.organization.findMany({ where, orderBy: [{ name: 'asc' }, { id: 'asc' }], skip: from, take: q.limit, select: { id: true, subscription: true } }),
     ]);
+    // The contact person: the first administrator.
+    const admins = await this.prisma.user.findMany({ where: { organizationId: { in: found.map((o) => o.id) }, role: 'ADMIN' }, orderBy: [{ active: 'desc' }, { createdAt: 'asc' }], select: { organizationId: true, email: true } });
     const byId = new Map((await this.admin.summary(found.map((o) => o.id))).map((o) => [o.id, o]));
     return paged(found.flatMap(({ id, subscription: full }) => {
       const o = byId.get(id);
@@ -114,7 +121,7 @@ export class MasterService {
       if (!o) return [];
       const own = (full?.limits ?? {}) as Record<string, number | string | null>;
       return [row(id, o.name, {
-        name: o.name, plan: s?.plan.name ?? 'No plan (every feature)', status: words(o.status), subscription: s ? (s.live || s.status === 'CANCELLED' ? words(s.status) : 'Expired') : null, endsAt: s ? (s.status === 'TRIAL' ? s.trialEndsAt : s.endsAt) : null,
+        name: o.name, email: admins.find((a) => a.organizationId === id)?.email, plan: s?.plan.name ?? 'No plan (every feature)', status: words(o.status), subscription: s ? (s.live || s.status === 'CANCELLED' ? words(s.status) : 'Expired') : null, endsAt: s ? (s.status === 'TRIAL' ? s.trialEndsAt : s.endsAt) : null,
         users: o.users, projects: o.projects, lastActiveAt: o.lastActiveAt, createdAt: o.createdAt,
         // What the forms start with.
         planId: full?.planId, subscriptionStatus: full?.status, termEnds: day(full?.endsAt), trialEnds: day(full?.trialEndsAt), phoneApp: full?.mobileEnabled ?? true, notes: full?.notes,

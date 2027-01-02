@@ -13,6 +13,7 @@ import { RoutingService } from './routing.service';
 import { ForecastMarketIn, forecastProject, marginFloorOf, marginRules, ProjectForecast } from './forecast';
 import { aggregate, countIf, dateOut, mdate, msBetween, numOut, percentileCont } from '../prisma/agg';
 import { cachesOn } from '../prisma/report-epoch';
+import { switches } from '../switches/switches';
 
 type Fetcher = (url: string, init: RequestInit) => Promise<{ status: number }>;
 
@@ -48,11 +49,12 @@ export class MonitorService {
   /** Every five minutes: evaluate every organisation that has live fieldwork or open alerts. */
   @Interval(5 * 60_000)
   async tick() {
+    if (switches.closed) return;
     if (!config.monitorEnabled || this.running) return;
     this.running = true;
     try {
       const orgs = await this.prisma.organization.findMany({
-        where: { OR: [{ projects: { some: { status: 'LIVE' } } }, { alerts: { some: { state: { not: 'RESOLVED' } } } }] },
+        where: { ...(switches.featureOff('monitor') ? { platformOwner: true } : {}), OR: [{ projects: { some: { status: 'LIVE' } } }, { alerts: { some: { state: { not: 'RESOLVED' } } } }] },
         select: { id: true },
       });
       for (const o of orgs) await this.evaluate(o.id);
@@ -324,7 +326,7 @@ export class MonitorService {
       await this.webhooks.emit(org, 'alert.opened', { alert: { id: a.id, rule: a.rule, severity: a.severity, title: a.title, detail: a.detail, autoAction: a.autoAction, firstSeenAt: a.firstSeenAt, project: a.project } });
       await this.push.alertOpened(org, a);
     }
-    if (orgRow.alertWebhookUrl && orgRow.alertWebhookSecret) {
+    if (switches.notices && orgRow.alertWebhookUrl && orgRow.alertWebhookSecret) {
       for (const c of created) await this.notify(c.id, orgRow.alertWebhookUrl, orgRow.alertWebhookSecret);
     }
     return { opened: created.length, updated, resolved: cleared.length, actions };

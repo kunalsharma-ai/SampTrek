@@ -17,6 +17,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { EntitlementsService } from './entitlements';
 import { LIMIT_MESSAGE, LimitDef, LIMITS } from './limits';
 import { esc, SuperAdminService } from './super-admin.service';
+import { switches } from '../switches/switches';
 
 /** "Close to the limit" starts at this share of it. */
 export const NEAR_SHARE = 0.8;
@@ -76,6 +77,7 @@ export class LimitAlertsService implements OnModuleInit {
 
   @Interval(3_600_000)
   async tick() {
+    if (!switches.notices) return;
     if (!config.limitAlertsEnabled || this.running) return;
     this.running = true;
     try {

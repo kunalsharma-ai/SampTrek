@@ -5,6 +5,7 @@ import { IntegrationsService, isPrivateAddress } from '../integrations/integrati
 import { PrismaService } from '../prisma/prisma.service';
 import { blockListOf, inList } from './fraud';
 import type { CheckResult } from './respondent-checks';
+import { switches } from '../switches/switches';
 
 /**
  * IP and proxy reputation (docs/FRAUD_CHECKS.md). Free sources only:
@@ -62,7 +63,7 @@ export class IpReputationService implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit() {
     if (process.env.IP_REPUTATION_SYNC === 'false' || process.env.NODE_ENV === 'test') return;
-    const run = () => this.syncAll().catch((e) => this.log.warn(`IP list refresh failed: ${(e as Error).message}`));
+    const run = () => { if (!switches.closed) void this.syncAll().catch((e) => this.log.warn(`IP list refresh failed: ${(e as Error).message}`)); };
     setTimeout(run, 15_000).unref();
     this.timer = setInterval(run, REFRESH_MS);
     this.timer.unref();

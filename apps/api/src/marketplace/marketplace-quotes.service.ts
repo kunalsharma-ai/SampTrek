@@ -20,6 +20,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { cleanNested, DraftBody, DraftNested, DraftPrice, DraftSelection, MarketplaceService, nestedCombos } from './marketplace.service';
 import { MARKETPLACE_AUDIENCES, MarketplaceAudience } from './pricing-engine';
 import { RateCardData } from './rate-card-import';
+import { switches } from '../switches/switches';
 
 const json = (v: unknown) => v as Prisma.InputJsonValue;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -235,6 +236,7 @@ export class MarketplaceQuotesService {
   /** Every minute: releases the next wave of launches whose rule says it is time (interval, or % of the last wave complete). */
   @Interval(60_000)
   async tick() {
+    if (switches.closed) return;
     if (this.ticking) return;
     this.ticking = true;
     try {

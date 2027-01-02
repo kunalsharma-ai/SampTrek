@@ -23,6 +23,7 @@ import { ZodPipe } from '../common/zod.pipe';
 import { PrismaService } from '../prisma/prisma.service';
 import { EntitlementsService, userFeatures } from '../super-admin/entitlements';
 import { nextSequence } from '../prisma/compat';
+import { switches } from '../switches/switches';
 
 const OPEN_KINDS: ChatChannelKind[] = ['GENERAL', 'ANNOUNCEMENTS', 'PROJECT'];
 /** What someone may do in chat besides reading Announcements and General. */
@@ -484,11 +485,14 @@ export class ChatService {
         if (!a || (e.kind === 'PROJECT' && !a.has('project_rooms')) || (e.kind === 'DIRECT' && !a.has('direct'))) return;
         sub.next({ type: e.type, data: e.data as object });
       });
+      // A switch of the Master Console changed: the browser connects again and is checked like anyone new.
+      const checked = switches.changed.subscribe(() => sub.complete());
       // Keeps proxies from closing a quiet connection.
       const ping = setInterval(() => sub.next({ type: 'ping', data: String(Date.now()) }), 25_000);
       return () => {
         closed = true;
         s.unsubscribe();
+        checked.unsubscribe();
         clearInterval(ping);
         const n = (this.online.get(u.id) ?? 1) - 1;
         if (n > 0) this.online.set(u.id, n);

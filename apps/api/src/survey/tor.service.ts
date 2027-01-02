@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { isIP } from 'net';
 import { PrismaService } from '../prisma/prisma.service';
+import { switches } from '../switches/switches';
 
 const DEFAULT_LIST_URL = 'https://check.torproject.org/torbulkexitlist';
 const REFRESH_MS = 6 * 60 * 60 * 1000;
@@ -18,7 +19,7 @@ export class TorService implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit() {
     if (process.env.TOR_EXIT_LIST_SYNC === 'false' || process.env.NODE_ENV === 'test') return;
-    const run = () => this.sync().catch((e) => this.log.warn(`TOR exit list refresh failed: ${(e as Error).message}`));
+    const run = () => { if (!switches.closed) void this.sync().catch((e) => this.log.warn(`TOR exit list refresh failed: ${(e as Error).message}`)); };
     setTimeout(run, 5_000).unref();
     this.timer = setInterval(run, REFRESH_MS);
     this.timer.unref();

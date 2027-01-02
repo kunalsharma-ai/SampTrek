@@ -7,6 +7,8 @@ import { CompanyOidcService } from '../company-sign-in/company-oidc';
 import { IdentityService } from '../company-sign-in/identity';
 import { ConsoleAuthService } from '../console/console-auth';
 import { EmailSetup } from '../console/email-setup';
+import { controlChangeSchema } from './controls';
+import { MasterControls } from './controls.service';
 import { emailSaveSchema, emailTestSchema } from './email';
 import { identityFindSchema, identityStateSchema } from './identity';
 import { oidcSaveSchema } from './oidc';
@@ -31,7 +33,7 @@ const launchBody = z.object({ admin: z.string().min(1).max(200) });
 @UseGuards(MasterGuard)
 @Controller('master/v1')
 export class MasterController {
-  constructor(private readonly master: MasterService, private readonly email: EmailSetup, private readonly oidc: CompanyOidcService, private readonly console: ConsoleAuthService, private readonly commands: MasterCommands, private readonly trials: MasterTrials, private readonly identity: IdentityService, private readonly plans: PlanCatalogue) {}
+  constructor(private readonly master: MasterService, private readonly email: EmailSetup, private readonly oidc: CompanyOidcService, private readonly console: ConsoleAuthService, private readonly commands: MasterCommands, private readonly trials: MasterTrials, private readonly identity: IdentityService, private readonly plans: PlanCatalogue, private readonly controls: MasterControls) {}
 
   private actor(req: MasterRequest): AuthUser {
     const c = req.master!;
@@ -47,6 +49,10 @@ export class MasterController {
   saveEmail(@Req() req: MasterRequest, @Body(new ZodPipe(emailSaveSchema)) b: z.infer<typeof emailSaveSchema>) { return this.email.save(this.actor(req), b.baseVersion, b.settings); }
   @Post('email/test') @HttpCode(200)
   testEmail(@Req() req: MasterRequest, @Body(new ZodPipe(emailTestSchema)) b: z.infer<typeof emailTestSchema>) { return this.email.test(this.actor(req), b.to); }
+
+  @Get('controls') @Header('Cache-Control', 'no-store') switchStatus() { return this.controls.status(); }
+  @Post('controls') @HttpCode(200) @Header('Cache-Control', 'no-store')
+  setSwitch(@Req() req: MasterRequest, @Body(new ZodPipe(controlChangeSchema)) b: z.infer<typeof controlChangeSchema>) { return this.controls.change(this.actor(req), req.master!.name, b); }
 
   @Get('oidc') @Header('Cache-Control', 'no-store') oidcStatus() { return this.oidc.status(); }
   @Post('oidc') @HttpCode(200)

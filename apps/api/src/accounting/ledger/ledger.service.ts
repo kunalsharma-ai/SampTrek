@@ -23,6 +23,7 @@ import { TallyLedger } from './tally';
 import { Ledger, LEDGER_LABEL, LEDGER_PROVIDERS, LedgerContext, LedgerProvider, LedgerSignInExpired } from './types';
 import { XeroLedger, xeroScopes, xeroTenants } from './xero';
 import { idsMatching } from '../../prisma/mongo-compat';
+import { switches } from '../../switches/switches';
 
 /**
  * Direct sync to Xero, QuickBooks Online and Tally Prime (docs/ACCOUNTING_SYNC.md). Xero and
@@ -314,6 +315,7 @@ export class LedgerService {
 
   @Interval(5 * 60_000)
   async tick() {
+    if (switches.closed) return;
     if (!config.ledgerSchedulerEnabled) return;
     const hourly = await idsMatching(this.prisma.ledgerConnection, { 'settings.hourly': true });
     const conns = await this.prisma.ledgerConnection.findMany({ where: { id: { in: hourly } }, select: { organizationId: true, provider: true, status: true } });

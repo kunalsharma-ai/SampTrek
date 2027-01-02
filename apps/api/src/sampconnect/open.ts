@@ -10,6 +10,7 @@
  * The account is found by SampConnect's externalOrgId + externalUserId only (the ids SampTrek sends it), never by
  * email, and never made here. The code, the reference and the key are never logged or put in an address.
  */
+import { switches } from '../switches/switches';
 import { Body, Controller, Get, HttpCode, Injectable, Logger, Post, Req, Res } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Organization, Prisma, User } from '@prisma/client';
@@ -250,6 +251,8 @@ export class SampConnectOpenService {
 
   /** The normal session for this person (or this app's own code first), then the home page. */
   private async startFor(user: Account, saved: Saved, res: Response, outcome: string) {
+    // A switch of the Master Console (docs/MASTER_CONSOLE.md): the sign-in page says so.
+    try { switches.refuseSignIn(user); } catch (e) { return res.redirect(303, `${web()}/login?sso_error=${encodeURIComponent((e as Error).message)}`); }
     if (user.mfaEnabledAt && !saved.twoStep) {
       // Their two-step sign-in here, as after Google, Microsoft or Zoho: the sign-in page asks for the code.
       this.session.setMfaCookie(res, await this.session.mfaToken(user.id, 'sampconnect'));

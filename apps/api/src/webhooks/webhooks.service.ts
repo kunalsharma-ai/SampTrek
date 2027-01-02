@@ -11,6 +11,7 @@ import { hmacSha256, randomToken } from '../common/crypto';
 import { ZodPipe } from '../common/zod.pipe';
 import { PrismaService } from '../prisma/prisma.service';
 import { EVENT_NAMES, WEBHOOK_EVENTS, WebhookEvent } from './webhook.events';
+import { switches } from '../switches/switches';
 
 export type WebhookFetcher = (url: string, init: { method: string; headers: Record<string, string>; body: string; redirect: 'manual'; signal: AbortSignal }) => Promise<{ status: number }>;
 
@@ -61,6 +62,7 @@ export class WebhooksService {
 
   @Interval(5000)
   async tick() {
+    if (switches.closed) return;
     if (!config.callbackWorkerEnabled || this.running) return;
     this.running = true;
     try {
@@ -75,7 +77,7 @@ export class WebhooksService {
   /** Send due deliveries. Rows are claimed with a guarded update so parallel workers never double-send. */
   async processDue(limit = 25): Promise<number> {
     const due = await this.prisma.webhookDelivery.findMany({
-      where: { state: { in: ['PENDING', 'RETRY_SCHEDULED'] }, nextAttemptAt: { lte: new Date() } },
+      where: { state: { in: ['PENDING', 'RETRY_SCHEDULED'] }, nextAttemptAt: { lte: new Date() }, ...switches.orgsWith('developers') },
       include: { endpoint: { select: { url: true, secret: true, active: true } } },
       orderBy: { nextAttemptAt: 'asc' },
       take: limit,

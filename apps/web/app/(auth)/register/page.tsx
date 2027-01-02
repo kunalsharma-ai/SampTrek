@@ -8,7 +8,7 @@ import { AuthField, EMAIL_RE, type FieldState } from '@/components/auth-field';
 import { LogoLoader } from '@/components/logo-loader';
 import { LegalConsent, useSampConnectLegal } from '@/components/sampconnect-legal';
 import { ErrorBox } from '@/components/ui';
-import { ApiError, get, post } from '@/lib/api';
+import { ApiError, get, post, switchedOff } from '@/lib/api';
 import { money } from '@/lib/plans';
 
 interface PlanChoice { id: string; code: string; name: string; description: string | null; priceLabel: string | null; currency: string; priceMonthly: number | null; priceYearly: number | null; highlighted: boolean }
@@ -92,7 +92,7 @@ export default function RegisterPage() {
       });
       setDone(true);
     } catch (err) {
-      setError(err instanceof TypeError ? new Error('Can’t reach SampTrek. Check your internet connection and try again.') : err instanceof ApiError && err.status >= 500 ? new Error('SampTrek is having trouble right now. Try again in a moment.') : err);
+      setError(err instanceof TypeError ? new Error('Can’t reach SampTrek. Check your internet connection and try again.') : err instanceof ApiError && err.status >= 500 && !switchedOff(err) ? new Error('SampTrek is having trouble right now. Try again in a moment.') : err);
       shake();
       setF((x) => ({ ...x, answer: '' }));
       setTouched((t) => ({ ...t, answer: false }));

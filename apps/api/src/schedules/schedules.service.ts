@@ -16,6 +16,7 @@ import { GroupBy, ReportsService } from '../reports/reports.service';
 import { renderReportPdf } from '../pdf/report-pdf';
 import { renderEmail, toCsv } from './report-email';
 import { describe, nextRunAt, Period, PERIODS, periodRange, REPORT_GROUP, ReportKind, REPORTS, scheduleSchema, ScheduleInput } from './schedule.rules';
+import { switches } from '../switches/switches';
 
 const MAX_SCHEDULES = 50;
 const GROUP = REPORT_GROUP;
@@ -36,6 +37,7 @@ export class SchedulesService {
 
   @Interval(60_000)
   async tick() {
+    if (!switches.notices) return;
     if (!config.reportSchedulerEnabled || this.running) return;
     this.running = true;
     try {
@@ -52,7 +54,7 @@ export class SchedulesService {
    * guarded update, so two API instances never send the same email twice.
    */
   async runDue(now = new Date()): Promise<number> {
-    const due = await this.prisma.reportSchedule.findMany({ where: { active: true, nextRunAt: { lte: now } }, orderBy: { nextRunAt: 'asc' }, take: 20 });
+    const due = await this.prisma.reportSchedule.findMany({ where: { active: true, nextRunAt: { lte: now }, ...switches.orgsWith('reports') }, orderBy: { nextRunAt: 'asc' }, take: 20 });
     let sent = 0;
     for (const s of due) {
       const claimed = await this.prisma.reportSchedule.updateMany({ where: { id: s.id, active: true, nextRunAt: s.nextRunAt }, data: { nextRunAt: nextRunAt(s, now), lastRunAt: now } });
@@ -227,6 +229,7 @@ export class SchedulesController {
     try {
       const brand = await this.branding.brand(u.organizationId);
       await this.mail.send({
+        account: true,
         organizationId: u.organizationId,
         to: [u.email],
         subject: `${brand.appName} test email`,

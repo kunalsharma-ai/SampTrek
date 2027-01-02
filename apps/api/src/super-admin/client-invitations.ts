@@ -13,6 +13,7 @@ import { mailProblem, MailService } from '../mail/mail.service';
 import { PasswordService } from '../auth/password.service';
 import { companyStartUrl } from '../auth/sampledge';
 import { PrismaService } from '../prisma/prisma.service';
+import { switches } from '../switches/switches';
 
 const MIN = 60_000;
 /** Waits after each failed try: about a day in all, well inside the 72 hours the link works. */
@@ -64,6 +65,7 @@ export class ClientInvitations {
     const how = own ? 'Open it with your Sampledge account.' : 'Choose a password to start (the link works for 72 hours).';
     try {
       await this.mail.send({
+        account: true,
         organizationId: (await this.integrations.ownerId())!,
         to: [inv.to],
         subject: `Your SampTrek workspace for ${org} is ready`.replace(/[\r\n]+/g, ' '),
@@ -94,6 +96,7 @@ export class ClientInvitations {
 
   @Interval(MIN)
   async tick() {
+    if (switches.closed) return;
     if (!config.callbackWorkerEnabled || this.running) return;
     this.running = true;
     try { await this.retryDue(); } catch (e) { this.log.error(`Invitations failed: ${(e as Error).message}`); } finally { this.running = false; }

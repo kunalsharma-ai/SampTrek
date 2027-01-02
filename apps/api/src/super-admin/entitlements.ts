@@ -14,6 +14,7 @@ import { createHash } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { effectiveLimits, LIMIT_MESSAGE, LimitKey, Limits, LIMITS, monthStart, NO_LIMITS, TrafficAction } from './limits';
 import { AccessMode, ACCESS_MODES, adminControllable, FEATURES, featureDef, MOBILE_FEATURE_KEYS } from './features';
+import { switches } from '../switches/switches';
 
 const STAFF_ROLES: Role[] = ['ADMIN', 'PROJECT_MANAGER', 'SALES', 'VIEWER'];
 
@@ -126,9 +127,17 @@ export function orgFeatures(org: OrgForFeatures, now = new Date()): OrgFeatures 
   };
 }
 
+/** orgFeatures without what the Master Console switched off for every client (switches/switches.ts). The plan is not changed. */
+export function openFeatures(org: OrgForFeatures, now = new Date()): OrgFeatures {
+  const o = orgFeatures(org, now);
+  if (org.platformOwner) return o;
+  const open = (keys: Set<string>) => new Set([...keys].filter((k) => !switches.featureOff(k)));
+  return { ...o, web: open(o.web), mobile: open(o.mobile) };
+}
+
 /** What the person may use, ignoring role (the API's @Roles already checks roles). */
 export function userGrants(org: OrgForFeatures, user: UserForFeatures, now = new Date()) {
-  const o = orgFeatures(org, now);
+  const o = openFeatures(org, now);
   const access = readFeatureAccess(org.featureAccess);
   const off = new Set(user.featuresOff ?? []);
   for (const [key, rule] of Object.entries(access)) if (!accessAllows(rule, user)) off.add(key);
@@ -172,7 +181,7 @@ export class EntitlementsService {
   }
 
   async forOrg(orgId: string) {
-    return orgFeatures(await this.loadOrg(orgId));
+    return openFeatures(await this.loadOrg(orgId));
   }
 
   async forUser(userId: string): Promise<Features> {

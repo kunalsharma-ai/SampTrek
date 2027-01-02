@@ -10,6 +10,7 @@ import { StatusModule } from '../status/status.service';
 import { SuperAdminModule } from '../super-admin/super-admin.module';
 import { MasterActions } from './actions';
 import { MasterCommands } from './commands.service';
+import { MasterControls } from './controls.service';
 import { MasterController } from './master.controller';
 import { MasterGuard } from './master.guard';
 import { MasterService } from './master.service';
@@ -18,6 +19,6 @@ import { MasterTrials } from './trials.service';
 
 @Module({
   imports: [AuthModule, BackupsModule, BillingModule, CompanySignInModule, ConsoleModule, MarketplaceModule, SampConnectModule, StatusModule, SuperAdminModule],
-  controllers: [MasterController], providers: [MasterGuard, MasterSections, MasterService, MasterActions, MasterCommands, MasterTrials],
+  controllers: [MasterController], providers: [MasterGuard, MasterSections, MasterService, MasterActions, MasterCommands, MasterControls, MasterTrials],
 })
 export class MasterModule {}

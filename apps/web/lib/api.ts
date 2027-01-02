@@ -14,6 +14,9 @@ export class ApiError extends Error {
   }
 }
 
+/** SampTrek is closed or in maintenance from the Master Console (docs/MASTER_CONSOLE.md): the error carries its message for people. */
+export const switchedOff = (e: ApiError) => ['APP_CLOSED', 'MAINTENANCE'].includes(e.code ?? '');
+
 /**
  * Super Admin feature switches (docs/SUPER_ADMIN.md): every response carries X-Features-Version.
  * When it changes, the app reloads what this person may use, so a switch applies at once.
@@ -118,6 +121,8 @@ export async function api<T = unknown>(path: string, init: RequestInit & { json?
         window.location.href = '/';
       } else window.location.href = '/login';
     }
+    // Closed or in maintenance from the Master Console: the page with its message (middleware.ts). Open pages such as sign-in and surveys show it themselves.
+    if (res.status === 503 && ['APP_CLOSED', 'MAINTENANCE'].includes(data?.code) && path === '/auth/me' && typeof window !== 'undefined' && !inConsole()) window.location.href = '/paused';
     // The organization requires two-step sign-in and this person has not set it up yet.
     if (res.status === 403 && data?.code === 'MFA_SETUP_REQUIRED' && typeof window !== 'undefined' && window.location.pathname !== '/account/security') {
       window.location.href = '/account/security';

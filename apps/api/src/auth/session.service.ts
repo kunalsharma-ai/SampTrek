@@ -6,6 +6,7 @@ import { config } from '../common/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { BLOCK_MESSAGE } from '../super-admin/entitlements';
 import { SAMPLEDGE_SUSPENDED, sampledgeBlocked } from './sampledge';
+import { switches } from '../switches/switches';
 
 /** Cookie that carries the in-between token when sign-in came back from Google, Microsoft or Zoho. */
 export const MFA_COOKIE = 'projexa_mfa';
@@ -24,15 +25,18 @@ export class SessionService {
 
   /**
    * `method` is recorded with the sign-in in the audit log (e.g. "sampconnect" for one-click opening).
+   * `renew` is for someone who is signed in already.
    * `sampledge` is the SampledgeSession this one belongs to and ends with.
    */
-  async start(user: User & { organization: Organization }, res: Response, opts: { method?: string; sampledge?: string } = {}) {
+  async start(user: User & { organization: Organization }, res: Response, opts: { method?: string; sampledge?: string; renew?: boolean } = {}) {
     // Taken before the checks, so whatever ends this person's sessions in the meantime ends this one too.
     const at = Date.now();
     // Super Admin: organisations waiting for approval or paused cannot sign in (docs/SUPER_ADMIN.md).
     if (!user.organization.platformOwner && user.organization.status !== 'ACTIVE') {
       throw new UnauthorizedException(user.organization.status === 'PENDING' ? BLOCK_MESSAGE.ORG_PENDING : BLOCK_MESSAGE.ORG_SUSPENDED);
     }
+    // The switches of the Master Console. A fresh session for someone who is signed in is no new sign-in.
+    if (!opts.renew) switches.refuseSignIn(user);
     if (await sampledgeBlocked(this.prisma, user.id)) throw new UnauthorizedException(SAMPLEDGE_SUSPENDED);
     let returnTo: string | null = null;
     if (opts.sampledge) {

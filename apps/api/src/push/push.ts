@@ -15,6 +15,7 @@ import { AllowWithoutMfa, CurrentUser, EDITORS, Roles } from '../auth/decorators
 import { ZodPipe } from '../common/zod.pipe';
 import { IntegrationsService } from '../integrations/integrations.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { switches } from '../switches/switches';
 
 export const PUSH_CATEGORIES = [
   { key: 'alerts', label: 'Fieldwork alerts', hint: 'Projects you manage: stalled, behind pace, quality spikes', staff: true },
@@ -85,6 +86,7 @@ export class PushService {
 
   /** Sends to the phones of these people that want this category. */
   async notify(userIds: (string | null | undefined)[], category: PushCategory, m: PushMessage): Promise<number> {
+    if (!switches.notices) return 0;
     try {
       const ids = [...new Set(userIds.filter((x): x is string => !!x))];
       if (!ids.length) return 0;
@@ -170,7 +172,7 @@ export class PushService {
   /** Task reminders that came due since the last check, once each. */
   async taskReminders(now = new Date()) {
     const due = await this.prisma.task.findMany({
-      where: { remindAt: { lte: now }, remindPushedAt: null, assigneeId: { not: null }, status: { in: ['OPEN', 'IN_PROGRESS'] } },
+      where: { remindAt: { lte: now }, remindPushedAt: null, assigneeId: { not: null }, status: { in: ['OPEN', 'IN_PROGRESS'] }, ...switches.orgsWith('tasks') },
       select: { id: true, title: true, assigneeId: true, dueAt: true, project: { select: { projectCode: true } } },
       take: 200,
     });
@@ -190,6 +192,7 @@ export class PushService {
 
   @Interval(60_000)
   async tick() {
+    if (!switches.notices) return;
     if (process.env.PUSH_SCHEDULER_ENABLED === 'false' || this.running) return;
     this.running = true;
     try {

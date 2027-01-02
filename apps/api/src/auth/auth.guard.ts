@@ -14,6 +14,7 @@ import { ConsoleAuthService } from '../console/console-auth';
 import { viaConsole } from '../console/manage-path';
 import { sampledgeEnded } from './sampledge';
 import { LOGIN_AS_BLOCKED } from './login-as';
+import { switches } from '../switches/switches';
 
 const res0 = (ctx: ExecutionContext) => ctx.switchToHttp().getResponse<Response>();
 
@@ -53,6 +54,8 @@ export class AuthGuard implements CanActivate {
     const issuedAt = typeof payload.at === 'number' ? payload.at : (payload.iat ?? 0) * 1000;
     if (user.sessionsValidAfter && issuedAt <= user.sessionsValidAfter.getTime()) throw new UnauthorizedException('Session expired, sign in again');
     if (await sampledgeEnded(this.prisma, payload)) throw new UnauthorizedException('Session expired, sign in again');
+    // The switches of the Master Console (docs/MASTER_CONSOLE.md).
+    switches.refuse(user, issuedAt);
     const superAdmin = user.superAdmin && user.organization.platformOwner;
     req.user = { id: user.id, organizationId: user.organizationId, role: user.role, email: user.email, name: user.name, ...(superAdmin ? { superAdmin: true } : {}) };
     // "Login as" (src/auth/login-as.ts): never the Super Admin, never the person's own password or two-step sign-in.

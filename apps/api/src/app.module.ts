@@ -59,11 +59,13 @@ import { VendorsModule } from './vendors/vendors.controller';
 import { StoryModule } from './story/story';
 import { GreetingsModule } from './greetings/greetings';
 import { MarketplaceModule } from './marketplace/catalogue.controller';
+import { SwitchesModule } from './switches/switches';
 
 @Module({
   imports: [
     ScheduleModule.forRoot(),
     PrismaModule,
+    SwitchesModule,
     AuditModule,
     EntitlementsModule,
     IntegrationsModule,

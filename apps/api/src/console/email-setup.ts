@@ -94,7 +94,7 @@ export class EmailSetup {
     let timer: NodeJS.Timeout | undefined;
     const late = new Promise<never>((_, no) => { timer = setTimeout(() => no(Object.assign(new Error('late'), { code: 'ETIMEDOUT' })), TEST_MS); });
     const text = 'Email sending from SampTrek works. You can close this message.';
-    const sent = this.mail.send({ organizationId: await this.auth.ownerOrg(), to: [to], subject: 'SampTrek test email', text, html: `<p>${text}</p>` });
+    const sent = this.mail.send({ account: true, organizationId: await this.auth.ownerOrg(), to: [to], subject: 'SampTrek test email', text, html: `<p>${text}</p>` });
     const problem = await Promise.race([sent, late]).then(() => null, mailProblem).finally(() => clearTimeout(timer));
     const message = problem ?? `Accepted by ${now.host}`;
     await this.integrations.recordPlatformTest('smtp', !problem, message);

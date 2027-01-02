@@ -5,6 +5,7 @@ import { Request, Response } from 'express';
 import { sha256 } from '../common/crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { ApiScope, looksLikeApiKey } from './api-keys';
+import { switches } from '../switches/switches';
 
 export const API_SCOPE = 'apiScope';
 /** The permission a public API route needs. Routes without it only need a valid key. */
@@ -59,10 +60,11 @@ export class ApiKeyGuard implements CanActivate {
     const raw = header?.startsWith('Bearer ') ? header.slice(7).trim() : (req.headers['x-api-key'] as string | undefined)?.trim();
     if (!looksLikeApiKey(raw)) throw new UnauthorizedException('Send an API key as "Authorization: Bearer pjx_..." or "X-API-Key: pjx_..."');
 
-    const key = await this.prisma.apiKey.findUnique({ where: { keyHash: sha256(raw) } });
+    const key = await this.prisma.apiKey.findUnique({ where: { keyHash: sha256(raw) }, include: { organization: { select: { platformOwner: true } } } });
     if (!key || key.revokedAt) throw new UnauthorizedException('This API key is not valid or was revoked');
     if (key.expiresAt && key.expiresAt.getTime() <= Date.now()) throw new UnauthorizedException('This API key has expired');
 
+    switches.refuseOrg(key.organization);
     // Super Admin: a paused organisation, or one whose plan has no API, cannot use its keys.
     if (!(await this.entitlements.orgAllows(key.organizationId, 'developers'))) {
       throw new ForbiddenException({ statusCode: 403, code: 'FEATURE_DISABLED', feature: 'developers', message: 'The public API is not part of this organisation’s plan, or its access is paused.' });
@@ -78,6 +80,10 @@ export class ApiKeyGuard implements CanActivate {
 
     const scope = this.reflector.getAllAndOverride<ApiScope | undefined>(API_SCOPE, [ctx.getHandler(), ctx.getClass()]);
     if (scope && !key.scopes.includes(scope)) throw new ForbiddenException(`This key needs the ${scope} permission`);
+
+    // A feature that the Master Console switched off for every client is closed here too.
+    const area = scope === 'marketplace:read' ? 'marketplace' : scope === 'finance:read' ? (/bills/.test(req.path) ? 'payables' : 'invoices') : scope ? 'projects' : null;
+    if (area && !key.organization.platformOwner && switches.featureOff(area)) throw new ForbiddenException({ statusCode: 403, code: 'FEATURE_DISABLED', feature: area, message: 'This part of SampTrek is switched off at the moment.' });
 
     // Cheap "last used": write at most once a minute per key.
     if (!key.lastUsedAt || Date.now() - key.lastUsedAt.getTime() > 60_000) {

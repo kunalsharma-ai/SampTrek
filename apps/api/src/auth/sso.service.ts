@@ -15,6 +15,7 @@ import { IntegrationsService } from '../integrations/integrations.service';
 import { Discovery, Http, identityOf, OidcError, pkce, PROVIDER_LABEL, SSO_PROVIDERS, SsoProvider, verifyIdToken, ZOHO_ACCOUNTS_HOSTS } from './oidc';
 import { SessionService } from './session.service';
 import { unlinkSampledge } from './sampledge';
+import { SwitchedOff } from '../switches/switches';
 
 export interface SsoConfig { providers: Record<SsoProvider, boolean>; domains: string[]; microsoftTenantId: string | null; ssoOnly: boolean }
 export const ssoConfigOf = (v: unknown): SsoConfig => {
@@ -188,8 +189,8 @@ export class SsoService {
       const out = await this.session.start(user, res);
       return { url: `${web()}${out.home}`, mobile: false };
     } catch (e) {
-      const msg = e instanceof SsoFailure ? e.message : e instanceof OidcError ? `Sign-in could not be verified (${e.message}).` : 'Sign-in failed. Try again, or use your email and password.';
-      if (!(e instanceof SsoFailure)) this.log.warn(`SSO ${p} failed: ${(e as Error).message}`);
+      const msg = e instanceof SsoFailure || e instanceof SwitchedOff ? e.message : e instanceof OidcError ? `Sign-in could not be verified (${e.message}).` : 'Sign-in failed. Try again, or use your email and password.';
+      if (!(e instanceof SsoFailure || e instanceof SwitchedOff)) this.log.warn(`SSO ${p} failed: ${(e as Error).message}`);
       if (mobile) return { url: withQuery(mobile.r, { error: msg }), mobile: true };
       return { url: `${web()}/login?sso_error=${encodeURIComponent(msg)}`, mobile: false };
     }
