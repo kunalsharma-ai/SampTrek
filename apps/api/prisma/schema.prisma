@@ -442,6 +442,7 @@ model User {
   tourOutcome        String?
   tourAt             DateTime?
   ssoIdentities      SsoIdentity[]
+  sampledge          SampledgeLink?
   /// When the person last chose a password. Null for someone invited who has not set one yet.
   passwordSetAt      DateTime?
   lastLoginAt        DateTime?
@@ -3451,4 +3452,88 @@ model ClientInvitation {
 
   @@index([status, nextAttemptAt])
   @@index([createdAt])
+}
+
+/// The one OpenID Connect server of the company itself, for "Continue with ..." on the sign-in page (docs/COMPANY_SIGN_IN.md).
+/// One row, id "company". Each organisation's own Google, Microsoft or Zoho sign-in is Organization.ssoConfig.
+model CompanyOidc {
+  id              String    @id @map("_id")
+  enabled         Boolean   @default(false)
+  issuer          String
+  clientId        String
+  /// Encrypted (MFA_ENCRYPTION_KEY)
+  clientSecret    String
+  /// [{ id, name }]
+  buttons         Json
+  rev             Int       @default(1)
+  lastTestAt      DateTime?
+  lastTestOk      Boolean?
+  lastTestMessage String?
+  updatedAt       DateTime  @updatedAt
+}
+
+/// A sign-in under way: the check values of one browser, then who came back. Used once; the id is the hash of a cookie.
+model CompanyOidcStep {
+  id        String   @id @map("_id")
+  data      Json
+  tries     Int      @default(0)
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
+
+/// The newest sign-ins through the company's server, for its settings page. Older ones are removed.
+model CompanyOidcEvent {
+  id     String   @id @default(cuid()) @map("_id")
+  at     DateTime @default(now())
+  email  String?
+  button String?
+  /// signed-in | refused
+  result String
+  detail String?
+
+  @@index([at])
+}
+
+/// Which Sampledge account opens this user (docs/COMPANY_SIGN_IN.md). One per user; one person may have a user in several organisations.
+model SampledgeLink {
+  userId     String   @id @map("_id")
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Hash of issuer and subject (SampledgePerson.id)
+  person     String
+  issuer     String
+  subject    String
+  /// As it was at the last sign-in. Only shown, never used to find anyone.
+  email      String?
+  lastUsedAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+
+  @@index([person])
+}
+
+/// Someone suspended, or active again, in all applications at once. Kept also when nobody here is linked yet.
+model SampledgePerson {
+  id      String   @id @map("_id")
+  blocked Boolean
+  /// Time of the newest message; older ones are ignored.
+  at      DateTime
+}
+
+/// A sign-in that came from a Sampledge account. Deleting the row ends it.
+model SampledgeSession {
+  id        String   @id @default(cuid()) @map("_id")
+  person    String
+  /// The session on the identity server
+  sid       String?
+  /// Encrypted (MFA_ENCRYPTION_KEY); only for signing out there
+  idToken   String
+  logoutUrl String?
+  returnTo  String?
+  userId    String?
+  expiresAt DateTime
+
+  @@index([person])
+  @@index([sid])
+  @@index([userId])
+  @@index([expiresAt])
 }

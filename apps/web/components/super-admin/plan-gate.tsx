@@ -1,7 +1,7 @@
 'use client';
 import { CreditCard, Lock, PauseCircle } from 'lucide-react';
 import Link from 'next/link';
-import { post } from '@/lib/api';
+import { signOut } from '@/lib/api';
 
 const LABEL: Record<string, string> = {
   dashboard: 'The command center', copilot: 'The AI copilot', projects: 'Projects', 'projects.create': 'Creating projects', tasks: 'Tasks', requests: 'Requests',
@@ -41,7 +41,7 @@ export function PlanBlocked({ block, admin }: { block: string; admin?: boolean }
       <div className="mt-5 flex flex-wrap justify-center gap-2">
         {renew && <Link href="/settings/subscription" className="btn-primary"><CreditCard className="h-4 w-4" />Renew now</Link>}
         <Link href={typeof window !== 'undefined' && window.location.pathname.startsWith('/portal') ? '/portal/account' : '/account/security'} className="btn-ghost">Account security</Link>
-        <button className="btn-ghost" onClick={async () => { await post('/auth/logout'); window.location.href = '/login'; }}>Sign out</button>
+        <button className="btn-ghost" onClick={async () => { window.location.href = (await signOut()) ?? '/login'; }}>Sign out</button>
       </div>
     </div>
   );

@@ -10,6 +10,7 @@ import * as bcrypt from 'bcryptjs';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser } from '../auth/auth.types';
 import { PasswordService } from '../auth/password.service';
+import { companyStartUrl } from '../auth/sampledge';
 import { randomToken } from '../common/crypto';
 import { ClientInvitations } from './client-invitations';
 import { CATALOG, isExtraAiKind } from '../integrations/catalog';
@@ -335,8 +336,8 @@ export class SuperAdminService {
 
   /** Invitation link for the first admin, emailed once with the server's email settings. It also works when copied. */
   private async inviteAdmin(userId: string, u: AuthUser | null) {
-    const admin = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, include: { organization: true } });
-    const link = await this.passwords.issue(admin, 'invite', u?.id ?? null);
+    const admin = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, include: { organization: true, sampledge: true } });
+    const link = admin.sampledge ? { url: companyStartUrl(admin.email) } : await this.passwords.issue(admin, 'invite', u?.id ?? null);
     const emailed = await this.invitations.sendNow(admin.organizationId, link.url);
     return { emailed, problem: emailed ? null : await this.invitations.problem(admin.organizationId), inviteUrl: link.url };
   }

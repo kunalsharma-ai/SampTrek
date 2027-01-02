@@ -36,7 +36,7 @@ export function providerSettings(p: SsoProvider, env: Record<string, string | un
   }
 }
 
-export interface Discovery { issuer: string; authorization_endpoint: string; token_endpoint: string; jwks_uri: string; userinfo_endpoint?: string }
+export interface Discovery { issuer: string; authorization_endpoint: string; token_endpoint: string; jwks_uri: string; userinfo_endpoint?: string; end_session_endpoint?: string }
 export type Http = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => Promise<{ status: number; json(): Promise<unknown> }>;
 
 export const b64url = (b: Buffer | string) => Buffer.from(b).toString('base64url');
@@ -48,10 +48,10 @@ export function pkce() {
 
 export class OidcError extends Error {}
 
-export interface IdClaims { iss: string; aud: string | string[]; sub: string; exp: number; iat?: number; nonce?: string; email?: string; email_verified?: boolean | string; preferred_username?: string; tid?: string; oid?: string; name?: string }
+export interface IdClaims { iss: string; aud: string | string[]; sub: string; exp: number; iat?: number; nonce?: string; sid?: string; email?: string; email_verified?: boolean | string; preferred_username?: string; tid?: string; oid?: string; name?: string }
 
-/** Verifies an RS256 id_token and its standard claims. `issuer` may contain {tenantid} (Microsoft multi-tenant). */
-export function verifyIdToken(token: string, keys: (JsonWebKey & { kid?: string })[], o: { issuer: string; audience: string; nonce: string; now?: number }): IdClaims {
+/** Verifies the RS256 signature, issuer, audience and expiry of a token. `issuer` may contain {tenantid} (Microsoft multi-tenant). */
+export function verifyJwt(token: string, keys: (JsonWebKey & { kid?: string })[], o: { issuer: string; audience: string; now?: number }): IdClaims {
   const parts = token.split('.');
   if (parts.length !== 3) throw new OidcError('Malformed id_token');
   const header = JSON.parse(Buffer.from(parts[0], 'base64url').toString()) as { alg?: string; kid?: string };
@@ -68,6 +68,12 @@ export function verifyIdToken(token: string, keys: (JsonWebKey & { kid?: string 
   if (!aud.includes(o.audience)) throw new OidcError('Token is for another application');
   if (typeof c.exp !== 'number' || c.exp < now - 300) throw new OidcError('Token expired');
   if (c.iat && c.iat > now + 300) throw new OidcError('Token from the future');
+  return c;
+}
+
+/** The same for an id_token, which also answers our nonce and names a person. */
+export function verifyIdToken(token: string, keys: (JsonWebKey & { kid?: string })[], o: { issuer: string; audience: string; nonce: string; now?: number }): IdClaims {
+  const c = verifyJwt(token, keys, o);
   if (c.nonce !== o.nonce) throw new OidcError('Nonce mismatch');
   if (!c.sub) throw new OidcError('No subject');
   return c;

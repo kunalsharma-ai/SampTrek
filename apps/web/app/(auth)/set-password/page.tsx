@@ -22,7 +22,15 @@ export default function SetPasswordPage() {
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
 
+  // An invitation can also be accepted with a Sampledge account (docs/COMPANY_SIGN_IN.md), on SampTrek's own address.
+  const [sampledge, setSampledge] = useState(false);
+  const accept = async () => {
+    setBusy(true); setError(null);
+    try { window.location.assign((await post<{ url: string }>('/auth/company/invitation', { token })).url); } catch (err) { setError(err); setBusy(false); }
+  };
+
   useEffect(() => {
+    get<{ buttons: unknown[] }>('/auth/company/options').then((o) => setSampledge(o.buttons.length > 0)).catch(() => undefined);
     const t = new URLSearchParams(window.location.search).get('token') ?? '';
     // Keep the secret out of the address bar and browser history.
     window.history.replaceState(null, '', '/set-password');
@@ -54,6 +62,12 @@ export default function SetPasswordPage() {
           <Link href="/forgot-password" className="btn-primary w-full">Ask for a new link</Link>
         ) : (
           <>
+            {info.purpose === 'invite' && sampledge && (!brand || brand.default) && (
+              <>
+                <button type="button" className="btn-primary h-11 w-full" disabled={busy} onClick={accept}>Continue with Sampledge account</button>
+                <div className="flex items-center gap-3 text-xs uppercase tracking-wider text-muted"><span className="h-px flex-1 bg-line" />or choose a password<span className="h-px flex-1 bg-line" /></div>
+              </>
+            )}
             <input type="email" autoComplete="username" value={info.email} readOnly hidden />
             <AuthField label="New password" icon={LockKeyhole} type="password" autoComplete="new-password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} required
               state={!password ? 'idle' : passwordProblems(password, password).every((r) => r.ok) ? 'ok' : 'idle'} />

@@ -7,6 +7,7 @@ import { Plan, Prisma } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { AuditService } from '../audit/audit.service';
 import type { AuthUser } from '../auth/auth.types';
+import { IdentityService } from '../company-sign-in/identity';
 import { ConsoleAuthService } from '../console/console-auth';
 import { PrismaService } from '../prisma/prisma.service';
 import { ClientInvitations } from '../super-admin/client-invitations';
@@ -25,7 +26,7 @@ class EmailTaken extends Error {}
 
 @Injectable()
 export class MasterTrials {
-  constructor(private readonly prisma: PrismaService, private readonly admin: SuperAdminService, private readonly console: ConsoleAuthService, private readonly invitations: ClientInvitations, private readonly audit: AuditService) {}
+  constructor(private readonly prisma: PrismaService, private readonly admin: SuperAdminService, private readonly console: ConsoleAuthService, private readonly invitations: ClientInvitations, private readonly audit: AuditService, private readonly identity: IdentityService) {}
 
   private async offer(): Promise<{ offer: Offer; plans: Plan[]; plan: Plan | null }> {
     const s = (await this.admin.settings()) as Awaited<ReturnType<SuperAdminService['settings']>> & { websiteTrial?: Offer };
@@ -49,7 +50,10 @@ export class MasterTrials {
     const invitation = await this.invitations.plan();
     const body: Omit<TrialStatus, 'version'> = {
       blocked: invitation.status === 'SKIPPED' ? `${invitation.detail} Nobody could choose a password.` : !plan ? 'Choose the plan of a free trial first.' : !plan.active ? `The plan ${plan.name} is switched off.` : null,
-      appliesTo: 'new', days: offer.days, plan: plan?.code ?? null, plans: plans.filter((p) => p.active || p.id === plan?.id).map((p) => ({ value: p.code, label: p.name })),
+      appliesTo: 'new', days: offer.days, plan: plan?.code ?? null, plans: plans.filter((p) => p.active || p.id === plan?.id).map((p) => {
+        const on = this.included(p, {});
+        return { value: p.code, label: p.name, features: Object.fromEntries(FEATURES.map((f) => [f.key, on.has(f.key)])), limits: effectiveLimits(p).limits };
+      }),
       features: plan ? FEATURES.map((f) => ({ key: f.key, label: f.label, group: f.group, included: features.has(f.key), fixed: false })) : [],
       limits: planLimits ? LIMITS.map((l) => ({ key: l.key, label: l.label, value: l.key in offer.limits ? offer.limits[l.key] ?? null : planLimits[l.key], min: 0, max: 1_000_000, fixed: false })) : [],
     };
@@ -63,6 +67,7 @@ export class MasterTrials {
     const plan = plans.find((p) => p.code === next.plan && (p.active || p.code === offer.planCode));
     const fields: Record<string, string> = {};
     if (!plan) fields.plan = 'Choose a plan';
+    if (next.days === null) fields.days = 'A SampTrek trial has an end. Enter the number of days';
     for (const k of Object.keys(next.features)) if (!FEATURES.some((f) => f.key === k)) fields[k] = 'SampTrek has no such feature';
     const planLimits = plan && effectiveLimits(plan).limits;
     for (const [k, v] of Object.entries(next.limits)) {
@@ -71,7 +76,7 @@ export class MasterTrials {
       // Staff and projects of one client can only be set to a number (Subscription.maxUsers: empty means the plan's).
       else if (v === null && (k === 'users' || k === 'projects') && planLimits?.[k] != null) fields[k] = 'This plan has a limit, so enter a number';
     }
-    if (!plan || !planLimits || Object.keys(fields).length) return { outcome: 'refused', message: 'Check the marked fields.', fields, status: before };
+    if (!plan || !planLimits || next.days === null || Object.keys(fields).length) return { outcome: 'refused', message: 'Check the marked fields.', fields, status: before };
     const byPlan = this.included(plan, {});
     const features = Object.fromEntries(Object.entries({ ...offer.features, ...next.features }).filter(([k, on]) => byPlan.has(k) !== on));
     // A limit kept from another plan that cannot mean "no limit" on this one follows the plan.
@@ -99,6 +104,8 @@ export class MasterTrials {
     if (await this.taken(this.prisma, b.email)) return exists;
     const status = await this.status();
     if (status.blocked) return { outcome: 'refused', message: status.blocked };
+    const person = await this.identity.person(b.identity);
+    if (person && 'refused' in person) return { outcome: 'refused', message: person.refused };
     const { offer, plan } = await this.offer();
     const { users, projects, ...limits } = offer.limits;
     let answer: TrialStartResult | null = null;
@@ -106,7 +113,7 @@ export class MasterTrials {
       try {
         await this.admin.createOrganization({ ...u, organizationId: await this.console.ownerOrg() }, {
           name: b.company, adminName: b.name, adminEmail: b.email, planCode: plan!.code, trialDays: offer.days,
-          registration: { contactName: b.name, phone: b.phone, country: b.country, source: b.source, at: new Date().toISOString() },
+          registration: { contactName: b.name, phone: b.phone, website: typeof b.answers.website === 'string' ? b.answers.website : null, country: b.country, source: b.source, at: new Date().toISOString() },
           extras: {
             maxUsers: users ?? null, maxProjects: projects ?? null, limits, source: b.source,
             features: Object.entries(offer.features).flatMap(([feature, enabled]) => [{ feature, channel: 'web' as const, enabled }, ...(FEATURES.find((f) => f.key === feature)?.mobile ? [{ feature, channel: 'mobile' as const, enabled }] : [])]),
@@ -116,6 +123,7 @@ export class MasterTrials {
             const expiresAt = new Date(Date.now() + KEEP_DAYS * DAY);
             await tx.masterCommand.upsert({ where: { id: 'trial-turn' }, create: { id: 'trial-turn', type: 'trial.turn', expiresAt }, update: { expiresAt } });
             if (await this.taken(tx, b.email, made.adminId)) throw new EmailTaken();
+            if (person) await this.identity.linkNew(tx, person, { id: made.adminId, organizationId: made.id, email: b.email });
             answer = { outcome: 'started', client: { id: made.id, name: made.name }, endsAt: made.trialEndsAt!.toISOString() };
             await tx.masterCommand.create({ data: { id, type: 'trial.start', result: answer as unknown as Prisma.InputJsonValue, expiresAt } });
           },

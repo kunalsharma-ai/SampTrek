@@ -3,9 +3,13 @@ import { z } from 'zod';
 import { AuthUser } from '../auth/auth.types';
 import { Public } from '../auth/decorators';
 import { ZodPipe } from '../common/zod.pipe';
+import { CompanyOidcService } from '../company-sign-in/company-oidc';
+import { IdentityService } from '../company-sign-in/identity';
 import { ConsoleAuthService } from '../console/console-auth';
 import { EmailSetup } from '../console/email-setup';
 import { emailSaveSchema, emailTestSchema } from './email';
+import { identityFindSchema, identityStateSchema } from './identity';
+import { oidcSaveSchema } from './oidc';
 import { commandBody, MasterCommands } from './commands.service';
 import { ListKey, LISTS, manifest } from './manifest';
 import { MasterGuard, MasterRequest } from './master.guard';
@@ -25,7 +29,7 @@ const launchBody = z.object({ admin: z.string().min(1).max(200) });
 @UseGuards(MasterGuard)
 @Controller('master/v1')
 export class MasterController {
-  constructor(private readonly master: MasterService, private readonly email: EmailSetup, private readonly console: ConsoleAuthService, private readonly commands: MasterCommands, private readonly trials: MasterTrials) {}
+  constructor(private readonly master: MasterService, private readonly email: EmailSetup, private readonly oidc: CompanyOidcService, private readonly console: ConsoleAuthService, private readonly commands: MasterCommands, private readonly trials: MasterTrials, private readonly identity: IdentityService) {}
 
   private actor(req: MasterRequest): AuthUser {
     const c = req.master!;
@@ -41,6 +45,17 @@ export class MasterController {
   saveEmail(@Req() req: MasterRequest, @Body(new ZodPipe(emailSaveSchema)) b: z.infer<typeof emailSaveSchema>) { return this.email.save(this.actor(req), b.baseVersion, b.settings); }
   @Post('email/test') @HttpCode(200)
   testEmail(@Req() req: MasterRequest, @Body(new ZodPipe(emailTestSchema)) b: z.infer<typeof emailTestSchema>) { return this.email.test(this.actor(req), b.to); }
+
+  @Get('oidc') @Header('Cache-Control', 'no-store') oidcStatus() { return this.oidc.status(); }
+  @Post('oidc') @HttpCode(200)
+  saveOidc(@Req() req: MasterRequest, @Body(new ZodPipe(oidcSaveSchema)) b: z.infer<typeof oidcSaveSchema>) { return this.oidc.save(this.actor(req), b.baseVersion, b.settings); }
+  @Post('oidc/test') @HttpCode(200)
+  testOidc(@Req() req: MasterRequest) { return this.oidc.test(this.actor(req)); }
+
+  @Post('identity/find') @HttpCode(200) @Header('Cache-Control', 'no-store')
+  findPerson(@Body(new ZodPipe(identityFindSchema)) b: z.infer<typeof identityFindSchema>) { return this.identity.find(b); }
+  @Post('identity/state') @HttpCode(200)
+  personState(@Req() req: MasterRequest, @Body(new ZodPipe(identityStateSchema)) b: z.infer<typeof identityStateSchema>) { return this.identity.state(this.actor(req), b); }
 
   @Post('launch') @HttpCode(200) @Header('Cache-Control', 'no-store')
   launch(@Req() req: MasterRequest, @Body(new ZodPipe(launchBody)) b: z.infer<typeof launchBody>) { return this.console.launch(b.admin, { id: req.master!.sub, name: req.master!.name }); }

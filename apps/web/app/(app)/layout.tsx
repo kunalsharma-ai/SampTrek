@@ -24,7 +24,7 @@ import { Sidebar } from '@/components/shell/sidebar';
 import { ThemeMenu } from '@/components/shell/theme-menu';
 import { LanguageChoices, useLanguagesAllowed } from '@/components/i18n';
 import { useTheme } from '@/components/theme';
-import { endLoginAs, FEATURES_EVENT, get, post } from '@/lib/api';
+import { endLoginAs, FEATURES_EVENT, get, post, signOut } from '@/lib/api';
 import { PlanBlocked, FeatureOff } from '@/components/super-admin/plan-gate';
 import { applyDocumentBrand, DEFAULT_BRAND, orgTheme } from '@/lib/branding';
 import { hasFeature, isPortalRole, portalHome, type Features, type Me } from '@/lib/types';
@@ -290,7 +290,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                     <Link href="/settings/appearance" onClick={close} className="flex items-center gap-2 rounded-md px-3 py-2 hover:bg-sunken"><Palette className="h-4 w-4 text-muted" /> Appearance &amp; themes</Link>
                     <Link href="/settings" onClick={close} className="flex items-center gap-2 rounded-md px-3 py-2 hover:bg-sunken"><Settings className="h-4 w-4 text-muted" /> Organization settings</Link>
                     <button onClick={() => { close(); startTour(); }} className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left hover:bg-sunken"><Compass className="h-4 w-4 text-muted" /> Take the product tour</button>
-                    <button onClick={async () => { if (me.loginAs) { clearChatCache(me.user.id); return endLoginAs(); } await post('/auth/logout'); clearChatCache(me.user.id); router.replace('/login'); }} className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left hover:bg-sunken"><LogOut className="h-4 w-4 text-muted" /> Sign out</button>
+                    <button onClick={async () => { if (me.loginAs) { clearChatCache(me.user.id); return endLoginAs(); } const next = await signOut(); clearChatCache(me.user.id); if (next) window.location.assign(next); else router.replace('/login'); }} className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left hover:bg-sunken"><LogOut className="h-4 w-4 text-muted" /> Sign out</button>
                   </div>
                 )}
               </Popover>

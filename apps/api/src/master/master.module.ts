@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { BackupsModule } from '../backups/backups.controller';
 import { BillingModule } from '../billing/billing.module';
+import { CompanySignInModule } from '../company-sign-in/company-sign-in.module';
 import { ConsoleModule } from '../console/console.module';
 import { MarketplaceModule } from '../marketplace/catalogue.controller';
 import { SampConnectModule } from '../sampconnect/sampconnect.module';
@@ -16,7 +17,7 @@ import { MasterSections } from './sections';
 import { MasterTrials } from './trials.service';
 
 @Module({
-  imports: [AuthModule, BackupsModule, BillingModule, ConsoleModule, MarketplaceModule, SampConnectModule, StatusModule, SuperAdminModule],
+  imports: [AuthModule, BackupsModule, BillingModule, CompanySignInModule, ConsoleModule, MarketplaceModule, SampConnectModule, StatusModule, SuperAdminModule],
   controllers: [MasterController], providers: [MasterGuard, MasterSections, MasterService, MasterActions, MasterCommands, MasterTrials],
 })
 export class MasterModule {}

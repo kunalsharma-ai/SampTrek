@@ -1,6 +1,8 @@
 // A copy of packages/contract/src/index.ts and launch.ts of the SampConsole repository, so a test can hold SampTrek's side against it.
 import { z } from 'zod';
 import { emailOfferSchema } from '../../src/master/email';
+import { identityOfferSchema } from '../../src/master/identity';
+import { oidcOfferSchema } from '../../src/master/oidc';
 import { trialOfferSchema } from '../../src/master/trial';
 
 const launchOfferSchema = z.object({ scope: z.string().max(64) });
@@ -91,6 +93,8 @@ export const manifestSchema = z
     email: emailOfferSchema.optional(),
     launch: launchOfferSchema.optional(),
     trial: trialOfferSchema.optional(),
+    oidc: oidcOfferSchema.optional(),
+    identity: identityOfferSchema.optional(),
   })
   .superRefine((m, ctx) => {
     const scopes = new Map(m.scopes.map((s) => [s.key, s]));
@@ -106,6 +110,11 @@ export const manifestSchema = z
       const s = m.trial && scopes.get(m.trial[k]);
       if (m.trial && (s?.access !== access || s.area !== area)) issue(`Trials need a ${access} scope of the area ${area} from the manifest`);
     }
+    for (const [k, access] of [['readScope', 'read'], ['writeScope', 'write']] as const) {
+      if (m.oidc && (scopes.get(m.oidc[k])?.access !== access || scopes.get(m.oidc[k])?.area !== 'settings')) issue(`OIDC needs a ${access} scope of the area settings`);
+      if (m.identity && (scopes.get(m.identity[k])?.access !== access || scopes.get(m.identity[k])?.area !== 'users')) issue(`Identity needs a ${access} scope of the area users`);
+    }
+    if (m.identity && !m.oidc) issue('Identity needs oidc');
     const open = m.launch && scopes.get(m.launch.scope);
     if (m.launch && (open?.access !== 'write' || open.area !== 'admins')) issue('Launch needs a write scope of the area admins from the manifest');
     if (m.launch && !m.resources.find((r) => r.resource === 'admins' && !r.parent && r.columns.some((c) => c.key === 'email'))) issue('Launch needs the list admins, with the column email');

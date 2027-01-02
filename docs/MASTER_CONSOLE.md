@@ -49,5 +49,5 @@ Starting one uses `SuperAdminService.createOrganization`. The client, its first 
 
 - Every request is signed for this application, address and minute, and works once (`MasterRequestId`).
 - The organisation that runs SampTrek is not a client and is left out of client lists and counts.
-- Passwords and keys are never sent. The mail password can be written, not read.
+- Passwords and keys are never sent. The mail password and the OIDC client secret can be written, not read.
 - Email settings can be changed only after a Super Admin has opened the Console Admin once.

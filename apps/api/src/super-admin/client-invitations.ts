@@ -11,6 +11,7 @@ import { config } from '../common/config';
 import { IntegrationsService } from '../integrations/integrations.service';
 import { mailProblem, MailService } from '../mail/mail.service';
 import { PasswordService } from '../auth/password.service';
+import { companyStartUrl } from '../auth/sampledge';
 import { PrismaService } from '../prisma/prisma.service';
 
 const MIN = 60_000;
@@ -47,7 +48,7 @@ export class ClientInvitations {
 
   private async deliver(orgId: string): Promise<boolean> {
     const inv = await this.prisma.clientInvitation.findUniqueOrThrow({ where: { id: orgId } });
-    const admin = await this.prisma.user.findUnique({ where: { id: inv.userId }, include: { organization: true } });
+    const admin = await this.prisma.user.findUnique({ where: { id: inv.userId }, include: { organization: true, sampledge: true } });
     const end = async (status: ClientInvitationStatus, detail: string | null = null) => {
       await this.prisma.clientInvitation.update({ where: { id: orgId }, data: { status, detail, link: null, nextAttemptAt: null } });
       return status === 'SENT';
@@ -55,16 +56,19 @@ export class ClientInvitations {
     if (!admin || !admin.active || admin.organization.status !== 'ACTIVE') return end('SKIPPED', 'The organisation or its admin is no longer active.');
     if (admin.passwordSetAt) return end('SKIPPED', 'The person had already chosen a password.');
     // No link: the request that made the organisation stopped before its own try.
-    const url = inv.link ? decryptSecret(inv.link, linkKey()) : (await this.passwords.issue(admin, 'invite', null)).url;
+    // Started with a Sampledge account (docs/COMPANY_SIGN_IN.md): there is no password to choose.
+    const own = !!admin.sampledge;
+    const url = inv.link ? decryptSecret(inv.link, linkKey()) : own ? companyStartUrl(inv.to) : (await this.passwords.issue(admin, 'invite', null)).url;
     if (!inv.link) await this.prisma.clientInvitation.update({ where: { id: orgId }, data: { link: encryptSecret(url, linkKey()) } });
     const org = admin.organization.name;
+    const how = own ? 'Open it with your Sampledge account.' : 'Choose a password to start (the link works for 72 hours).';
     try {
       await this.mail.send({
         organizationId: (await this.integrations.ownerId())!,
         to: [inv.to],
         subject: `Your SampTrek workspace for ${org} is ready`.replace(/[\r\n]+/g, ' '),
-        text: `Hello ${admin.name},\n\nYour SampTrek workspace for ${org} is ready. Choose a password to start (the link works for 72 hours):\n${url}\n`,
-        html: `<p>Hello ${esc(admin.name)},</p><p>Your SampTrek workspace for <b>${esc(org)}</b> is ready. Choose a password to start (the link works for 72 hours).</p><p><a href="${esc(url)}">Choose a password</a></p>`,
+        text: `Hello ${admin.name},\n\nYour SampTrek workspace for ${org} is ready. ${how}\n\n${url}\n`,
+        html: `<p>Hello ${esc(admin.name)},</p><p>Your SampTrek workspace for <b>${esc(org)}</b> is ready. ${how}</p><p><a href="${esc(url)}">${own ? 'Open SampTrek' : 'Choose a password'}</a></p>`,
       });
     } catch (e) {
       const detail = mailProblem(e);

@@ -137,3 +137,6 @@ export async function api<T = unknown>(path: string, init: RequestInit & { json?
 export const get = <T,>(p: string) => api<T>(p);
 export const post = <T,>(p: string, json?: unknown) => api<T>(p, { method: 'POST', json: json ?? {} });
 export const patch = <T,>(p: string, json?: unknown) => api<T>(p, { method: 'PATCH', json: json ?? {} });
+
+/** Ends the session. The address to go on to when it came from a Sampledge account, which then ends there too (docs/COMPANY_SIGN_IN.md). */
+export const signOut = async () => (await post<{ next?: string }>('/auth/logout')).next ?? null;

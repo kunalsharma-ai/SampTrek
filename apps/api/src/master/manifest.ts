@@ -1,4 +1,5 @@
 /** What SampTrek offers the Master Samp Console, in the shape of its integration contract, version 1 (docs/MASTER_CONSOLE.md). */
+import { companyStartUrl, companyUrl } from '../auth/sampledge';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { FEATURES } from '../super-admin/features';
@@ -10,6 +11,8 @@ export const CONNECTION_SCOPE = 'connection';
 export const STATS_SCOPE = 'stats.read';
 const LAUNCH_SCOPE = 'console.open';
 const TRIAL = { readScope: 'trial.read', writeScope: 'trial.write', startScope: 'trial.start' };
+const IDENTITY = { readScope: 'identity.read', writeScope: 'identity.write' };
+const OIDC = { readScope: 'oidc.read', writeScope: 'oidc.write' };
 const EMAIL = { readScope: 'email.read', writeScope: 'email.write' };
 
 const scope = (key: string, label: string, area: string, access: 'read' | 'write') => ({ key, label, area, access });
@@ -24,6 +27,8 @@ const SCOPES = [
   scope('features.write', 'Turn features of a client on or off', 'features', 'write'),
   scope('users.read', 'See people of every client organisation, with their email addresses', 'users', 'read'),
   scope('users.write', 'Block people of clients, sign them out and change what they can use', 'users', 'write'),
+  scope(IDENTITY.readScope, 'See who has an account, by Sampledge account or email', 'users', 'read'),
+  scope(IDENTITY.writeScope, 'Suspend a person everywhere, and let them in again', 'users', 'write'),
   scope('admins.read', 'See Super Admins and Console admins', 'admins', 'read'),
   scope('admins.write', 'Invite Console admins and change their access', 'admins', 'write'),
   scope(LAUNCH_SCOPE, 'Open the Console Admin, signed in as one of its admins', 'admins', 'write'),
@@ -50,6 +55,8 @@ const SCOPES = [
   scope(STATS_SCOPE, 'See counts', 'stats', 'read'),
   scope(EMAIL.readScope, 'See email settings', 'settings', 'read'),
   scope(EMAIL.writeScope, 'Change email settings and send tests', 'settings', 'write'),
+  scope(OIDC.readScope, 'See the sign-in settings and the newest sign-ins', 'settings', 'read'),
+  scope(OIDC.writeScope, 'Change the sign-in settings and test them', 'settings', 'write'),
 ];
 
 /** Read when the server starts; the path is the same from src and from dist. */
@@ -101,6 +108,10 @@ export function scopeOf(method: string, route: string, body?: unknown): string |
   if (route === 'email/test') return EMAIL.writeScope;
   if (route === 'trial') return method === 'GET' ? TRIAL.readScope : TRIAL.writeScope;
   if (route === 'trial/start') return TRIAL.startScope;
+  if (route === 'identity/find') return IDENTITY.readScope;
+  if (route === 'identity/state') return IDENTITY.writeScope;
+  if (route === 'oidc') return method === 'GET' ? OIDC.readScope : OIDC.writeScope;
+  if (route === 'oidc/test') return OIDC.writeScope;
   if (route === 'launch') return LAUNCH_SCOPE;
   if (route === 'manifest' || route === 'health') return CONNECTION_SCOPE;
   if (route === 'stats') return STATS_SCOPE;
@@ -119,5 +130,7 @@ export const manifest = (environment = process.env.NODE_ENV) => ({
   commands: COMMANDS.map(({ type, label, description, scope: key, target, list, fields, sensitive }) => ({ type, label, description, scope: key, target, ...(list ? { list } : {}), fields, sensitive: !!sensitive })),
   email: EMAIL,
   trial: TRIAL,
+  oidc: OIDC,
+    identity: { ...IDENTITY, startUrl: companyStartUrl(), backchannelUrl: companyUrl('backchannel') },
   launch: { scope: LAUNCH_SCOPE },
 });

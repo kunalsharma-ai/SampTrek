@@ -9,7 +9,7 @@ import { ThemeMenu } from '@/components/shell/theme-menu';
 import { LanguageMenu, useLanguagesAllowed } from '@/components/i18n';
 import { useTheme } from '@/components/theme';
 import { Loading } from '@/components/ui';
-import { endLoginAs, get, post } from '@/lib/api';
+import { endLoginAs, get, signOut } from '@/lib/api';
 import { LoginAsBanner } from '@/components/login-as-banner';
 import { VendorBell } from '@/components/portal/vendor-extras';
 import { applyDocumentBrand, DEFAULT_BRAND, orgTheme } from '@/lib/branding';
@@ -61,7 +61,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
             <Link href="/portal/account" className="btn-ghost px-2.5 py-1.5" aria-label="Account security" title="Account security"><ShieldCheck className="h-4 w-4" /></Link>
             <LanguageMenu />
             <ThemeMenu showStudio={false} />
-            <button className="btn-ghost px-2.5 py-1.5" onClick={async () => { if (me.loginAs) return endLoginAs(); await post('/auth/logout'); router.replace('/login'); }}>
+            <button className="btn-ghost px-2.5 py-1.5" onClick={async () => { if (me.loginAs) return endLoginAs(); const next = await signOut(); if (next) window.location.assign(next); else router.replace('/login'); }}>
               <LogOut className="h-4 w-4" /> <span className="hidden sm:inline">Sign out</span>
             </button>
           </div>
